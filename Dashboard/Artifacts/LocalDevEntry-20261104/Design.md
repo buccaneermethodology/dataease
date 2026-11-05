@@ -1,0 +1,24 @@
+# 固定开发入口恢复设计
+
+本任务由当前用户要求恢复既有长期开发环境授权。固定入口为 http://127.0.0.1:7070/#/workbranch/index。沿用 MySQL 3307、Redis 6379、后端 8100、专用 dataeasev3 和原凭据。应用运行模式仍为 standalone，不能代替真实权限验收。
+
+## 已定位问题
+
+当前 MySQL、Redis 和后端仍运行；7070 无监听。旧 app-startup 只 RunAtLoad，KeepAlive=false，没有定时检查；其启动进程正常退出后，后来前端退出不会补起。前端上次退出的根因未知。8100 的静态首页与脚本 HTTP200 不构成登录页真实可用证据。
+
+## 最小变更
+
+1. 更新既有 start-dataease.command：保留 Terminal 的 Documents 访问边界，启动互斥、不重复启动占用端口，前端改为直接调用本项目 Node/Vite，固定 7070 并 strictPort，保留 dev 模式、现有 lint、DEV 验证开关及代理。
+2. 新增 ensure-dataease.command 到既有服务目录：应用均监听时立即退出，缺应用端口时桥接 Terminal；启动限流120秒，支持 autostart.paused 显式暂停。数据库和缓存仍由原 KeepAlive 服务维护，脚本不重建数据或更改凭据。
+3. 更新原 app-startup LaunchAgent，RunAtLoad+StartInterval=30，执行 ensure；不使用 KeepAlive=true 不断拉起 Terminal。
+4. 检查登录、数据集读取、S02仪表盘和开发复制按钮；受控结束本轮新启动的 Vite，观察 watcher 恢复；执行两次健康检查确认不新增实例。
+
+## 最新代码的边界
+
+Vite 从当前工作区读取前端源文件，改动由 HMR/刷新生效，不自动拉取远端。现有后端进程运行已构建 jar，本任务不自动编译/替换 jar 或停止可能被其他任务共用的后端；Java 源码不热更新。不得宣称全部 Java 源码与现有运行 jar 一致。若确认具体新功能缺少后端实现，形成精确增量后再安排受控构建更新。
+
+## 验证与回退
+
+只对本轮新启动的前端做退出恢复实验，不终止既有 Java/MySQL/Redis。浏览器自动化读取本机安全配置用于登录，只输出布尔与非敏感业务计数，不保存密码/Token/登录存储。浏览器只读取数据和资源，不保存/变更业务数据。已有登录服务、启动脚本和环境指南的写前字节位于 before/。回退恢复原文件并重新加载 app-startup；不会删除业务数据。休眠、关机或用户未登录期间不保证可访问；完整重启周期未实测。
+
+本任务使用项目 sge-governed-checkpoints；主 Agent 负责设计、实施和收尾，独立 Agent 按同一交付物最多三轮、每轮一次查全复核。原 S02 已冻结 AC/证据不变。
