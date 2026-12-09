@@ -1,0 +1,15 @@
+# 原handle metadata生命周期兼容单路径修复
+
+原生产作者/root/s049_builder已完成旧六入口候选并停写，root重核130输出摘要及10测试归档均匹配。当前切换到同作者生产角色。仅ChartComponentG2Plot.vue和新production-metadata-repair-output-r001可写，所有tests、旧output、原合同、Skill和其它源码均只读。
+
+根因已由独立validation-metadata-invalidation-r001复现317=303pass/14fail/0execution并补六控制。按该review与root metadata-invalidation-repair-baseline-r001执行最小修复，使用每次prepare自己的alive/chartComponentUnmounted/原isCurrent判断metadata资格，再保留原地图bridge失败检查。不得读后继全局pasteIsCurrent代答旧身份，不重新强持有已释放bridge。
+
+保留地图原paste_map_cancelled，G2失活沿当前paste_cancelled等已有取消语义明确实现选择，公开handle类型/事件/持久化/错误结果结构保持。合法candidate/active metadata重复返回原同对象。active资格按原wrapper回调，不能直接用已settled请求资格。保持cleanup detach与原有限预算/SDK unknown政策。
+
+先复验card/admission与r006完整2334源，保全本单文件写前字节、模式/index/HEAD。不得覆盖自有其它Goal工作或其它任务Skill改动。修复后冻结完整2334生产r007，记录逐源manifest/fingerprint、完整archive、r006→r007最小diff及原S049基线到r007完整22路径diff，旧r006原件保持。若实际需要其它路径先给具体依赖，由root补匹配范围，不先改。
+
+使用已冻结legacy-regression-tests-r001(c7487f...)及lifecycle-observer-tests-r009(928bd3...)叠加固定基础包建立独立tmp，实际依赖只复用已安装node_modules。复跑原maps317及六旧入口，原断言保持，maps原14必须恢复、stale7/ready error/destroy等保持。复用独立metadata-handle-controls-r001.mjs的原动作，预期从独立review固定为旧dispose/stale handle后继前后均拒绝、健康active已settled仍可读同metadata。控制中的原r006actual仅作反例，不能把旧actual当新expected。
+
+补定向语法/lint及受影响原S049资源/采用轨迹，原case/fixture/argv不减。完整733由root收取新r007后统一运行。每次运行记录精确source/test/fixture/argv、真实退出码、timeout、前后读集与finally清理。不得因子进程失败丢失退出码或把Node/SDK seam升级完整浏览器证据。
+
+交handoff.md、results.json、baseline-bindings.json、candidate-files.json、finding-dispositions.json及上述archive/diff/实际结果/最终bindings与readback，中文交接说明本轮错误码选择和证据限制，全部读回后停写。原24CR/11QAC/七Session、10/24及QAC02集合保持。当前仅生产候选，独立最终Validation另行承担。

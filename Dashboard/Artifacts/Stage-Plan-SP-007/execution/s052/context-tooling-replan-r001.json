@@ -1,0 +1,717 @@
+{
+  "schema_version": "context_bootstrap_v1",
+  "task_id": "SP007-S052-TOOLING-REPLAN-r001",
+  "task_profile": "implementation",
+  "raw_user_intent": {
+    "text": "关于新工具，请参考下面的comments，重新进行合适的规划，对于复用已有工具解决方案后，仍存在的风险，可以先记录下来知会我：\n\n**是，应该优先复用成熟方案。就这里的浏览器测试而言，我倾向于采用 Playwright Test，只编写 DataEase 专用的操作步骤、测试数据和业务判断。** 刚才把几类脚本统称为“新工具”，没有把这条边界讲清楚，容易让人以为要从头开发一套测试平台。\n\n我刚只读查看了能读取到的 S052 r001 设计和 Playwright 官方文档。你的疑问有依据：**其中不少通用能力已经有成熟实现，应先说明复用什么、还缺什么，再决定哪些代码值得自己维护。**\n\n可以这样分工：\n\n| 需要做的事 | 建议复用的能力 | 项目仍需编写的内容 |\n| --- | --- | --- |\n| 打开页面、点击、拖拽、等待元素出现 | Playwright 的浏览器操作和自动等待 | “怎样选择 DataEase 图表、展开过滤面板、点击复制粘贴”这些业务步骤 |\n| 每个测试使用独立页面和环境，结束后关闭 | Playwright Test 的 fixtures，即测试环境准备与清理机制 | 本项目测试账号、测试数据、临时资源的准备与清理 |\n| 观察请求、暂挂请求、模拟网络失败 | Playwright 的网络监听和拦截 | 哪个请求属于本次粘贴、迟到响应应该如何处理等判断 |\n| 截图、比较界面变化 | Playwright 截图断言；离线图片比较可评估 pngjs、pixelmatch 等库 | 哪些区域要比较、是否允许差异、尺寸不同如何报告 |\n| 启动测试服务、测试结束后关闭 | 先评估 Playwright 的 webServer 能力 | JAR 摘要、私密配置、租约和特殊退出语义等确有必要的补充检查 |\n| 判断过滤条件、查询结果、保存重开是否正确 | 使用框架的断言机制 | **DataEase 的业务预期本身**，例如粘贴后应为 500、撤销后应恢复 200 |\n\n这些不是假设框架可能具备的功能：Playwright 官方已经提供了[自动等待](https://playwright.dev/docs/actionability)、[独立测试环境](https://playwright.dev/docs/test-fixtures)、[网络监听与拦截](https://playwright.dev/docs/network)、[截图比较](https://playwright.dev/docs/test-snapshots)和[测试服务管理](https://playwright.dev/docs/test-webserver)。\n\n继续用前面的例子：源图表的过滤值是 **500**，目标图表原来是 **200**。\n\n- **Playwright 负责“怎么操作”**：找到按钮、点击复制、点击粘贴、等待请求和页面更新。\n- **我们写的测试负责“什么结果才算对”**：目标应变成 500；撤销应恢复 200；要求保存重开的场景，还要检查重开后的值。\n\n把“选择图表、复制、粘贴”封装成几个公共函数是合理的。Playwright 官方也推荐用 [Page Object，即页面操作封装](https://playwright.dev/docs/pom)，把项目特有的选择器和操作集中起来。**需要避免的是，这些函数逐渐扩张成另一套浏览器控制、等待、调度、隔离和报告框架。**\n\n当前设计中，**最值得重新评估的是手写 PNG 解码器**。r001 计划自行维护 PNG 格式解析、CRC、滤波、RGB/RGBA 等规则，见[设计中的 PNG 合同 (line 80)](/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/design-r001.md:80)。为了检查截图，这会带来一批额外的实现和测试负担。成熟方案应是首选；例如 [pixelmatch 官方说明](https://github.com/mapbox/pixelmatch#readme)已有像素比较和命令行退出码，并展示了与 pngjs 配合读取 PNG 的用法。\n\n不过，复用时也要核对语义：**肉眼近似、像素完全相同、文件字节完全相同，是三种不同要求。** 不能换了库以后，顺手用它的默认容差放宽原来的检查。\n\n进程管理也类似。Playwright 的 webServer 已能启动服务，并配置向进程组发送 TERM、超时后 KILL；但它是否满足当前 JAR 身份、配置权限和退出结果记录的全部要求，还需要逐项核对。应只补它缺少的那部分。\n\n**我对这部分方案的建议是：先补一次“成熟工具能覆盖什么”的选型核对，把浏览器部分落实为“Playwright Test＋少量 DataEase 业务辅助函数＋明确的测试数据与断言”。** CSV／查询结果检查保留为小型业务校验函数；图片解析优先使用成熟库；特殊进程约束只做必要补充。\n\n还有一个不能忽略的点：**换成成熟框架，仍然修不好“测试预期写错”这类问题。** 前面发现的复制方向错误，就算交给 Playwright，也可能稳定地执行一套错误测试。因此，场景和预期的核实仍然需要保留，只是无需连通用测试基础设施也一起重写。\n\n这次我只做了只读评估，没有安装依赖、修改设计或干预主线程执行。\n",
+    "authority_role": "authority"
+  },
+  "intake_projection": {
+    "summary": "S052依用户新指令的成熟工具选型/责任边界/最小实现规划及残余风险登记，原20/24保持；未安装/实现或独立通过",
+    "authority_role": "projection",
+    "assumptions": [
+      "父Goal既有执行授权继续，当前先按本轮指令重规划；本lane不安装或Builder",
+      "成熟方案优先不自动解决业务oracle/真实权限/持久化环境"
+    ]
+  },
+  "boundaries": {
+    "write_scope": [
+      "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/tool-selection-r001.md",
+      "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/design-r003.md",
+      "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/cases-r003.json",
+      "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/source-trace-r003.json",
+      "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/residual-risks-r001.json",
+      "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/design-output-r003/"
+    ],
+    "forbidden_actions": [
+      "修改r001/r002/旧证据/生产测试/台账/Progress/Skill",
+      "实现新框架/解码器/manager或运行Builder",
+      "安装/启动服务/业务库/Git写操作",
+      "风险登记冒充原must-have闭合"
+    ],
+    "maximum_claim": "S052依用户新指令的成熟工具选型/责任边界/最小实现规划及残余风险登记，原20/24保持；未安装/实现或独立通过"
+  },
+  "required_read_set": [
+    {
+      "path": "AGENTS.md",
+      "revision": "270940a30f462f2fb0c9a8cf2bbc1dd11750513d8f063ffc376e0e0a2640466e",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": ".codex/skills/sge-governed-checkpoints/SKILL.md",
+      "revision": "c9a69607da593f2fcca4d3b1ed57f5f024cc7e8ab5e947d185fe72e0294cb4b6",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": ".codex/skills/sge-governed-checkpoints/references/recipes/design-and-builder.md",
+      "revision": "e224d246e09c15305fa7b16363879d0fed0e094ffb3e2622d784b02e1e477dee",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": ".codex/skills/sge-governed-checkpoints/references/recipes/semantic-review.md",
+      "revision": "bd03ca2b682f49ff34f9c4becb2f08df8d39196a8345e35338750c2a4512f888",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": ".codex/skills/sge-governed-checkpoints/references/user-oriented-acceptance-case-quality.md",
+      "revision": "b06d85caf70c88eceb165a6d888bc6b9de72bb56583c795661e6d1a562c08dd3",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": ".codex/skills/sge-governed-checkpoints/references/behavior-progress-template.md",
+      "revision": "110db6c5bfde4959d006477dd81c2ceb7bbfce3b0d58d58df0545eb07c114f79",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/source-request.md",
+      "revision": "6c43bb7d85d389093ed6ad605aafa8f79474f570ee5931930218cf8519c92894",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/goal.md",
+      "revision": "5469426f46268c920f02ed16b7ad8d842e8aa1dd40273a86c8249be354c4aa61",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/stage-plan.md",
+      "revision": "6456f978b7ca554e7485e86891fd05e1549dce9c7ded71c7870afd5b52c40eb7",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/findings-ledger.json",
+      "revision": "42f1a99265dccd686d97f297fec723b4a5a6d43a1234992b954db3b0e835597b",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/Progress.md",
+      "revision": "57ab2ff1efeebfe617c26f7693eeb4643f4c224694e5b22b8b8e8432fd9744a0",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/instruction-assessment-r002.md",
+      "revision": "f628e0be059f03fcef4b5b85de120f4060339ea632b41526e5ef2ddee335b9eb",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/authority.md",
+      "revision": "04ef2ae70f69f869d8dcc7ffcdeb38602f508c0bd51ca6220d500c5f06213c5f",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/goal-r001.md",
+      "revision": "24ecad601989a34cf67559601a20deb9b18ddbec9c4ffde3e8df5a1539b721f4",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/completion-contract.json",
+      "revision": "22c946e2ed17888b8aaa65e73a3678c504aa20545a871370a315327ff6ead9cd",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/result-r001.json",
+      "revision": "a2609db7306c23aaab7a4770d9cb4962c560194a4302cc37c89f31952deb30fe",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/tooling-steering-source-r001.md",
+      "revision": "aef1c7af804a5909a87c1cdf16ec7445fad96ae0e76740be5ad7f12e0f0de055",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/tooling-change-disposition-r001.json",
+      "revision": "a56aaa39fa17893fa6fd2c7914c25055953f33826fe5f6c61bd070ea5bb9e903",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/tooling-replan-intake-r001.md",
+      "revision": "e0baac9bf2e8508121bb2750405f587cc91082d2a0c5e638be2e8d265d5ac5fc",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/tooling-first-task-route-r001.json",
+      "revision": "80723341a8bb4f234b87ca18b523ee616ae9ebc55cffcada217b5eb179f8cb7e",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/tool-selection-repo-facts-r001.json",
+      "revision": "9a4fc543d50e7777dede8b5deedb6e8f5ac0d175092900a3e2f5a11ea0de422e",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/tool-selection-official-sources-r001.json",
+      "revision": "c7a2c6835a8ecf98cbe30cc78472907e49d426119f627fa5baaffbc3147b420b",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/tool-selection-official-addendum-r001.json",
+      "revision": "844ec0666772957484aa06537b4e434602c10451d6ace5d011676ccd0d387c1b",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/tool-selection-license-sources-r001.json",
+      "revision": "4fc42c66ff0cbc05485341368d016f90b44a83d676972263bfa8049d16faf252",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/tool-selection-metadata-read-error-r001.json",
+      "revision": "566880720f816b47d9fb6e46c763a702bfef18162b10b13ddfdcb45e86b00ab0",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/tool-selection-npm-metadata-r001.json",
+      "revision": "801297caebcf247af660df1cd3bc2a00ebc78a6a0c23b9b9960389ea2158bb52",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/tool-selection-npm-metadata-r002.json",
+      "revision": "6870c8313d4360aed3d89bb819e5f573340ff0a4619b7a16194f9729fd08620b",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/design-r002.md",
+      "revision": "7b25647eb68331185f1264dd33a4f7185f84efe6dc1276ed16823d68a152f152",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/cases-r002.json",
+      "revision": "ec4550ef27d572188f7e305a6b95d9b2b07d28497e38f6c459b7d94d2583840e",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/source-trace-r002.json",
+      "revision": "b1cb678f817e3a0520c5b374e9f84dc9ecef02bada760cdd5c17d6fec51b7536",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/design-output-r002/handoff-index-r002.json",
+      "revision": "a60f58ff55c12d63709949787f0ef6e9c3ec3caac7c238b682b100baef29b0d1",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/design-output-r002/scenario-fixtures-r002.json",
+      "revision": "e09ce28b9c422a0b50cf6c181129d0075fd680171875471ef80f1a4dec4db752",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/design-output-r002/fixture-specs-r002.json",
+      "revision": "cc6e4354f0a147792974ef096d697f867cbf28b076c7719b71b250ead64f0dda",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/design-output-r002/construct_fixtures.py",
+      "revision": "85e0bae2462f7567c08fe201ccb2db97a032e74b2a5c68d08bd50c8e3bb62a2f",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/design-output-r002/direction-audit-r002.json",
+      "revision": "996a4ab4712b7f73c4fba1cf5448018d4b7ca5e6c8704aa8125581e0aadf4506",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/design-output-r002/repair-disposition-r002.json",
+      "revision": "a7811f8d5d8c963ed6e7c26b5ff9173d46697511966499338c0357da854b0360",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/design-output-r002/constructor-controls-final2-r002.json",
+      "revision": "48d932b4ef4c1f11c9824ac4fb78d839f1e90a39714026ffc84bd76118156ab6",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/design-output-r002/process-controls-r002.json",
+      "revision": "c9580740e45f17298fd1c127e90fcb3b6771f3c0e16a9a2dd8c2c8fe56d2eecc",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/pre-review-r001.md",
+      "revision": "d437870f671039d9bf018c501b53e6d2cd59a9e22542272786f1422849d2c068",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/pre-review-findings-r001.json",
+      "revision": "125f14fff103daacb39a0e91a162c566a2f83becd1ea22ad9cdc219b09b3fd9b",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/legacy-code-inventory-r001.json",
+      "revision": "868ed98189edbbfa18101c8694d1fdd865dd748daaed43bfd4a81d9b7eb96e50",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": "core/core-frontend/package.json",
+      "revision": "1b6da3daeed62b70f4c44eb7cc05593e14cea56e84f3ecbcd4e1c6c35a2ad762",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": "core/core-frontend/tests/quality/README.md",
+      "revision": "a1f63120bf88ae8e008960d87a02b3cbfb65551310090e3cd6d6972a70b79366",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": "core/core-frontend/tests/quality/run.mjs",
+      "revision": "56484157330f3cc63c9afd42a8e123d9ea901a9149ef121af3bef1c5def13e73",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": "core/core-frontend/tests/quality/inventory-r001.json",
+      "revision": "0f66d23923e27242f584fd0c7054066d499c65a69103441703aed8bbfb71a3e2",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": "core/core-frontend/tests/quality/create-replay.py",
+      "revision": "a8252da338a41250cf3c4f26057d57cc1adc2d9800d76b7fb7ec7cabc22b9420",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": "core/core-frontend/tests/quality/replay-inputs-r001.json",
+      "revision": "95ad33bad0293f27475699533c96e5e86b753a54ed0a0763eeb1132d520ca30d",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    },
+    {
+      "path": "installer/dataease/docker-compose-playwright.yml",
+      "revision": "9071613c0c9093f33b3be1abc53e6691204335369db172e09ba114dfe8a6955b",
+      "applicability": "required",
+      "reason": "用户新authority/成熟能力官方材料、仓库事实、原义务与已核业务数据，技术路线显式重基线",
+      "domains": [
+        "governance",
+        "requirements",
+        "dependencies",
+        "sources",
+        "semantics"
+      ]
+    }
+  ],
+  "conditional_read_set": [
+    {
+      "trigger_id": "source_change",
+      "condition": "模块或接口变动",
+      "action": "扩读调用方/原合同并rebaseline",
+      "mode": "deterministic",
+      "can_suppress_deterministic": false
+    },
+    {
+      "trigger_id": "evidence_gap",
+      "condition": "发现缺原意、运行或环境证据",
+      "action": "扩读或报告缺口，不缩范围",
+      "mode": "evidence_backed_agent_evaluated",
+      "can_suppress_deterministic": false
+    }
+  ],
+  "semantic_refresh": {
+    "required_when_digest_unchanged": true,
+    "anchors": [
+      "objective",
+      "authority",
+      "claim_ceiling",
+      "critical_dependencies"
+    ]
+  },
+  "epistemic_search_space": {
+    "required_domains": [
+      "governance",
+      "requirements",
+      "dependencies",
+      "sources",
+      "semantics"
+    ],
+    "preservation_statement": "逐Session扩读真实调用链/原合同，不用上下文优化缩义务",
+    "missing_evidence_action": "expand_or_report_evidence_gap"
+  },
+  "change_impact": {
+    "kb_truth": false,
+    "dashboard_state": true,
+    "contract_or_acceptance": true,
+    "runtime_or_schema": true,
+    "external_side_effect": false,
+    "semantic_risk": "high",
+    "write_conflict": false
+  },
+  "topology": {
+    "basis": "change_impact",
+    "route": "independent-design/independent-pre-review/independent-builder/independent-validation/root-closure",
+    "reason": "用户改变基础工具路线，原作者重规划、独立第二轮影响面审查后再决定后续匹配准入"
+  },
+  "skipped_reads": [],
+  "validation_evidence_surfaces": [
+    "original objective",
+    "acceptance criteria",
+    "actual diff",
+    "final state"
+  ]
+}

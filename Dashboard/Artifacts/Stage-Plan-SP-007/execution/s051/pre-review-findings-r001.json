@@ -1,0 +1,236 @@
+{
+  "schema_version": "de_quality_s051_semantic_pre_review_findings_v1",
+  "session_id": "DE-EXEC-S051",
+  "task_id": "SP007-S051-PRE-REVIEW-r001",
+  "reviewer": "/root/s051_pre_review",
+  "producer": "独立Design lane；本reviewer不参与设计或实现",
+  "round": 1,
+  "round_budget": 3,
+  "review_mode": "full_baseline",
+  "at": "2026-11-19T08:24:43.487426+00:00",
+  "card_sha256": "c18d4bf8e9ff4039965f534d2ef085b555107f022c0d8a7eac9e8b0d9eb5d2e3",
+  "design_freeze_validity": "FAIL",
+  "implementation_entry_readiness": "FAIL",
+  "overall_verdict": "BLOCKED",
+  "verdict_meaning_zh": "当前冻结输入有三项需要作者澄清/修正的实质合同缺口，不能据此直接启动Builder；不代表本Session实现或独立验收失败",
+  "findings": [
+    {
+      "id": "S051-PR1-B01",
+      "blocking": true,
+      "priority": "P1",
+      "taxonomy": [
+        "S4",
+        "S5",
+        "L2",
+        "L5"
+      ],
+      "title": "重型计数的版本域与target/session清缓存政策冲突",
+      "source_refs": [
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/cases-r001.json",
+          "pointer": "/cases/1/oracle",
+          "quote": "重型生成每个实际payload版本至多一次；closed=0；reopen内容与当前版本一致"
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/cases-r001.json",
+          "pointer": "/cases/5/oracle",
+          "quote": "有关轻量变化不得重clone同一大response"
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/design-r001.md",
+          "line_start": 49,
+          "line_end": 53,
+          "quote": "target/session 变化必须清空缓存"
+        }
+      ],
+      "observation": "C06的输入同时包含target A→B与permission/fields/busy等小状态，oracle却对所有有关轻量变化统一禁止重复clone。同一hook中A观测版本v展开→目标B→回A且观测未变，按设计必须清空，回A需重新取防御快照；按C02按payload全局至多一次却不允许。完整JSON/源描述与大observation片段也未在计数oracle中分清。",
+      "impact": "Builder必须自行选择跨目标保留重缓存还是违反计数oracle；前者违背防旧目标滞留设计，后者无法按当前冻结合同验收。",
+      "required_repair": "由Design在原case身份下区分稳定hook/session/target上下文内的同版本复用，与target/session切换后的清空及首次重建；分别规定observation大快照/大片段与完整轻量输出的计数，列A→B→A、同目标permission变化和关闭重开三个具体轨迹。不得由Builder改expected。",
+      "owner": "Design/root",
+      "scope_disposition": "原QAC07缓存与隔离规则澄清，不新增功能或改变24项分母",
+      "confirmation_refs": [
+        "design/cases交叉静态对照；不是运行后的失败推断"
+      ]
+    },
+    {
+      "id": "S051-PR1-B02",
+      "blocking": true,
+      "priority": "P1",
+      "taxonomy": [
+        "S1",
+        "S4",
+        "L1",
+        "L2",
+        "L5"
+      ],
+      "title": "C04把代理字段缺失笼统等同身份变化，未保留现有等价规则",
+      "source_refs": [
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/cases-r001.json",
+          "pointer": "/cases/3/inputs_environment",
+          "quote": "uid/oid/token/time/proxy/proxyOid/proxySecret分别缓存单侧缺失/变化与Store单侧变化"
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/cases-r001.json",
+          "pointer": "/cases/3/oracle",
+          "quote": "旧clip/observation和token失效"
+        },
+        {
+          "path": "core/core-frontend/src/views/chart/components/editor/filter/useChartFilterCopyMvp.ts",
+          "line_start": 101,
+          "line_end": 115,
+          "quote": "Boolean(proxy?.proxy) ... (proxy?.proxyOid ?? null) ... (proxy?.proxySecret ?? null)"
+        }
+      ],
+      "observation": "实际readIdentity按Boolean和??null比较代理字段。独立挂载真实hook后，cache.proxyInfo由{proxy:false,proxyOid:null,proxySecret:null}变为missing，Store不变，执行下一250ms同步，clipboard仍有效且token逐值不变；这是原合同允许的同身份。",
+      "impact": "按当前笼统case自动生成所有“缺失→拒绝”，会为了测试而扩大身份拒绝与失效语义，不符合本轮保持权限/身份判断兼容的要求。",
+      "required_repair": "把C04细化为有效身份改变/不一致/必需凭据缺失与代理规范化后相等两类；用真实Boolean/??null等价规则冻结expected，至少包含false与missing、null与undefined正控，以及proxy=true/非空代理值发生变化的反控。继续保留缓存单侧检测与Store同步watch，不要求修改现有身份策略。",
+      "owner": "Design/root",
+      "scope_disposition": "兼容性澄清；若真要收紧等价关系，需另列实际语义变更，不能借成本优化吸收",
+      "confirmation_refs": [
+        "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/pre-review-output-r001/identity-equivalence.mjs",
+        "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/pre-review-output-r001/identity-equivalence-result.json"
+      ]
+    },
+    {
+      "id": "S051-PR1-B03",
+      "blocking": true,
+      "priority": "P1",
+      "taxonomy": [
+        "S4",
+        "S5",
+        "L2",
+        "L5",
+        "L6"
+      ],
+      "title": "部分观测更新异常后的版本与可见刷新规则没有闭合到冻结case",
+      "source_refs": [
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/design-r001.md",
+          "line_start": 37,
+          "line_end": 39,
+          "quote": "字段含义以实现时明确定义的 TypeScript 类型为准 ... 可以在接纳分支以 try/finally 推进一次 version"
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/cases-r001.json",
+          "pointer": "/cases/4",
+          "quote": "展开内容逐步新鲜 ... outcome/reason正确"
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/cases-r001.json",
+          "pointer": "/cases/7",
+          "quote": "clone/stringify/metadata读取异常 ... 业务结果与基线一致"
+        },
+        {
+          "path": "core/core-frontend/src/custom-component/filter-copy/mvp-chart-filter-copy.ts",
+          "line_start": 150,
+          "line_end": 184,
+          "quote": "update(pasteObservation); notifyObservation()"
+        }
+      ],
+      "observation": "实际query更新先写queryPlan与logicalGetDataCalls，再构造request；request.id getter抛错时计数已+1/plan已变/request仍null，update的catch吞错且通知次数0。现有paste回归明确要求该部分计数保留。新方案删除clock诊断依赖，metadata的普通标量version本身不触发Vue求值；仅finally递增version而仍把notify留在update之后，会使已展开诊断一直显示旧缓存。C05/C08没有这个部分更新子输入、确切版本增量/通知时点/可见结果oracle，也未规定metadata读取失败时缓存是否可复用。",
+      "impact": "Builder需自行决定保留部分计数并通知、回滚部分写入或等待下一无关通知，其中回滚违背现有回归、等待违背新鲜性；不能只靠正常query/response/settle GREEN判断。",
+      "required_repair": "Design补最小状态转移表及具体子案：成功接纳、拒绝旧token、reusePending、query投影在部分写入后抛错、response clone在赋值前抛错、订阅者抛错。规定版本在通知前可见及无关通知不重算；部分写入不被回滚或丢计数，已展开诊断在受控Vue任务后显示当前可读状态，关闭仅失效。metadata普通字段命名/接口名/实现算法仍由Builder选择，但空/失效/异常的行为与缓存复用政策先冻结。",
+      "owner": "Design/root",
+      "scope_disposition": "原诊断新鲜性及业务兼容义务的必要细化，不新增性能目标或生产异常处理承诺",
+      "confirmation_refs": [
+        "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/pre-review-output-r001/partial-update-observe.mjs",
+        "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/pre-review-output-r001/partial-update-result.json",
+        "core/core-frontend/tests/filter-copy-mvp-paste/check.mjs:1139-1162"
+      ]
+    },
+    {
+      "id": "S051-PR1-N01",
+      "blocking": false,
+      "priority": "P2",
+      "taxonomy": [
+        "S5",
+        "L3",
+        "L5"
+      ],
+      "title": "文档正式复跑命令会覆盖同目录冻结报告",
+      "source_refs": [
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/design-r001.md",
+          "line_start": 63,
+          "line_end": 67,
+          "quote": "node .../design-output-r001/probe-r002.mjs --mode=red"
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/design-output-r001/probe-r002.mjs",
+          "line_start": 147,
+          "line_end": 154,
+          "quote": "writeFile(path.join(out, probe-result-r002-...))"
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/design-output-r001/controls-r001.mjs",
+          "line_start": 25,
+          "line_end": 28,
+          "quote": "writeFile(path.join(out, controls-result-r001.json),...)"
+        }
+      ],
+      "observation": "两个原脚本按import.meta.url目录写固定名称；直接照文档运行会改写已绑定证据。独立复跑采用同层原字节副本，源SHA相同，原件保全且workflow仍可复验。",
+      "impact": "未来验证者容易把read-mostly复验变为冻结证据覆写。当前RED的真实性不受影响，已有安全执行方法。",
+      "required_repair": "追加明确的同层复制/独立输出操作说明或维护adapter的显式--output/no-clobber；不要回写原冻结脚本和报告。属复跑说明/工具卫生整理，不改变业务oracle或准入权限。",
+      "owner": "root/后续维护Builder",
+      "scope_disposition": "non-blocking cleanup",
+      "confirmation_refs": [
+        "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/pre-review-output-r001/probe-r002.mjs",
+        "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/pre-review-output-r001/controls-r001.mjs"
+      ]
+    },
+    {
+      "id": "S051-PR1-N02",
+      "blocking": false,
+      "priority": "P2",
+      "taxonomy": [
+        "S5",
+        "L5"
+      ],
+      "title": "serialize计数缺独立正控，指纹为空仍标expected_red",
+      "source_refs": [
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/design-output-r001/probe-r002.mjs",
+          "line_start": 22,
+          "line_end": 25,
+          "quote": "diagnostic_serialize++"
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/design-output-r001/probe-r002.mjs",
+          "line_start": 99,
+          "line_end": 107,
+          "quote": "actual_failure_fingerprint ... : null; verdict ... : expected_red"
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/cases-r001.json",
+          "pointer": "/cases/9",
+          "quote": "删计数器控制 ... 计数失接线必须失败"
+        }
+      ],
+      "observation": "授权目录控制只删除注入的serialize计数语句，生产源码不变。实际observation=4/serialize=0，execution_ok=true、expected_red_count=1但actual_failure_fingerprint=null，exit1；公开observation计数正控仍通过。锚点丢失另行正确报execution_ok=false/exit2。",
+      "impact": "当前原注入经源码读回且独立RED有完整指纹，因此不推翻当前可信RED；但维护入口若仅按expected_red/exit1判定，会把计数断接当目标反例，尤其未来只剩序列化成本时可能失去保护。",
+      "required_repair": "后续C10维护实现对serialize与observation/capture分别有正控，对断开计数器为execution_failure并对目标RED强制核对固定指纹。可追加控制/adapter，无需改C01输入或expected，也不要求当前先实现C02–C12才开Builder。",
+      "owner": "后续维护Builder/Validation",
+      "scope_disposition": "当前证据有界有效；作为C10已承诺控制的维护交付项",
+      "confirmation_refs": [
+        "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/pre-review-output-r001/counter-disconnect.mjs",
+        "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/pre-review-output-r001/counter-disconnect-result-red.json",
+        "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/pre-review-output-r001/anchor-loss.mjs",
+        "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/pre-review-output-r001/anchor-loss-result-red.json"
+      ]
+    }
+  ],
+  "blocking_count": 3,
+  "non_blocking_count": 2,
+  "state_changes_performed": false,
+  "denominators_preserved": {
+    "original_findings": 24,
+    "qac": 11,
+    "sessions": 7,
+    "independently_disposed": 19,
+    "current_maintained_entries": 57,
+    "planned_s051_entries": 58,
+    "historical_733_290": "保持各自来源，未复跑/未替代"
+  },
+  "post_repair_prediction": "三项作者合同修正后，以本轮发现及受影响输入作第2轮集中Delta Review；保留同设计身份与原RED。正常Builder GREEN不是当前预审通过的前置。"
+}

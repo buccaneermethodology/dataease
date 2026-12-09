@@ -1,0 +1,145 @@
+--- a/runtime-preparation-output-r001/fixed-host-command.py
++++ b/runtime-collector-repair-output-r002/fixed-host-command.py
+@@ -14,7 +14,7 @@
+ 
+ REPO = Path('/Users/xiaomei/Documents/projects/dataease')
+ BASE = REPO / 'Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-runtime-r001'
+-OUTPUT = BASE / 'runtime-preparation-output-r001'
++OUTPUT = BASE / 'runtime-collector-repair-output-r002'
+ LEAVES = {'J-NORMAL': 'normal-r001', 'J-EARLY': 'missing-required-config-r001', 'J-UNEXPECTED-TERM': 'controlled-term-before-intent-r001', 'J-SENSITIVITY': 'sensitivity-private-copy-r001'}
+ 
+ 
+@@ -114,6 +114,90 @@
+     operation['send_returned_at'] = utc()
+     operation['signal_send_calls'] = 1
+     write_once(evidence / 'fault-receipt.json', operation)
++
++
++def compare_case(request, gate, terminal, report, cli_returncode, windows, texts, inventory, fault_receipt_present, fault_operation_failed):
++    """只固定四case当前消费形状；不重复source Gate或改写原oracle。"""
++    object_is = lambda value: isinstance(value, dict)
++    integer = lambda value: type(value) is int and value >= 0
++
++    def pair_valid(value):
++        return object_is(value) and set(value) == {'code', 'signal'} and ((integer(value['code']) and value['signal'] is None) or (value['code'] is None and isinstance(value['signal'], str)))
++
++    case = request['case_id']
++    gate_ok = object_is(gate)
++    terminal_ok = object_is(terminal)
++    report_ok = object_is(report)
++    exit_record = terminal.get('exit') if terminal_ok else None
++    close_record = terminal.get('close') if terminal_ok else None
++    pair = exit_record.get('pair') if object_is(exit_record) else None
++    close_pair = close_record.get('pair') if object_is(close_record) else None
++    pairs_ok = pair_valid(pair) and pair_valid(close_pair) and pair == close_pair
++    raw_valid = terminal_ok and terminal.get('exit_observed') is True and terminal.get('close_observed') is True and pairs_ok
++    identities_match = gate_ok and terminal_ok and terminal.get('identity') == gate.get('identity') == request['expected_identity']
++    stats = report.get('stats') if report_ok else None
++    stats_shape = object_is(stats) and all(integer(stats.get(key)) for key in ['expected', 'unexpected', 'skipped', 'flaky'])
++    errors = report.get('errors') if report_ok else None
++    suites = report.get('suites') if report_ok else None
++    report_shape = stats_shape and isinstance(errors, list) and isinstance(suites, list) and all(object_is(suite) for suite in suites)
++    gate_shape = gate_ok and type(gate.get('accepted')) is bool and isinstance(gate.get('status'), str) and isinstance(gate.get('original_status'), str) and isinstance(gate.get('reason'), str)
++    cli_ok = type(cli_returncode) is int and cli_returncode == request['expected']['CLI']
++    reason_ok = gate_shape and gate['reason'] in request['expected']['source_gate_reasons']
++    window_ok = lambda window: object_is(window) and window.get('exists') is True and window.get('stable_at_read_window') is True
++    host_eof_ok = isinstance(windows, list) and len(windows) == 4 and all(window_ok(window) for window in windows[:2])
++    normal_env = host_eof_ok and inventory.get('fixed_two') is True and all(window_ok(window) and window.get('initialization_error_count') == 0 and window.get('ERROR_line_count') == 0 for window in windows)
++    valid = {'identity': identities_match, 'raw_exit_close': raw_valid, 'report_shape': report_shape, 'gate_shape': gate_shape, 'CLI': cli_ok, 'source_reason': reason_ok, 'host_EOF': host_eof_ok}
++    if case == 'J-EARLY':
++        zero_stats = stats_shape and all(stats[key] == 0 for key in ['expected', 'unexpected', 'skipped', 'flaky'])
++        setup_pattern = r'(?:Error: )?Process from config\.webServer (?:exited early\.|was not able to start\. Exit code: [1-9]\d*)'
++        setup_errors = isinstance(errors, list) and len(errors) > 0 and all(object_is(error) and isinstance(error.get('message'), str) and re.fullmatch(setup_pattern, error['message']) for error in errors)
++        missing_marker = any(str(Path(request['root']) / 'config/required-missing.yml') in text and 'does not exist' in text for text in texts)
++        application_eof = isinstance(windows, list) and len(windows) == 4 and all(window_ok(window) or (object_is(window) and window.get('exists') is False and window.get('read_failure_class') == 'FileNotFoundError') for window in windows[2:])
++        valid.update({'before_ready_stats_zero': zero_stats, 'before_ready_suites_empty': isinstance(suites, list) and len(suites) == 0, 'webServer_setup_errors': bool(setup_errors), 'failed_gate_original_failed': gate_shape and gate['status'] == 'failed' and gate['original_status'] == 'failed' and gate['accepted'] is False, 'raw_int_one_null': pairs_ok and pair == {'code': 1, 'signal': None}, 'missing_required_config_diagnostic': missing_marker, 'application_EOF_or_not_created': application_eof, 'log_inventory_readable_subset': inventory.get('allowed_subset') is True})
++    else:
++        one_pass = stats_shape and stats['expected'] == 1 and all(stats[key] == 0 for key in ['unexpected', 'skipped', 'flaky'])
++        valid.update({'standard_one_pass': one_pass, 'standard_errors_empty': isinstance(errors, list) and len(errors) == 0, 'standard_suites_present': isinstance(suites, list) and len(suites) > 0, 'normal_environment': normal_env, 'allowed_stop_pair': pairs_ok and pair in [{'code': 143, 'signal': None}, {'code': None, 'signal': 'SIGTERM'}], 'original_passed': gate_shape and gate['original_status'] == 'passed'})
++        if case == 'J-NORMAL':
++            valid['accepted_gate_passed'] = gate_shape and gate['accepted'] is True and gate['status'] == 'passed'
++        else:
++            valid['rejected_gate_failed'] = gate_shape and gate['accepted'] is False and gate['status'] == 'failed'
++            valid['fixed_fault_receipt'] = fault_receipt_present is True and fault_operation_failed is False
++    return {'matches': all(value is True for value in valid.values()), 'invalid_sections': [key for key, value in valid.items() if value is not True], 'standard_stats': {key: stats.get(key) if stats_shape else None for key in ['expected', 'unexpected', 'skipped', 'flaky']}, 'normal_environment_observed': normal_env, 'Java_pair_from_observer': pair if pair_valid(pair) else None, 'exit_close_equal': raw_valid, 'source_gate_reason_actual': gate['reason'] if reason_ok else None}
++
++
++def read_log_inventory(path):
++    names = sorted(item.name for item in Path(path).iterdir())
++    return {'fixed_two': names == ['error.log', 'info.log'], 'allowed_subset': set(names).issubset({'error.log', 'info.log'}), 'failure_class': None}
++
++
++def collect_case_evidence(evidence, request, cli_returncode, fault_operation_failed):
++    evidence = Path(evidence)
++    root = Path(request['root'])
++    windows, texts = [], []
++    # 每项独立尝试；缺/坏记录和单EOF失败不得丢弃其它已读窗口。
++    for path in [Path(request['stdout_path']), Path(request['stderr_path']), root / 'logs/info.log', root / 'logs/error.log']:
++        try:
++            text, window = eof(path)
++            texts.append(text)
++            window['exists'] = True
++            window['initialization_error_count'] = sum(any(re.search(pattern, line, re.I) for pattern in request['initialization_error_patterns']) for line in text.splitlines())
++            window['ERROR_line_count'] = sum(bool(re.search(r'\bERROR\b', line)) for line in text.splitlines())
++        except Exception as error:
++            window = {'path': str(path), 'exists': False if isinstance(error, FileNotFoundError) else None, 'stable_at_read_window': False, 'read_failure_class': type(error).__name__}
++        windows.append(window)
++    try:
++        inventory = read_log_inventory(root / 'logs')
++    except Exception as error:
++        inventory = {'fixed_two': False, 'allowed_subset': False, 'failure_class': type(error).__name__}
++    gate = optional_record(evidence / 'java-gate.json')
++    terminal = optional_record(evidence / 'java-terminal.json')
++    report = optional_record(evidence / 'playwright-report.json')
++    try:
++        comparison = compare_case(request, gate, terminal, report, cli_returncode, windows, texts, inventory, (evidence / 'fault-receipt.json').exists(), fault_operation_failed)
++    except Exception as error:
++        comparison = {'matches': False, 'invalid_sections': ['comparison_shape_or_type'], 'comparison_failure_class': type(error).__name__}
++    write_once(evidence / 'host-eof-observations.json', {'files': windows, 'log_inventory': inventory, 'comparison': comparison, 'early_environment': 'expected invalid config, not readiness' if request['case_id'] == 'J-EARLY' else None, 'design_semantic_label': request['expected']['design_gate_label'], 'candidate_matches_frozen_case': comparison['matches'], 'full_group_OS_sender_all_IO': 'Unknown'})
++    return comparison['matches']
+ 
+ 
+ def main():
+@@ -188,41 +272,7 @@
+         finally:
+             os.close(stdout_fd)
+         stage = 'records_and_eof'
+-        gate = optional_record(evidence / 'java-gate.json')
+-        terminal = optional_record(evidence / 'java-terminal.json')
+-        report = optional_record(evidence / 'playwright-report.json')
+-        windows = []
+-        texts = []
+-        for path in [Path(request['stdout_path']), Path(request['stderr_path']), root / 'logs/info.log', root / 'logs/error.log']:
+-            if not path.exists():
+-                windows.append({'path': str(path), 'exists': False})
+-                continue
+-            text, window = eof(path)
+-            texts.append(text)
+-            window['exists'] = True
+-            window['initialization_error_count'] = sum(any(re.search(pattern, line, re.I) for pattern in request['initialization_error_patterns']) for line in text.splitlines())
+-            window['ERROR_line_count'] = sum(bool(re.search(r'\bERROR\b', line)) for line in text.splitlines())
+-            windows.append(window)
+-        identities_match = terminal.get('identity') == gate.get('identity') == request['expected_identity']
+-        pair = (terminal.get('exit') or {}).get('pair')
+-        close_pair = (terminal.get('close') or {}).get('pair')
+-        raw_valid = terminal.get('exit_observed') is True and terminal.get('close_observed') is True and pair == close_pair
+-        allowed_stop = pair in [{'code': 143, 'signal': None}, {'code': None, 'signal': 'SIGTERM'}]
+-        stats = report.get('stats', {})
+-        fixed_log_inventory = sorted(path.name for path in (root / 'logs').iterdir()) == ['error.log', 'info.log']
+-        normal_env = fixed_log_inventory and len(windows) == 4 and all(w.get('exists') and w.get('stable_at_read_window') and w.get('initialization_error_count') == 0 and w.get('ERROR_line_count') == 0 for w in windows)
+-        standard_one_passed = stats.get('expected') == 1 and all(stats.get(k) == 0 for k in ['unexpected', 'skipped', 'flaky'])
+-        passed = identities_match and raw_valid and outcome['actual_cli_returncode'] == request['expected']['CLI'] and gate.get('reason') in request['expected']['source_gate_reasons']
+-        if case == 'J-EARLY':
+-            missing_marker = any(str(root / 'config/required-missing.yml') in t and 'does not exist' in t for t in texts)
+-            passed = passed and pair == {'code': 1, 'signal': None} and gate.get('accepted') is False and stats.get('expected') == 0 and missing_marker
+-        else:
+-            passed = passed and allowed_stop and normal_env and standard_one_passed and gate.get('original_status') == 'passed'
+-            if case == 'J-NORMAL':
+-                passed = passed and gate.get('accepted') is True and gate.get('status') == 'passed'
+-            else:
+-                passed = passed and gate.get('accepted') is False and gate.get('status') == 'failed' and (evidence / 'fault-receipt.json').exists() and not outcome.get('fault_operation_failed')
+-        write_once(evidence / 'host-eof-observations.json', {'files': windows, 'standard_stats': {k: stats.get(k) for k in ['expected', 'unexpected', 'skipped', 'flaky']}, 'normal_environment_observed': normal_env, 'early_environment':'expected invalid config' if case == 'J-EARLY' else None, 'source_gate_reason_actual': gate.get('reason'), 'design_semantic_label': request['expected']['design_gate_label'], 'Java_pair_from_observer': pair, 'exit_close_equal': raw_valid, 'candidate_matches_frozen_case': bool(passed), 'full_group_OS_sender_all_IO': 'Unknown'})
++        passed = collect_case_evidence(evidence, request, outcome['actual_cli_returncode'], outcome.get('fault_operation_failed', False))
+         outcome['status'] = 'case_observed_candidate_pending_independent_validation' if passed else 'not_ready_or_expectation_mismatch'
+         code = 0 if passed else 1
+     except Exception as error:

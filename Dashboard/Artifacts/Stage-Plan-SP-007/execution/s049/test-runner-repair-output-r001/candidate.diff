@@ -1,0 +1,263 @@
+--- a/core/core-frontend/tests/quality/run.mjs
++++ b/core/core-frontend/tests/quality/run.mjs
+@@ -43,7 +43,7 @@
+     ...inventory.entries,
+     ...inventory.extensions_r001.flatMap(extension => extension.entries)
+   ]
+-  if (version === 's048-v1') return legacy
++  if (version === 's048-v1' && !Object.hasOwn(inventory, 'extensions_r002')) return legacy
+   assert.ok(Array.isArray(inventory.extensions_r002), 'S049_EXTENSION_MISSING')
+   for (const extension of inventory.extensions_r002) {
+     assert.equal(extension.schema_version, 'quality_extension_v1', 'UNKNOWN_EXTENSION_SCHEMA')
+@@ -62,7 +62,7 @@
+     S049_EXTENSION_FINGERPRINT,
+     'S049_EXTENSION_OMISSION_OR_DRIFT'
+   )
+-  return latest
++  return version === 's048-v1' ? legacy : latest
+ }
+ export function executeEntry(entry, cwd = root, { timeoutMs = 120000 } = {}) {
+   const [command, ...args] = entry.entry_command
+@@ -84,6 +84,17 @@
+     stderr: result.stderr || ''
+   }
+ }
++export function isDirectExecution(moduleUrl, argv = process.argv) {
++  const entry = argv[1]
++  if (!entry || entry === '-') return false
++  try {
++    return realpathSync(entry) === fileURLToPath(moduleUrl)
++  } catch (error) {
++    if (['ENOENT', 'ENOTDIR'].includes(error.code)) return false
++    throw error
++  }
++}
++
+ export async function runSuite(argv = process.argv.slice(2)) {
+   let group,
+     output,
+@@ -181,7 +192,7 @@
+   console.log(JSON.stringify(report))
+   return report.results.every(x => x.exit === 0 && !x.error && !x.signal) ? 0 : 1
+ }
+-if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
++if (isDirectExecution(import.meta.url)) {
+   try {
+     process.exitCode = await runSuite()
+   } catch (error) {
+--- a/core/core-frontend/tests/quality/check-runner.mjs
++++ b/core/core-frontend/tests/quality/check-runner.mjs
+@@ -6,14 +6,19 @@
+   copyFileSync,
+   mkdirSync,
+   rmSync,
+-  realpathSync
++  readdirSync
+ } from 'node:fs'
+ import { tmpdir } from 'node:os'
+ import { spawnSync } from 'node:child_process'
+ import { createHash } from 'node:crypto'
+ import path from 'node:path'
+ import { fileURLToPath } from 'node:url'
+-import { validateInventory, executeEntry, S049_EXTENSION_FINGERPRINT } from './run.mjs'
++import {
++  validateInventory,
++  executeEntry,
++  S049_EXTENSION_FINGERPRINT,
++  isDirectExecution
++} from './run.mjs'
+ 
+ const inventoryPath = new URL('./inventory-r001.json', import.meta.url)
+ const readInventory = () => JSON.parse(readFileSync(inventoryPath, 'utf8'))
+@@ -29,6 +34,8 @@
+ }
+ 
+ function negativeManifests(inventory) {
++  const inventorySchema = structuredClone(inventory)
++  inventorySchema.schema_version = 'unknown'
+   const omitted = structuredClone(inventory)
+   omitted.entries.pop()
+   const reordered = structuredClone(inventory)
+@@ -39,15 +46,42 @@
+   s049.extensions_r002[0].entries.pop()
+   const schema = structuredClone(inventory)
+   schema.extensions_r002[0].schema_version = 'unknown-extension'
++  const hashDrift = structuredClone(inventory)
++  hashDrift.extensions_r002[0].entries[0].entry_command.push('--injected')
++  const maintenanceDuplicate = structuredClone(inventory)
++  maintenanceDuplicate.extensions_r002[0].entries.push(
++    structuredClone(inventory.maintenance_entries[0])
++  )
++  const missingSchema = structuredClone(inventory)
++  delete missingSchema.extensions_r002[0].schema_version
++  const missingEntries = structuredClone(inventory)
++  delete missingEntries.extensions_r002[0].entries
++  const emptyExtensions = structuredClone(inventory)
++  emptyExtensions.extensions_r002 = []
++  const unknownId = structuredClone(inventory)
++  unknownId.extensions_r002[0].id = 'unknown'
++  const missingLegacyExtension = structuredClone(inventory)
++  delete missingLegacyExtension.extensions_r001
++  const maintenanceOmission = structuredClone(inventory)
++  maintenanceOmission.maintenance_entries.pop()
+   const duplicate = structuredClone(inventory)
+   duplicate.extensions_r002[0].entries.push(structuredClone(duplicate.entries[0]))
+   return [
++    ['inventory-schema', inventorySchema, /UNKNOWN_INVENTORY_SCHEMA/],
+     ['omission', omitted, /denominator/],
+     ['order', reordered, /ORDER/],
+     ['s048-omission', s048, /S048_EXTENSION/],
+     ['s049-omission', s049, /S049_EXTENSION/],
+     ['unknown-schema', schema, /UNKNOWN_EXTENSION_SCHEMA/],
+-    ['duplicate-path', duplicate, /DUPLICATE_PATH/]
++    ['duplicate-path', duplicate, /DUPLICATE_PATH/],
++    ['duplicate-maintenance-path', maintenanceDuplicate, /DUPLICATE_PATH/],
++    ['extension-hash', hashDrift, /S049_EXTENSION_OMISSION_OR_DRIFT/],
++    ['missing-schema', missingSchema, /UNKNOWN_EXTENSION_SCHEMA/],
++    ['missing-entries', missingEntries, /S049_EXTENSION_ENTRIES_MISSING/],
++    ['empty-extensions', emptyExtensions, /S049_EXTENSION_OMISSION_OR_DRIFT/],
++    ['unknown-extension-id', unknownId, /UNKNOWN_EXTENSION_ID/],
++    ['missing-s048-extension', missingLegacyExtension, /S048_EXTENSION_MISSING/],
++    ['maintenance-omission', maintenanceOmission, /MAINTENANCE_ENTRY_DRIFT/]
+   ]
+ }
+ 
+@@ -142,14 +176,96 @@
+   }
+ }
+ 
++function checkImportModes() {
++  const temporary = mkdtempSync(path.join(tmpdir(), 'quality-entry-import-'))
++  const observations = []
++  try {
++    const temporaryRoot = path.join(temporary, 'tmp')
++    mkdirSync(temporaryRoot)
++    for (const name of ['run.mjs', 'check-runner.mjs']) {
++      const target = new URL(name, import.meta.url).href
++      const script = [
++        "import filesystem from 'node:fs'",
++        "import childProcess from 'node:child_process'",
++        "import { syncBuiltinESMExports } from 'node:module'",
++        'let temporaryCalls = 0, childCalls = 0',
++        'const originalTemporary = filesystem.mkdtempSync',
++        'const originalChild = childProcess.spawnSync',
++        'filesystem.mkdtempSync = (...args) => { temporaryCalls++; return originalTemporary(...args) }',
++        'childProcess.spawnSync = (...args) => { childCalls++; return originalChild(...args) }',
++        'syncBuiltinESMExports()',
++        `const loaded = await import(${JSON.stringify(target)})`,
++        "console.log(JSON.stringify({ marker: 'IMPORT_ONLY', temporaryCalls, childCalls, exports: Object.keys(loaded) }))"
++      ].join('\n')
++      const importer = path.join(temporary, name + '-importer.mjs')
++      writeFileSync(importer, script)
++      for (const cwd of [fileURLToPath(new URL('../../', import.meta.url)), temporary]) {
++        for (const mode of ['stdin', 'eval', 'file']) {
++          const argv =
++            mode === 'file'
++              ? [importer]
++              : [
++                  '--input-type=module',
++                  mode === 'stdin' ? '-' : '-e',
++                  ...(mode === 'eval' ? [script] : [])
++                ]
++          const result = spawnSync(process.execPath, argv, {
++            cwd,
++            input: mode === 'stdin' ? script : undefined,
++            encoding: 'utf8',
++            timeout: 10000,
++            env: { ...process.env, TMPDIR: temporaryRoot, TMP: temporaryRoot, TEMP: temporaryRoot }
++          })
++          assert.equal(result.status, 0, `${name} ${mode} import: ${result.stderr}`)
++          assert.equal(result.error, undefined)
++          assert.equal(result.stderr, '')
++          const report = JSON.parse(result.stdout)
++          assert.equal(report.marker, 'IMPORT_ONLY')
++          assert.equal(report.temporaryCalls, 0, 'IMPORT_STARTED_TEMPORARY_SELF_CHECK')
++          assert.equal(report.childCalls, 0, 'IMPORT_STARTED_CHILD_SUITE')
++          assert.ok(report.exports.includes(name === 'run.mjs' ? 'runSuite' : 'runRunnerChecks'))
++          assert.deepEqual(readdirSync(temporaryRoot), [], 'IMPORT_LEFT_TEMPORARY_FILES')
++          observations.push({
++            name,
++            mode,
++            cwd,
++            exit: result.status,
++            temporary_calls: report.temporaryCalls,
++            child_calls: report.childCalls
++          })
++        }
++      }
++    }
++  } finally {
++    rmSync(temporary, { recursive: true, force: true })
++  }
++  return observations
++}
++
+ export async function runRunnerChecks() {
+   const inventory = readInventory()
+   const observations = versionObservations(inventory)
+   assert.equal(observations.current_count_if_single_new_entry, 54)
+   assert.equal(observations.old_53_order_and_argv, 'exact')
+   assert.equal(observations.old_52_prefix, 'exact')
+-  for (const [, changed, fingerprint] of negativeManifests(inventory))
+-    assert.throws(() => validateInventory(changed, { version: 's049-v1' }), fingerprint)
++  const versionCalls = [undefined, { version: 's048-v1' }, { version: 's049-v1' }]
++  for (const options of versionCalls) {
++    for (const [, changed, fingerprint] of negativeManifests(inventory))
++      assert.throws(() => validateInventory(changed, options), fingerprint)
++  }
++  const oldInput = structuredClone(inventory)
++  delete oldInput.extensions_r002
++  assert.equal(validateInventory(oldInput).length, 57)
++  assert.equal(validateInventory(oldInput, { version: 's048-v1' }).length, 57)
++  assert.throws(() => validateInventory(oldInput, { version: 's049-v1' }), /S049_EXTENSION_MISSING/)
++  assert.deepEqual(
++    validateInventory(inventory),
++    validateInventory(inventory, { version: 's048-v1' })
++  )
++  assert.equal(
++    validateInventory(inventory).at(-1).path,
++    'tests/quality/s048-lifecycle-save/check.mjs'
++  )
+   const unknown = structuredClone(inventory)
+   unknown.schema_version = 'unknown'
+   assert.throws(() => validateInventory(unknown), /UNKNOWN_INVENTORY_SCHEMA/)
+@@ -211,7 +327,9 @@
+   } finally {
+     rmSync(temp, { recursive: true, force: true })
+   }
++  const importModes = checkImportModes()
+   return {
++    import_modes: importModes,
+     case_ids: [
+       'S047-SUITE-CHILD-FAILURE',
+       'S047-SUITE-OMISSION-ORDER',
+@@ -229,10 +347,12 @@
+     unknown_group: true,
+     missing_dependency: true,
+     missing_fixture: true,
+-    negative_manifest_count: 6
+-  }
+-}
+-
+-if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
++    negative_manifest_count: negativeManifests(inventory).length,
++    validated_version_calls: 3,
++    old_input_without_s049_compatible: true
++  }
++}
++
++if (isDirectExecution(import.meta.url)) {
+   console.log(JSON.stringify(await runRunnerChecks()))
+ }
+--- a/core/core-frontend/tests/quality/README.md
++++ b/core/core-frontend/tests/quality/README.md
+@@ -66,3 +66,9 @@
+ node tests/quality/s049-paste-reliability/check.mjs --case S049-RUNNER-VERSION
+ node tests/c2-refresh-disposal/check.mjs --version historical-r003
+ ```
++
++## Runner 兼容与导入维护检查
++
++旧无参调用和显式 `s048-v1` 调用遇到已存在的 `extensions_r002` 时，使用与 `s049-v1` 相同的 schema、ID、hash、遗漏及跨原清单/维护项重复路径检查，成功返回仍为原 57 个源条目。真实旧输入未包含 `extensions_r002` 时，旧调用继续返回 57，新版调用明确拒绝缺少新扩展。维护检查对三个调用方式分别执行 15 类清单变异，同时核对原 52/53 顺序与旧冻结摘要。
++
++`run.mjs` 导出 `isDirectExecution(moduleUrl, argv)`，两个可导入 runner 模块复用该入口判断。标准输入 `-`、eval 的空入口和不存在的调用者路径均作为导入处理，普通文件及符号链接直接执行保留原 CLI 行为。`check-runner.mjs` 实际从两个 cwd 使用 stdin、eval 与文件包装器导入两个模块，共 12 种组合。每次观测导出可用、唯一导入标记、0 次临时目录创建和 0 次子进程调用，并核对隔离临时目录无新增文件。文件/符号链接 CLI 的真实维护组执行另见本轮修复交接证据。

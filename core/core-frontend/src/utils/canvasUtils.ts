@@ -36,6 +36,12 @@ import { guid } from '@/views/visualized/data/dataset/form/util'
 import { ShorthandMode } from '@/components/visualization/component-background/Types'
 import { formatterItem } from '@/views/chart/components/js/formatter'
 import { changeRefComponentsSizeWithScalePointCircle } from '@/utils/changeComponentsSizeWithScale'
+import { useUserStoreWithOut } from '@/store/modules/user'
+import {
+  ensureCanvasSaveActivation,
+  readCanvasSaveActivation,
+  invalidateCanvasSaveActivation
+} from '@/utils/canvasSaveActivation'
 import { captureSave } from '@/custom-component/filter-copy/query-single-select-session'
 const dvMainStore = dvMainStoreWithOut()
 const {
@@ -660,6 +666,10 @@ export function initCanvasDataPrepare(dvId, params, callBack) {
 }
 
 export async function initCanvasData(dvId, params, callBack) {
+  if (!params.onlyPreview) {
+    invalidateCanvasSaveActivation('load_activation')
+    dvMainStore.invalidateQuerySingleSelectSession()
+  }
   initCanvasDataPrepare(
     dvId,
     params,
@@ -837,18 +847,87 @@ export function checkCanvasChangePre(callBack) {
   }
 }
 
-export async function canvasSave(callBack) {
-  await canvasSaveWithParams(null, callBack)
+export interface CanvasSaveResponse {
+  data: unknown
+}
+export interface CanvasSaveTerminal {
+  remote: 'success' | 'not_written' | 'unknown' | 'not_sent'
+  application: 'clean' | 'identity_only' | 'none'
+  local: 'ok' | 'error'
+  callbackStarted: boolean
+  error?: 'precheck' | 'transport' | 'local'
+}
+export interface CanvasSaveExecution {
+  publicCompletion: Promise<CanvasSaveResponse | undefined>
+  terminal: Promise<CanvasSaveTerminal>
+}
+type CanvasSaveCallback = (response: CanvasSaveResponse) => unknown
+
+/** Old wrappers preserve their distinct public return value and completion time. */
+export function canvasSave(callBack: CanvasSaveCallback) {
+  const completion = canvasSaveWithParams(null, callBack).then(() => undefined)
+  completion.catch(() => undefined)
+  return completion
 }
 
-export async function canvasSaveWithParams(params, callBack) {
-  const lifecycle = dvMainStore.querySingleSelectLifecycleState()
-  if (lifecycle.blocksCreate && !curDvInfo.value.id && curDvInfo.value.optType !== 'copy') {
-    ElMessage.error(t('commons.save_failed'))
-    return
+export function canvasSaveWithParams(params, callBack: CanvasSaveCallback) {
+  return canvasSaveWithCompletion(params, callBack).publicCompletion
+}
+
+/** A single execution owns both the historical public completion and the real terminal. */
+export function canvasSaveWithCompletion(
+  params,
+  callBack: CanvasSaveCallback
+): CanvasSaveExecution {
+  let resolvePublic!: (response: CanvasSaveResponse | undefined) => void
+  let rejectPublic!: (error: unknown) => void
+  let resolveTerminal!: (terminal: CanvasSaveTerminal) => void
+  const publicCompletion = new Promise<CanvasSaveResponse | undefined>((resolve, reject) => {
+    resolvePublic = resolve
+    rejectPublic = reject
+  })
+  // Callers may use just terminal. Synchronous callback failures still reject the public promise.
+  publicCompletion.catch(() => undefined)
+  const terminal = new Promise<CanvasSaveTerminal>(resolve => {
+    resolveTerminal = resolve
+  })
+  const outcome: CanvasSaveTerminal = {
+    remote: 'not_sent',
+    application: 'none',
+    local: 'ok',
+    callbackStarted: false
   }
-  if (lifecycle.phase === 'open') {
+  let reported = false
+  const reportCanvasSaveTerminalFailure = (
+    error?: unknown,
+    origin: 'local' | 'request' = 'local'
+  ) => {
+    if (reported) return
+    reported = true
+    const record =
+      error !== null && typeof error === 'object'
+        ? (error as { response?: unknown; message?: unknown })
+        : null
+    // Only actual request-boundary rejections may reuse known Axios reporting behavior.
+    const axiosReported =
+      origin === 'request' &&
+      (typeof error === 'string' ||
+        !!record?.response ||
+        (typeof record?.message === 'string' && record.message.includes('timeout of')))
+    if (!axiosReported) ElMessage.error(t('commons.save_failed'))
+    console.error('canvas_save_terminal_failure', outcome.error ?? 'transport')
+  }
+  const run = async () => {
+    ensureCanvasSaveActivation(dvMainStore, useUserStoreWithOut())
+    const lifecycle = dvMainStore.querySingleSelectLifecycleState()
+    const managed = lifecycle.saveAuthenticated || lifecycle.phase === 'open'
+    if (lifecycle.blocksCreate && (!curDvInfo.value.id || curDvInfo.value.optType === 'copy')) {
+      reportCanvasSaveTerminalFailure()
+      resolvePublic(undefined)
+      return
+    }
     const newContentId = guid()
+    const jsonRoundTrip = value => JSON.parse(JSON.stringify(value))
     const buildCaptureInput = () => {
       const state = dvMainStore.querySingleSelectLifecycleState()
       const query = componentData.value.find(
@@ -856,7 +935,6 @@ export async function canvasSaveWithParams(params, callBack) {
       )
       const design = query ? dvMainStore.readQuerySingleSelectDesign(query) : null
       const designQuery = design?.ok ? design.value.find(item => item.id === query.id) : null
-      const jsonRoundTrip = value => JSON.parse(JSON.stringify(value))
       const capturedComponents = jsonRoundTrip(componentData.value)
       dvMainStore.removeGroupArea(capturedComponents)
       return {
@@ -878,127 +956,196 @@ export async function canvasSaveWithParams(params, callBack) {
         contentId: newContentId
       }
     }
-    const saveIntent = dvMainStore.captureQuerySingleSelectSave(buildCaptureInput())
-    if (!saveIntent.ok) {
-      if (saveIntent.reason === 'INVALID_NAME') {
+    // Ordinary saves keep their pre-existing GroupArea cleanup and DTO construction order.
+    if (!managed) dvMainStore.removeGroupArea()
+    const input = buildCaptureInput()
+    const captureInput = managed
+      ? input
+      : { ...input, dvInfo: { ...input.dvInfo, name: '__canvas_legacy_name__' } }
+    const captured = managed
+      ? dvMainStore.captureQuerySingleSelectSave(captureInput)
+      : captureSave(captureInput)
+    if (captured.ok === false) {
+      if (captured.reason === 'INVALID_NAME') {
         ElMessage.error(t('components.length_1_64_characters'))
-      } else if (['BUSY_CREATE', 'BUSY_CREATE_OUTCOME_UNKNOWN'].includes(saveIntent.reason)) {
-        ElMessage.error(t('commons.save_failed'))
-      }
+        reported = true
+      } else reportCanvasSaveTerminalFailure()
+      resolvePublic(undefined)
       return
     }
-    const { token, capture } = saveIntent
-    let requestStarted = false
+    const token = 'token' in captured ? captured.token : null
+    const capture = 'capture' in captured ? captured.capture : captured.value
+    const activation = readCanvasSaveActivation()
+    const localToken = token ?? {
+      applicationGeneration: activation.generation,
+      applicationTuple: activation.tuple
+    }
+    if (!managed) {
+      // Legacy name trimming happens after the app precheck; preserve its original DTO name.
+      if (Object.hasOwn(input.dvInfo, 'name')) capture.payload['name'] = input.dvInfo.name
+      else delete capture.payload['name']
+      capture.payload.checkVersion = wsCache.get('x-de-execute-version')
+    }
+    const retireUnsent = () => {
+      if (token)
+        dvMainStore.settleQuerySingleSelectSave(token, { status: 'definitely_not_written' })
+    }
+    let precheckOrigin: 'local' | 'request' = 'local'
     try {
       if (capture.appCanvasNameCheck) {
+        precheckOrigin = 'request'
         const response = await appCanvasNameCheck(capture.appCanvasNameCheck)
         if (response.data === 'repeat') {
-          dvMainStore.settleQuerySingleSelectSave(token, { status: 'definitely_not_written' })
+          retireUnsent()
           ElMessage.error('数据集分组名称已存在')
+          reported = true
+          resolvePublic(undefined)
           return
         }
       }
-      if (capture.dvNameCheck) await dvNameCheck(capture.dvNameCheck)
-      if (!dvMainStore.validateQuerySingleSelectSaveTarget(token, curDvInfo.value)) {
-        dvMainStore.settleQuerySingleSelectSave(token, { status: 'definitely_not_written' })
+      if (!managed) {
+        precheckOrigin = 'local'
+        nameTrim(curDvInfo.value, t('components.length_1_64_characters'))
+        if (capture.dvNameCheck) capture.dvNameCheck.name = curDvInfo.value.name
+      }
+      if (capture.dvNameCheck) {
+        precheckOrigin = 'request'
+        await dvNameCheck(capture.dvNameCheck)
+      }
+    } catch (error) {
+      retireUnsent()
+      outcome.error = 'precheck'
+      if (
+        !managed &&
+        error instanceof Error &&
+        error.message === t('components.length_1_64_characters')
+      )
+        reported = true
+      reportCanvasSaveTerminalFailure(error, precheckOrigin)
+      rejectPublic(error)
+      return
+    }
+    const currentActivation = readCanvasSaveActivation()
+    const targetValid = token
+      ? dvMainStore.validateQuerySingleSelectSaveTarget(token, curDvInfo.value)
+      : activation.generation === currentActivation.generation
+    if (!targetValid || (token && !dvMainStore.markQuerySingleSelectSaveSent(token))) {
+      retireUnsent()
+      resolvePublic(undefined)
+      return
+    }
+    let response: CanvasSaveResponse
+    try {
+      const method = capture.method === 'updateCanvas' ? updateCanvas : saveCanvas
+      const request = method(capture.payload)
+      if (!managed) resolvePublic(undefined)
+      response = await request
+      if (!response || !Object.hasOwn(response, 'data')) throw Error('INVALID_SAVE_RESPONSE')
+    } catch (error) {
+      if (token) dvMainStore.settleQuerySingleSelectSave(token, { status: 'unknown' })
+      outcome.remote = 'unknown'
+      outcome.error = 'transport'
+      reportCanvasSaveTerminalFailure(error, 'request')
+      rejectPublic(error)
+      return
+    }
+    // From here on, the remote result is known. Local exceptions must never re-settle it.
+    outcome.remote = 'success'
+    try {
+      let currentCapture: ReturnType<typeof captureSave> | null = null
+      let captureError: unknown
+      try {
+        const currentInput = buildCaptureInput()
+        currentCapture = captureSave(
+          managed
+            ? currentInput
+            : {
+                ...currentInput,
+                dvInfo: { ...currentInput.dvInfo, name: '__canvas_legacy_name__' }
+              }
+        )
+        if (currentCapture.ok === false) captureError = Error('CURRENT_SAVE_CAPTURE_INVALID')
+      } catch (error) {
+        captureError = error
+      }
+      const resourceId =
+        capture.method === 'saveCanvas' && typeof response.data === 'string' && response.data.trim()
+          ? response.data
+          : undefined
+      const settled = token
+        ? dvMainStore.settleQuerySingleSelectSave(
+            token,
+            { status: 'success', resourceId },
+            currentCapture?.ok ? currentCapture.value.intentDigest : undefined
+          )
+        : {
+            ok: true as const,
+            outcome: capture.method === 'saveCanvas' && !resourceId ? 'unknown' : 'success',
+            application:
+              activation.generation !== readCanvasSaveActivation().generation ||
+              lifecycle.hasUnsettledSaveInScope ||
+              dvMainStore.querySingleSelectLifecycleState().hasUnsettledSaveInScope
+                ? ('none' as const)
+                : currentCapture?.ok &&
+                  currentCapture.value.intentDigest === capture.intentDigest &&
+                  curDvInfo.value.name ===
+                    (typeof input.dvInfo.name === 'string'
+                      ? input.dvInfo.name.trim()
+                      : input.dvInfo.name)
+                ? ('clean' as const)
+                : capture.method === 'saveCanvas'
+                ? ('identity_only' as const)
+                : ('none' as const)
+          }
+      if (settled.ok === false) {
+        if (managed) resolvePublic(response)
         return
       }
-      if (!dvMainStore.markQuerySingleSelectSaveSent(token)) return
-      const method = capture.method === 'updateCanvas' ? updateCanvas : saveCanvas
-      requestStarted = true
-      const response = await method(capture.payload)
-      const currentCapture = captureSave(buildCaptureInput())
-      const settled = dvMainStore.settleQuerySingleSelectSave(
-        token,
-        {
-          status: 'success',
-          resourceId: capture.method === 'saveCanvas' ? response.data?.id : undefined
-        },
-        currentCapture.ok ? currentCapture.value.intentDigest : undefined
-      )
-      if (!settled.ok) return
-      const contentIdToApply = settled.dirty ? undefined : capture.payload.contentId
-      if (capture.method === 'updateCanvas') {
-        const status = params?.status ? params.status : response.data?.status
-        dvMainStore.updateDvInfoCall(status, null, contentIdToApply)
-      } else {
-        dvMainStore.updateDvInfoCall(0, response.data, contentIdToApply)
+      if (settled.outcome === 'unknown') {
+        outcome.remote = 'unknown'
+        reportCanvasSaveTerminalFailure()
+        resolvePublic(undefined)
+        return
       }
-      if (!settled.dirty) snapshotStore.resetStyleChangeTimes()
-      callBack(response)
-      return response
+      outcome.application = settled.application
+      if (capture.method === 'saveCanvas' && outcome.application !== 'none') {
+        if (!resourceId || !dvMainStore.bindCreatedResourceIdentity(localToken, resourceId)) {
+          outcome.application = 'none'
+          dvMainStore.markQuerySingleSelectDocumentEdited()
+        }
+      }
+      if (captureError) throw captureError
+      if (outcome.application === 'clean') {
+        const data =
+          response.data !== null && typeof response.data === 'object'
+            ? (response.data as { status?: number })
+            : null
+        const status =
+          capture.method === 'updateCanvas' ? (params?.status ? params.status : data?.status) : 0
+        dvMainStore.updateDvInfoCall(status, null, capture.payload.contentId)
+        snapshotStore.resetStyleChangeTimes()
+        outcome.callbackStarted = true
+        const callbackResult = callBack(response)
+        if (managed) resolvePublic(response)
+        // Public completion waits for callback invocation; terminal also owns async completion.
+        await callbackResult
+      } else if (managed) resolvePublic(response)
     } catch (error) {
-      dvMainStore.settleQuerySingleSelectSave(token, {
-        status: requestStarted ? 'unknown' : 'definitely_not_written'
-      })
-      throw error
+      outcome.local = 'error'
+      outcome.error = 'local'
+      reportCanvasSaveTerminalFailure(error)
+      rejectPublic(error)
     }
   }
-  dvMainStore.removeGroupArea()
-  const componentDataToSave = cloneDeep(componentData.value)
-  componentDataToSave.forEach(item => {
-    if (item.component === 'UserView') {
-      item.linkageFilters = []
-    } else if (item.component === 'Group') {
-      item.propValue?.forEach(groupItem => {
-        groupItem.linkageFilters = []
-      })
-    } else if (item.component === 'DeTabs') {
-      item.propValue?.forEach(tabItem => {
-        tabItem.componentData?.forEach(tabComponent => {
-          tabComponent.linkageFilters = []
-        })
-      })
-    }
-  })
-  const newContentId = guid()
-  const canvasInfo = {
-    canvasStyleData: JSON.stringify(canvasStyleData.value),
-    componentData: JSON.stringify(componentDataToSave),
-    canvasViewInfo: canvasViewInfo.value,
-    appData: appData.value,
-    ...curDvInfo.value,
-    checkVersion: wsCache.get('x-de-execute-version'),
-    contentId: newContentId,
-    watermarkInfo: null
-  }
-
-  let dsNameCheck = 'success'
-  if (appData.value) {
-    await appCanvasNameCheck({
-      datasetFolderPid: canvasInfo.datasetFolderPid,
-      datasetFolderName: canvasInfo.datasetFolderName
-    }).then(rsp => {
-      dsNameCheck = rsp.data
+  void run()
+    .catch(error => {
+      outcome.local = 'error'
+      outcome.error = 'local'
+      reportCanvasSaveTerminalFailure(error)
+      rejectPublic(error)
     })
-  }
-  if (dsNameCheck === 'repeat') {
-    ElMessage.error('数据集分组名称已存在')
-    return
-  }
-  nameTrim(curDvInfo.value, t('components.length_1_64_characters'))
-  const method =
-    curDvInfo.value.id && curDvInfo.value.optType !== 'copy' ? updateCanvas : saveCanvas
-  if (method === updateCanvas) {
-    await dvNameCheck({
-      opt: 'edit',
-      nodeType: 'leaf',
-      name: curDvInfo.value.name,
-      type: curDvInfo.value.type,
-      id: curDvInfo.value.id
-    })
-  }
-  method(canvasInfo).then(res => {
-    if (method === updateCanvas) {
-      // saveCanvas 为初次保存 状态为0 updateCanvas为二次保存状态为2 当存在传入状态时，则修改对应的传入状态
-      const status = params?.status ? params?.status : res.data?.status
-      dvMainStore.updateDvInfoCall(status, null, newContentId)
-    } else {
-      dvMainStore.updateDvInfoCall(0, res.data, newContentId)
-    }
-    snapshotStore.resetStyleChangeTimes()
-    callBack(res)
-  })
+    .finally(() => resolveTerminal({ ...outcome }))
+  return { publicCompletion, terminal }
 }
 
 const httpUrlReg = /^https?:\/\//i

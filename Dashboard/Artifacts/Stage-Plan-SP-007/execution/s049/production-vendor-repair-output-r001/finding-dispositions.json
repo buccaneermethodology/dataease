@@ -1,0 +1,77 @@
+{
+  "schema_version": "s049_vendor_repair_dispositions_v1",
+  "candidate_id": "SP007-S049-production-vendor-repair-r001",
+  "items": [
+    {
+      "id": "CR-07-TINY-PUBLIC-MANAGER",
+      "state": "candidate_method_controls_pass_pending_matched_sfc_and_independent_review",
+      "change": "原rich:sdk同scope callback改为editor.editorManager.remove(editor)，enterVendor紧邻调用",
+      "evidence": [
+        "vendor-repair-r001.diff",
+        "method-before-after-r002.json",
+        "method-controls-after-final-r001.json"
+      ],
+      "scope_boundary": "实际SFC清理函数与真实SDK方法体受控运行，完整挂载/SDK init/浏览器待执行"
+    },
+    {
+      "id": "U02-ORIGINAL-EXPECTED",
+      "state": "frozen_original_and_failures_preserved",
+      "reason": "原entered_partial_vendor_reinvocation expected0与r002真实actual1保留，当前同脚本前后来源/phase/depth/API计数分列，正式U02由root匹配新source重放"
+    },
+    {
+      "id": "UNKNOWN-STATUS",
+      "state": "preserved",
+      "evidence": [
+        "save前缀、unbind入口及controlled-after-effect、RemoveEditor事件抛错均partial_unknown",
+        "正常及无登记仅api_returned",
+        "sameID后继下旧scope未知保持"
+      ]
+    },
+    {
+      "id": "SAME-ID-SUCCESSOR",
+      "state": "bounded_object_identity_controls_pass",
+      "evidence": [
+        "三组真实Manager.get/add/remove与removeEditorFromList方法控制保留新对象登记/active/focused",
+        "新对象remove API0",
+        "旧Editor全API3/depth与phase原样保留"
+      ],
+      "limitation": "未证明所有上下文ID永不重用或旧Editor API永不再入"
+    },
+    {
+      "id": "PUBLIC-TYPES",
+      "state": "actual_callback_strict_pass",
+      "evidence": [
+        "sdk-callback.typecheck.ts",
+        "sdk-callback-types-r001-command.json"
+      ],
+      "limitation": "完整SFC类型尚待"
+    },
+    {
+      "id": "CONTROL-SCRIPT-FIRST-ATTEMPT",
+      "state": "corrected_test_harness_only",
+      "evidence": [
+        "method-controls-current-r001.stderr.log",
+        "method-controls-r002.mjs",
+        "method-controls-r004.mjs"
+      ],
+      "reason": "首次抽取TS注解未转译导致SyntaxError，后续脚本实际转译后通过，生产仅单行改变"
+    },
+    {
+      "id": "CR-07/QAC-04/QAC-06/QAC-08",
+      "state": "open_pending_full_verification",
+      "reason": "原合同整体由root跨Session/完整运行/独立Validation继续核对"
+    }
+  ],
+  "original_scope": {
+    "CR": 24,
+    "QAC": 11,
+    "sessions": 7,
+    "cases": 89,
+    "traces": 733,
+    "slots": 147,
+    "fixtures": 51,
+    "no_new_closure": true,
+    "original_closed_collection": "10/24 CR和QAC02沿原独立证据"
+  },
+  "scope_delta": null
+}

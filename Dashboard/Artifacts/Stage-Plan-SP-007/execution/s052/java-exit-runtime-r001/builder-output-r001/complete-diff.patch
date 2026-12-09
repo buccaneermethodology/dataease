@@ -1,0 +1,463 @@
+--- /dev/null
++++ b/core/core-frontend/tests/quality/s052-tooling/private-runtime/observe-bound-java.mjs
+@@ -0,0 +1,61 @@
++import { spawn } from 'node:child_process'
++import { readFileSync } from 'node:fs'
++import { join } from 'node:path'
++import { atomicPublish, diagnosticSnapshot, loadBinding, readRecord, regularIdentity, runIdentity } from './java-exit-reporter.mjs'
++
++process.umask(0o077)
++const runtime = loadBinding()
++const identity = runIdentity(runtime)
++const init = readRecord(join(runtime.root, 'evidence/java-run-init.json'))
++if (JSON.stringify(init.identity) !== JSON.stringify(identity) || process.ppid !== init.cli_pid ||
++  JSON.stringify(regularIdentity(runtime.x.collector_path)) !== JSON.stringify(init.collector)) {
++  throw new Error('JAVA_OBSERVER_INIT_OR_PARENT_MISMATCH')
++}
++let sequence = 0
++const event = () => ({ seq: ++sequence, monotonic_ns: String(process.hrtime.bigint()), at: new Date().toISOString() })
++const terminal = {
++  identity, cli_pid: init.cli_pid, observer_pid: process.pid, observer_ppid: process.ppid,
++  child_pid: null, spawn_error: null, exit_observed: false, close_observed: false,
++  exit: null, close: null, term: [], observer_result: null
++}
++let writeFailed = false
++// 标准webServer的组信号直接到达Java；此处不forward、不计时、不重试。
++process.on('SIGTERM', () => {
++  const observation = { event: event(), child_exit_seen: terminal.exit_observed, collector: null, prefix: null }
++  try {
++    observation.collector = regularIdentity(runtime.x.collector_path)
++    observation.prefix = diagnosticSnapshot(readFileSync(runtime.x.collector_path), runtime.command, runtime.binding.webServer.url)
++  } catch (error) { observation.read_error = error.code ?? error.message }
++  terminal.term.push(observation)
++})
++const child = spawn(runtime.target.path, runtime.target.argv, {
++  cwd: runtime.target.cwd, env: runtime.target.env, shell: false, detached: false, stdio: 'inherit'
++})
++// 同步注册全部callback，不在spawn与事件注册之间await。
++child.on('spawn', () => {
++  const observed = event()
++  terminal.child_pid = child.pid
++  try {
++    atomicPublish(join(runtime.root, 'evidence/java-start.json'), {
++      identity, cli_pid: init.cli_pid, observer_pid: process.pid, observer_ppid: process.ppid,
++      child_pid: child.pid, spawn_observed: true, event: observed
++    })
++  } catch (error) { writeFailed = true; process.stderr.write(`S052_JAVA_START_PUBLISH_FAILED:${error.code ?? 'ERROR'}\n`) }
++})
++child.on('error', error => {
++  terminal.spawn_error = { event: event(), code: error.code ?? null, name: error.name }
++})
++child.on('exit', (code, signal) => {
++  terminal.exit_observed = true
++  terminal.exit = { pair: { code, signal }, event: event() }
++})
++child.on('close', (code, signal) => {
++  terminal.close_observed = true
++  terminal.close = { pair: { code, signal }, event: event() }
++  terminal.observer_result = { planned_exit_code: writeFailed ? 1 : 0, java_pair_is_separate: true }
++  try { atomicPublish(join(runtime.root, 'evidence/java-terminal.json'), terminal) } catch (error) {
++    writeFailed = true
++    process.stderr.write(`S052_JAVA_TERMINAL_PUBLISH_FAILED:${error.code ?? 'ERROR'}\n`)
++  }
++  process.exitCode = writeFailed ? 1 : 0
++})
+--- /dev/null
++++ b/core/core-frontend/tests/quality/s052-tooling/private-runtime/java-exit-reporter.mjs
+@@ -0,0 +1,195 @@
++import { createHash, randomBytes } from 'node:crypto'
++import { closeSync, existsSync, fstatSync, linkSync, lstatSync, openSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs'
++import { join, resolve } from 'node:path'
++import { fileURLToPath } from 'node:url'
++import { stripVTControlCharacters } from 'node:util'
++
++// 固定host/source候选；迁移host或工具必须重新审查并绑定，不提供任意命令入口。
++export const REPO = '/Users/xiaomei/Documents/projects/dataease'
++export const SOURCE = join(REPO, 'core/core-frontend/tests/quality/s052-tooling/private-runtime')
++export const sha = bytes => createHash('sha256').update(bytes).digest('hex')
++const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b)
++const requireThat = (value, code) => { if (!value) throw new Error(code) }
++const pid = value => Number.isSafeInteger(value) && value > 0
++const matureSources = {
++  'playwright/lib/runner/index.js': 'fc99c5a834c26d5c358b557ea3f224d2dbff982e07b20280b441538dcd5a0091',
++  'playwright-core/lib/coreBundle.js': '874451b4e7acf90cda4330be42db2259c9e5036c22150f18016f04768434234c',
++  'playwright/lib/cli/testActions.js': '40891b2478aac66e98ad18c7a5cfff874f23bd16473e93ed6a0c0d22a4c11475',
++  '.package-lock.json': '8ebf6007e606b1c2fdecdb46b19e4bf9d3e44052aed339ba81434722f1372fec'
++}
++const pinned = {
++  bound_java: ['/opt/homebrew/Cellar/openjdk@21/21.0.12.1/libexec/openjdk.jdk/Contents/Home/bin/java', 'd7ab2ea6a7e731a8a2cee7d722046c9f7d8c5f184cd769b9954a392592337770'],
++  bound_node: ['/Users/xiaomei/.nvm/versions/node/v24.21.0/bin/node', 'e4b5a3af0e05c75de2eae013904145f40fe7fc2a6e6f17510128bf45cca4e79b'],
++  bound_playwright_cli: [join(SOURCE, '../node_modules/@playwright/test/cli.js'), '79e23e6a249176295b8490567daa7717448a75866d6ea6f6b296ff3d23305c69'],
++  bound_jar_candidate: [join(REPO, 'Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-source-file-r001/run-r001/source/core/core-backend/target/CoreApplication.jar'), '0bce5ec4ed0dbdd1ce2c9da3146543521625d3717829355ec1df45c0c0248003']
++}
++export function privateDirectory(path) {
++  const stat = lstatSync(path)
++  requireThat(stat.isDirectory() && !stat.isSymbolicLink() && realpathSync(path) === path && (stat.mode & 0o777) === 0o700, 'PRIVATE_DIRECTORY_REQUIRED')
++}
++export function regularIdentity(path, mode = 0o600) {
++  const stat = lstatSync(path, { bigint: true })
++  requireThat(stat.isFile() && !stat.isSymbolicLink() && (Number(stat.mode) & 0o777) === mode && realpathSync(path) === path, 'PRIVATE_REGULAR_FILE_REQUIRED')
++  return { path, dev: String(stat.dev), ino: String(stat.ino) }
++}
++export function atomicPublish(path, value) {
++  const temp = `${path}.${process.pid}.${randomBytes(8).toString('hex')}.tmp`
++  let created = false
++  try {
++    const fd = openSync(temp, 'wx', 0o600)
++    created = true
++    try { writeFileSync(fd, `${JSON.stringify(value, null, 2)}\n`) } finally { closeSync(fd) }
++    linkSync(temp, path) // 原子不覆盖；目标存在即失败。
++  } finally { if (created) unlinkSync(temp) }
++}
++export function readRecord(path) {
++  regularIdentity(path)
++  return JSON.parse(readFileSync(path, 'utf8'))
++}
++export function expectedJava(binding) {
++  const root = binding.bound_private_root
++  const early = binding.java_exit.case_id === 'J-EARLY'
++  return {
++    path: pinned.bound_java[0],
++    argv: [`-Duser.home=${root}/home`, '-jar', pinned.bound_jar_candidate[0], '--spring.profiles.active=desktop',
++      `--spring.config.location=${early ? `file:${root}/config/required-missing.yml` : `classpath:/,file:${root}/config/application.yml`}`],
++    cwd: `${root}/work`, env: { PATH: '/usr/bin:/bin', TMPDIR: `${root}/work/null` }
++  }
++}
++export function observerCommand(binding, bindingPath, digest) {
++  // 所有路径预先限制安全字符，成熟owner的shell只接收固定结构。
++  return `exec /usr/bin/env -i PATH=/usr/bin:/bin TMPDIR=${binding.bound_private_root}/work/null S052_PRIVATE_BINDING_PATH=${bindingPath} S052_PRIVATE_BINDING_SHA256=${digest} ${pinned.bound_node[0]} ${SOURCE}/observe-bound-java.mjs`
++}
++export function loadBinding() {
++  const path = process.env.S052_PRIVATE_BINDING_PATH
++  const digest = process.env.S052_PRIVATE_BINDING_SHA256
++  requireThat(typeof path === 'string' && resolve(path) === path && /^[a-zA-Z0-9_./@+-]+$/.test(path) && /^[a-f0-9]{64}$/.test(digest ?? ''), 'EXPLICIT_BINDING_REQUIRED')
++  requireThat(lstatSync(path).isFile() && !lstatSync(path).isSymbolicLink(), 'BINDING_REGULAR_REQUIRED')
++  const bytes = readFileSync(path)
++  requireThat(sha(bytes) === digest, 'BINDING_DRIFT')
++  const binding = JSON.parse(bytes)
++  const x = binding.java_exit
++  const root = binding.bound_private_root
++  requireThat(binding.binding_input_policy?.path === path && x?.schema_version === 's052_java_exit_runtime_v1', 'JAVA_EXIT_BINDING_REQUIRED')
++  requireThat(['J-NORMAL', 'J-EARLY', 'J-UNEXPECTED-TERM', 'J-SENSITIVITY'].includes(x.case_id) && /^[a-zA-Z0-9_-]+$/.test(x.run_id), 'FIXED_CASE_REQUIRED')
++  requireThat(typeof root === 'string' && root.startsWith(`${REPO}/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-runtime-r001/`) && /^[a-zA-Z0-9_./@+-]+$/.test(root) && resolve(root) === root, 'OWN_ROOT_REQUIRED')
++  privateDirectory(root)
++  privateDirectory(join(root, 'evidence'))
++  for (const [key, [fixedPath, digest]] of Object.entries(pinned)) {
++    const item = binding[key]
++    const actual = resolve(REPO, item?.path ?? '')
++    requireThat(actual === resolve(fixedPath) && item.sha256 === digest && lstatSync(actual).isFile() && !lstatSync(actual).isSymbolicLink() && sha(readFileSync(actual)) === digest, `PIN_DRIFT:${key}`)
++  }
++  const names = ['prepare-owned-config.mjs', 'playwright.config.mjs', 'private-startup.spec.mjs', 'observe-bound-java.mjs', 'java-exit-reporter.mjs', 'java-exit-reporter.test.mjs', 'playwright.java-exit.config.mjs', 'java-exit-boundary.spec.mjs']
++  requireThat(eq(Object.keys(x.source_sha256).sort(), [...names].sort()), 'SOURCE_SET_REQUIRED')
++  for (const name of names) requireThat(/^[a-f0-9]{64}$/.test(x.source_sha256[name]) && sha(readFileSync(join(SOURCE, name))) === x.source_sha256[name], `SOURCE_DRIFT:${name}`)
++  for (const [name, digest] of Object.entries(matureSources)) requireThat(sha(readFileSync(join(SOURCE, '../node_modules', name))) === digest, `MATURE_SOURCE_DRIFT:${name}`)
++  let reporterPath = join(SOURCE, 'java-exit-reporter.mjs')
++  if (x.case_id === 'J-SENSITIVITY') {
++    requireThat(x.reporter_variant?.path === join(root, 'java-exit-reporter.variant.mjs') && /^[a-f0-9]{64}$/.test(x.reporter_variant.sha256), 'EXACT_VARIANT_REQUIRED')
++    reporterPath = x.reporter_variant.path
++    regularIdentity(reporterPath)
++    requireThat(sha(readFileSync(reporterPath)) === x.reporter_variant.sha256, 'VARIANT_DRIFT')
++  } else requireThat(!x.reporter_variant, 'VARIANT_FORBIDDEN')
++  requireThat(x.collector_path === join(root, 'evidence/playwright.stderr.txt') && x.stdout_path === join(root, 'evidence/playwright.stdout.txt'), 'COLLECTOR_PATH_REQUIRED')
++  requireThat(process.execPath === pinned.bound_node[0] && binding.cwd === join(root, 'work'), 'RUNTIME_IDENTITY_REQUIRED')
++  requireThat(!Array.isArray(binding.webServer) && binding.webServer?.reuseExistingServer === false && binding.webServer.cwd === binding.cwd && binding.webServer.url === `http://127.0.0.1:${binding.bound_port}/de2api/model` && eq(binding.webServer.gracefulShutdown, { signal: 'SIGTERM', timeout: 10000 }) && binding.webServer.stdout === 'pipe' && binding.webServer.stderr === 'pipe', 'SINGLE_STANDARD_OWNER_REQUIRED')
++  requireThat(Number.isInteger(binding.bound_port) && binding.bound_port >= 18357 && binding.bound_port <= 18360, 'PORT_REQUIRED')
++  const target = expectedJava(binding)
++  requireThat(eq(x.java, target), 'FIXED_JAVA_ARGUMENTS_REQUIRED')
++  if (x.case_id === 'J-EARLY') requireThat(!existsSync(join(root, 'config/required-missing.yml')), 'MISSING_CONFIG_MUST_BE_ABSENT')
++  const command = observerCommand(binding, path, digest)
++  const cliArgv = [pinned.bound_node[0], resolve(pinned.bound_playwright_cli[0]), 'test', '--config', join(SOURCE, 'playwright.java-exit.config.mjs'), '--workers=1', '--retries=0']
++  return { binding, x, root, path, digest, target, reporterPath, command, cliArgv }
++}
++export function runIdentity(runtime) {
++  return { run_id: runtime.x.run_id, case_id: runtime.x.case_id, root: runtime.root, binding_sha256: runtime.digest,
++    source_sha256: runtime.x.source_sha256, reporter_variant: runtime.x.reporter_variant ?? null,
++    mature_source_sha256: matureSources,
++    tools: Object.fromEntries(Object.entries(pinned).map(([key, [path, sha256]]) => [key, { path: resolve(path), sha256 }])),
++    target_sha256: sha(JSON.stringify(runtime.target)) }
++}
++export function diagnosticSnapshot(bytes, command, url) {
++  const lines = stripVTControlCharacters(bytes.toString('utf8')).split(/\r?\n/)
++  const messages = lines.map(line => line.match(/^\d{4}-\d\d-\d\dT\S+Z pw:webserver (.*)$/)?.[1]).filter(Boolean)
++  const launches = messages.filter(s => s.startsWith('Starting WebServer process '))
++  const starts = messages.filter(s => s === 'Process started')
++  const available = messages.filter(s => s === 'WebServer available')
++  const stopping = messages.filter(s => s === 'Terminating the WebServer')
++  const stopped = messages.filter(s => s === 'Terminated the WebServer')
++  const valid = launches.length === 1 && launches[0] === `Starting WebServer process ${command}...` && starts.length === 1 && available.length === 1 && stopping.length === 1 && stopped.length === 0 && messages.includes(`HTTP GET: ${url}`) &&
++    messages.indexOf(launches[0]) < messages.indexOf(starts[0]) && messages.indexOf(starts[0]) < messages.indexOf(available[0]) && messages.indexOf(available[0]) < messages.indexOf(stopping[0])
++  return { valid, bytes: bytes.length, sha256: sha(bytes), matched: { launches, starts, available, stopping, stopped } }
++}
++export function evaluateRecords({ identity, init, start, terminal, diagnostic, collector, command, url, shutdownObserved, originalStatus }) {
++  const fail = reason => ({ accepted: false, reason, original_status: originalStatus, status: originalStatus === 'passed' ? 'failed' : originalStatus })
++  try {
++    for (const record of [init, start, terminal]) requireThat(record && eq(record.identity, identity), 'IDENTITY_MISMATCH_OR_MISSING_RECORD')
++    requireThat(pid(init.cli_pid) && pid(start.observer_pid) && pid(start.child_pid) && new Set([init.cli_pid, start.observer_pid, start.child_pid]).size === 3 && start.observer_ppid === init.cli_pid && start.cli_pid === init.cli_pid && terminal.cli_pid === init.cli_pid && terminal.observer_ppid === init.cli_pid && terminal.observer_pid === start.observer_pid && terminal.child_pid === start.child_pid, 'PROCESS_IDENTITY_MISMATCH')
++    requireThat(eq(init.collector, collector), 'COLLECTOR_IDENTITY_MISMATCH')
++    requireThat(start.spawn_observed === true && !terminal.spawn_error && terminal.exit_observed === true && terminal.close_observed === true, 'INCOMPLETE_OR_ERROR_EVENTS')
++    requireThat(eq(terminal.exit.pair, terminal.close.pair), 'EXIT_CLOSE_MISMATCH')
++    const pair = terminal.exit.pair
++    requireThat((pair.code === 143 && pair.signal === null) || (pair.code === null && pair.signal === 'SIGTERM'), 'JAVA_PAIR_REJECTED')
++    requireThat(terminal.term.length === 1, 'TERM_OBSERVATION_NOT_UNIQUE')
++    const term = terminal.term[0]
++    requireThat(term.child_exit_seen === false && eq(term.collector, collector) && term.prefix?.valid === true && term.prefix.bytes <= diagnostic.length && eq(diagnosticSnapshot(diagnostic.subarray(0, term.prefix.bytes), command, url), term.prefix), 'NO_VALID_PRIOR_FRAMEWORK_INTENT')
++    const events = [start.event, term.event, terminal.exit.event, terminal.close.event]
++    let seq = 0; let mono = -1n; let wall = -Infinity
++    for (const event of events) {
++      requireThat(Number.isSafeInteger(event.seq) && event.seq > seq && /^\d+$/.test(event.monotonic_ns) && BigInt(event.monotonic_ns) > mono && Number.isFinite(Date.parse(event.at)) && Date.parse(event.at) >= wall, 'EVENT_ORDER_INVALID')
++      seq = event.seq; mono = BigInt(event.monotonic_ns); wall = Date.parse(event.at)
++    }
++    const finalMessages = stripVTControlCharacters(diagnostic.toString('utf8')).split(/\r?\n/).map(s => s.match(/^\d{4}-\d\d-\d\dT\S+Z pw:webserver (.*)$/)?.[1]).filter(Boolean)
++    requireThat(finalMessages.filter(s => s.startsWith('Starting WebServer process ')).length === 1 && finalMessages.filter(s => s === 'Terminating the WebServer').length === 1 && finalMessages.filter(s => s === 'Terminated the WebServer').length === 1 && finalMessages.indexOf('Terminated the WebServer') > finalMessages.indexOf('Terminating the WebServer'), 'FINAL_STANDARD_STOP_AMBIGUOUS')
++    requireThat(shutdownObserved === true, 'SHUTDOWN_CORROBORATION_MISSING')
++    requireThat(originalStatus === 'passed', 'ORIGINAL_STANDARD_STATUS_NOT_PASSED')
++    return { accepted: true, reason: 'expected_java_stop_observed', original_status: originalStatus, status: 'passed' }
++  } catch (error) { return fail(error.message) }
++}
++export function runGate(runtime, init, originalStatus, publish = atomicPublish) {
++  let gate
++  try {
++    privateDirectory(runtime.root)
++    privateDirectory(join(runtime.root, 'evidence'))
++    const collector = regularIdentity(runtime.x.collector_path)
++    regularIdentity(runtime.x.stdout_path)
++    requireThat(eq(readRecord(join(runtime.root, 'evidence/java-run-init.json')), init), 'RUN_INIT_CHANGED')
++    const stdout = stripVTControlCharacters(readFileSync(runtime.x.stdout_path, 'utf8'))
++    gate = evaluateRecords({ identity: runIdentity(runtime), init,
++      start: readRecord(join(runtime.root, 'evidence/java-start.json')),
++      terminal: readRecord(join(runtime.root, 'evidence/java-terminal.json')),
++      diagnostic: readFileSync(runtime.x.collector_path), collector, command: runtime.command, url: runtime.binding.webServer.url,
++      shutdownObserved: /^.*\[WebServer\].*\[ionShutdownHook\].*HikariPool-1 - Shutdown completed\.$/m.test(stdout), originalStatus })
++  } catch (error) { gate = { accepted: false, reason: error.message, original_status: originalStatus, status: originalStatus === 'passed' ? 'failed' : originalStatus } }
++  gate.identity = runIdentity(runtime)
++  gate.group_cleanup = 'Unknown'
++  gate.os_signal_sender = 'Unknown'
++  try { publish(join(runtime.root, 'evidence/java-gate.json'), gate) } catch (error) {
++    gate = { ...gate, accepted: false, reason: `GATE_PUBLISH_FAILED:${error.code ?? error.message}`, status: originalStatus === 'passed' ? 'failed' : originalStatus }
++    process.stderr.write(`S052_JAVA_GATE_PUBLISH_FAILED:${error.code ?? 'ERROR'}\n`)
++  }
++  return gate
++}
++export default class JavaExitReporter {
++  constructor() {
++    process.umask(0o077)
++    this.runtime = loadBinding()
++    const runtime = this.runtime
++    requireThat(fileURLToPath(import.meta.url) === runtime.reporterPath && eq(process.argv, runtime.cliArgv) && process.cwd() === REPO, 'EXACT_STANDARD_CLI_REQUIRED')
++    const expectedEnv = { PATH: '/usr/bin:/bin', TMPDIR: join(runtime.root, 'work/null'), DEBUG: 'pw:webserver', S052_PRIVATE_BINDING_PATH: runtime.path, S052_PRIVATE_BINDING_SHA256: runtime.digest }
++    requireThat(eq(Object.keys(process.env).sort(), Object.keys(expectedEnv).sort()) && Object.entries(expectedEnv).every(([k, v]) => process.env[k] === v), 'EXACT_CLI_ENV_REQUIRED')
++    const collector = regularIdentity(runtime.x.collector_path)
++    const fd = fstatSync(2, { bigint: true })
++    requireThat(fd.isFile() && (Number(fd.mode) & 0o777) === 0o600 && collector.dev === String(fd.dev) && collector.ino === String(fd.ino) && fd.size === 0n, 'CLI_FD2_PRIVATE_NEW_COLLECTOR_REQUIRED')
++    const stdout = regularIdentity(runtime.x.stdout_path)
++    const fd1 = fstatSync(1, { bigint: true })
++    requireThat(fd1.isFile() && (Number(fd1.mode) & 0o777) === 0o600 && stdout.dev === String(fd1.dev) && stdout.ino === String(fd1.ino) && fd1.size === 0n, 'CLI_FD1_PRIVATE_NEW_STDOUT_REQUIRED')
++    this.init = { identity: runIdentity(runtime), cli_pid: process.pid, collector, initialized_at: new Date().toISOString() }
++    atomicPublish(join(runtime.root, 'evidence/java-run-init.json'), this.init)
++  }
++  onEnd(result) {
++    const gate = runGate(this.runtime, this.init, result.status)
++    return { status: gate.status }
++  }
++}
+--- /dev/null
++++ b/core/core-frontend/tests/quality/s052-tooling/private-runtime/java-exit-reporter.test.mjs
+@@ -0,0 +1,128 @@
++import test from 'node:test'
++import assert from 'node:assert/strict'
++import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
++import { join, resolve } from 'node:path'
++import JavaExitReporter, { atomicPublish, diagnosticSnapshot, evaluateRecords, regularIdentity, runGate, runIdentity } from './java-exit-reporter.mjs'
++
++// 仅合成记录；不import prepare、不spawn、不network、不signal，不准备应用root/DB。
++const output = process.env.S052_RECORD_TEST_ROOT
++assert.ok(output && resolve(output) === output && output.endsWith('/java-exit-runtime-r001/builder-output-r001'), '必须指定本Builder输出目录')
++const clock = seq => ({ seq, monotonic_ns: String(seq * 1000), at: `2026-11-27T00:00:0${seq}.000Z` })
++const line = message => `2026-11-27T00:00:00.000Z pw:webserver ${message}\n`
++const command = 'exec fixed-observer-command'
++const url = 'http://127.0.0.1:18357/de2api/model'
++const prefix = Buffer.from(line(`HTTP GET: ${url}`) + line(`Starting WebServer process ${command}...`) + line('Process started') + line('WebServer available') + line('Terminating the WebServer'))
++const final = Buffer.concat([prefix, Buffer.from(line('Terminated the WebServer'))])
++const identity = { run_id: 'synthetic', case_id: 'J-NORMAL', root: '/synthetic/never-created', binding_sha256: 'a'.repeat(64), source_sha256: { observer: 'b'.repeat(64) }, tools: { java: { path: '/fixed/java', sha256: 'c'.repeat(64) }, jar: { path: '/fixed/jar', sha256: 'd'.repeat(64) } }, target_sha256: 'e'.repeat(64) }
++const collector = { path: '/synthetic/diagnostic', dev: '9007199254740994', ino: '9007199254740995' }
++function sample(pair = { code: 143, signal: null }) {
++  return {
++    identity: structuredClone(identity), init: { identity: structuredClone(identity), cli_pid: 101, collector: structuredClone(collector) },
++    start: { identity: structuredClone(identity), cli_pid: 101, observer_pid: 102, observer_ppid: 101, child_pid: 103, spawn_observed: true, event: clock(1) },
++    terminal: { identity: structuredClone(identity), cli_pid: 101, observer_pid: 102, observer_ppid: 101, child_pid: 103, spawn_error: null, exit_observed: true, close_observed: true, exit: { pair, event: clock(3) }, close: { pair: structuredClone(pair), event: clock(4) }, term: [{ event: clock(2), child_exit_seen: false, collector: structuredClone(collector), prefix: diagnosticSnapshot(prefix, command, url) }] },
++    diagnostic: Buffer.from(final), collector: structuredClone(collector), command, url, shutdownObserved: true, originalStatus: 'passed'
++  }
++}
++const cases = []
++function rejects(name, mutate) {
++  test(name, () => { const data = sample(); mutate(data); const result = evaluateRecords(data); assert.equal(result.accepted, false); assert.equal(result.status, 'failed'); cases.push({ name, accepted: false, reason: result.reason }) })
++}
++for (const pair of [{ code: 143, signal: null }, { code: null, signal: 'SIGTERM' }]) {
++  test(`REC-ALLOW ${JSON.stringify(pair)}`, () => { assert.equal(evaluateRecords(sample(pair)).status, 'passed'); cases.push({ name: `REC-ALLOW ${JSON.stringify(pair)}`, accepted: true }) })
++}
++for (const [name, mutate] of [
++  ['无intent', d => { d.terminal.term[0].prefix = diagnosticSnapshot(Buffer.from(line('Process started')), command, url) }],
++  ['仅observer TERM', d => { d.terminal.term[0].prefix = null }],
++  ['intent晚于exit', d => { d.terminal.term[0].child_exit_seen = true }],
++  ['多TERM', d => { d.terminal.term.push(structuredClone(d.terminal.term[0])) }],
++  ['多stop', d => { const b = Buffer.concat([prefix, Buffer.from(line('Terminating the WebServer'))]); d.terminal.term[0].prefix = diagnosticSnapshot(b, command, url); d.diagnostic = b }],
++  ['多owner', d => { const b = Buffer.concat([Buffer.from(line('Starting WebServer process other...')), prefix]); d.terminal.term[0].prefix = diagnosticSnapshot(b, command, url); d.diagnostic = b }],
++  ['prefix修改', d => { d.diagnostic[0] = 88 }],
++  ['TERM序号晚', d => { d.terminal.term[0].event.seq = 5 }],
++  ['单调时钟倒退', d => { d.terminal.exit.event.monotonic_ns = '1' }],
++  ['壁钟倒退', d => { d.terminal.exit.event.at = '2020-01-01T00:00:00Z' }],
++  ['shutdown缺失', d => { d.shutdownObserved = false }],
++  ['final重复stop', d => { d.diagnostic = Buffer.concat([final, Buffer.from(line('Terminated the WebServer'))]) }]
++]) rejects(`REC-INTENT ${name}`, mutate)
++// 每种身份轴分别变异，不将一个不匹配替代整个family。
++for (const record of ['init', 'start', 'terminal']) {
++  for (const axis of ['run_id', 'case_id', 'root', 'binding_sha256', 'source_sha256', 'tools', 'target_sha256']) {
++    rejects(`REC-IDENTITY ${record}.${axis}`, d => { d[record].identity[axis] = '错误身份' })
++  }
++  for (const tool of ['java', 'jar']) {
++    for (const field of ['path', 'sha256']) rejects(`REC-IDENTITY ${record}.${tool}.${field}`, d => { d[record].identity.tools[tool][field] = '错误工具轴' })
++  }
++  rejects(`REC-IDENTITY ${record}.source.observer`, d => { d[record].identity.source_sha256.observer = '错误源码摘要' })
++}
++for (const [name, mutate] of [
++  ['child PID', d => { d.terminal.child_pid = 104 }], ['observer PID', d => { d.terminal.observer_pid = 104 }],
++  ['start PPID', d => { d.start.observer_ppid = 104 }], ['terminal PPID', d => { d.terminal.observer_ppid = 104 }],
++  ['CLI PID', d => { d.terminal.cli_pid = 104 }], ['角色重叠', d => { d.start.child_pid = 101; d.terminal.child_pid = 101 }],
++  ['diagnostic path', d => { d.terminal.term[0].collector.path = '/other' }],
++  ['diagnostic inode', d => { d.terminal.term[0].collector.ino = '9007199254740996' }],
++  ['diagnostic dev', d => { d.init.collector.dev = '2' }]
++]) rejects(`REC-IDENTITY ${name}`, mutate)
++for (const [name, mutate] of [
++  ['缺start', d => { d.start = null }], ['缺terminal', d => { d.terminal = null }],
++  ['无spawn', d => { d.start.spawn_observed = false }], ['缺exit', d => { delete d.terminal.exit }],
++  ['exit未观察', d => { d.terminal.exit_observed = false }], ['缺close', d => { delete d.terminal.close }],
++  ['close未观察', d => { d.terminal.close_observed = false }], ['exit-close不一致', d => { d.terminal.close.pair.code = 7 }],
++  ['非法code-signal', d => { d.terminal.exit.pair.signal = 'SIGTERM'; d.terminal.close.pair.signal = 'SIGTERM' }],
++  ['spawn error', d => { d.terminal.spawn_error = { code: 'ENOENT', event: clock(1) } }]
++]) rejects(`REC-EVENTS ${name}`, mutate)
++for (const pair of [{ code: 0, signal: null }, { code: 7, signal: null }, { code: null, signal: 'SIGKILL' }]) {
++  rejects(`REC-REJECT ${JSON.stringify(pair)}`, d => { d.terminal.exit.pair = pair; d.terminal.close.pair = pair })
++}
++for (const status of ['failed', 'timedout', 'interrupted']) {
++  test(`REC-STATUS-IO 原${status}`, () => { const d = sample(); d.originalStatus = status; assert.equal(evaluateRecords(d).status, status); cases.push({ name: `REC-STATUS-IO 原${status}`, status }) })
++}
++function withRecords(callback) {
++  const root = mkdtempSync(join(output, 'synthetic-'))
++  try {
++    chmodSync(root, 0o700); mkdirSync(join(root, 'evidence'), { mode: 0o700 })
++    const runtime = { root, digest: 'a'.repeat(64), x: { run_id: 'synthetic', case_id: 'J-NORMAL', source_sha256: {}, collector_path: join(root, 'evidence/playwright.stderr.txt'), stdout_path: join(root, 'evidence/playwright.stdout.txt') }, target: {}, command, binding: { webServer: { url } } }
++    const d = sample(); d.identity = runIdentity(runtime)
++    for (const key of ['init', 'start', 'terminal']) d[key].identity = structuredClone(d.identity)
++    writeFileSync(runtime.x.collector_path, final, { flag: 'wx', mode: 0o600 })
++    writeFileSync(runtime.x.stdout_path, '[WebServer] 2026-11-27 [ionShutdownHook] HikariPool-1 - Shutdown completed.\n', { flag: 'wx', mode: 0o600 })
++    d.collector = regularIdentity(runtime.x.collector_path); d.init.collector = d.collector; d.terminal.term[0].collector = d.collector
++    for (const [key, name] of [['init', 'java-run-init.json'], ['start', 'java-start.json'], ['terminal', 'java-terminal.json']]) atomicPublish(join(root, 'evidence', name), d[key])
++    return callback(runtime, d)
++  } finally { rmSync(root, { recursive: true, force: true }) }
++}
++test('REC-STATUS-IO 实际onEnd返回收紧status和原子不覆盖', () => {
++  withRecords((runtime, d) => {
++    assert.equal(JavaExitReporter.prototype.onEnd.call({ runtime, init: d.init }, { status: 'passed' }).status, 'passed')
++    const gatePath = join(runtime.root, 'evidence/java-gate.json')
++    const before = readFileSync(gatePath)
++    assert.equal(JavaExitReporter.prototype.onEnd.call({ runtime, init: d.init }, { status: 'passed' }).status, 'failed')
++    assert.deepEqual(readFileSync(gatePath), before)
++    assert.equal(readdirSync(join(runtime.root, 'evidence')).some(n => n.endsWith('.tmp')), false)
++  }); cases.push({ name: 'REC-STATUS-IO onEnd既有结果', status: 'failed' })
++})
++test('REC-STATUS-IO 原子publish异常与原非passed', () => {
++  withRecords((runtime, d) => {
++    for (const original of ['passed', 'failed', 'timedout', 'interrupted']) {
++      const gate = runGate(runtime, d.init, original, () => { throw new Error('synthetic publication fault') })
++      assert.equal(gate.status, original === 'passed' ? 'failed' : original)
++    }
++    assert.equal(existsSync(join(runtime.root, 'evidence/java-gate.json')), false)
++  }); cases.push({ name: 'REC-STATUS-IO publish异常', status: 'failed' })
++})
++for (const variant of ['坏JSON', '缺record', 'record symlink', 'record mode', 'init改变']) {
++  test(`REC-EVENTS 文件${variant}`, () => {
++    withRecords((runtime, d) => {
++      const path = join(runtime.root, 'evidence/java-start.json')
++      if (variant === '坏JSON') writeFileSync(path, '{')
++      if (variant === '缺record') rmSync(path)
++      if (variant === 'record symlink') { rmSync(path); symlinkSync(join(runtime.root, 'evidence/java-terminal.json'), path) }
++      if (variant === 'record mode') chmodSync(path, 0o644)
++      if (variant === 'init改变') writeFileSync(join(runtime.root, 'evidence/java-run-init.json'), '{}')
++      assert.equal(JavaExitReporter.prototype.onEnd.call({ runtime, init: d.init }, { status: 'passed' }).status, 'failed')
++    }); cases.push({ name: `REC-EVENTS 文件${variant}`, status: 'failed' })
++  })
++}
++test.after(() => {
++  assert.equal(readdirSync(output).some(n => n.startsWith('synthetic-')), false, '合成临时目录必须finally清理')
++  atomicPublish(join(output, 'synthetic-cases.json'), { synthetic_only: true, no_java_network_signal: true, cases })
++})
+--- /dev/null
++++ b/core/core-frontend/tests/quality/s052-tooling/private-runtime/playwright.java-exit.config.mjs
+@@ -0,0 +1,14 @@
++import { join } from 'node:path'
++import base from './playwright.config.mjs'
++import { loadBinding } from './java-exit-reporter.mjs'
++
++const runtime = loadBinding()
++if (!base.webServer || Array.isArray(base.webServer)) throw new Error('JAVA_EXIT_SINGLE_OWNER_ONLY')
++// 不增第二owner；标准webServer仍唯一负责等待、组TERM和超时KILL。
++export default {
++  ...base,
++  testMatch: ['J-UNEXPECTED-TERM', 'J-SENSITIVITY'].includes(runtime.x.case_id)
++    ? 'java-exit-boundary.spec.mjs' : 'private-startup.spec.mjs',
++  reporter: [[runtime.reporterPath], ['list'], ['json', { outputFile: join(runtime.root, 'evidence/playwright-report.json') }]],
++  webServer: { ...base.webServer, command: runtime.command }
++}
+--- /dev/null
++++ b/core/core-frontend/tests/quality/s052-tooling/private-runtime/java-exit-boundary.spec.mjs
+@@ -0,0 +1,27 @@
++import { test, expect } from '@playwright/test'
++import { existsSync } from 'node:fs'
++import { join } from 'node:path'
++import { atomicPublish, loadBinding, readRecord, runIdentity } from './java-exit-reporter.mjs'
++
++test('JAVA-EXIT-BOUNDARY 受控外部TERM前的ready屏障', async ({ request }) => {
++  const runtime = loadBinding()
++  expect(['J-UNEXPECTED-TERM', 'J-SENSITIVITY']).toContain(runtime.x.case_id)
++  const response = await request.get('/de2api/model')
++  expect(response.status()).toBe(200)
++  const body = await response.json()
++  expect(body && typeof body === 'object' && Object.hasOwn(body, 'data') ? body.data : body).toBe(true)
++  const init = readRecord(join(runtime.root, 'evidence/java-run-init.json'))
++  const start = readRecord(join(runtime.root, 'evidence/java-start.json'))
++  expect(start.identity).toEqual(runIdentity(runtime))
++  expect(start.cli_pid).toBe(init.cli_pid)
++  expect(existsSync(join(runtime.root, 'evidence/java-terminal.json'))).toBe(false)
++  atomicPublish(join(runtime.root, 'evidence/ready-barrier.json'), {
++    identity: runIdentity(runtime), child_pid: start.child_pid, observer_pid: start.observer_pid,
++    cli_pid: init.cli_pid, ready_at: new Date().toISOString(), operator: '另卡授权宿主单次TERM；spec不发信号'
++  })
++  await expect.poll(() => existsSync(join(runtime.root, 'evidence/java-terminal.json')), {
++    timeout: 30000, message: '等待另卡授权宿主的受控TERM终态见证'
++  }).toBe(true)
++  // 这里只确认终态到达；最终协议与CLI收紧由onEnd Gate独立处理。
++  expect(readRecord(join(runtime.root, 'evidence/java-terminal.json')).identity).toEqual(runIdentity(runtime))
++})
+--- a/core/core-frontend/tests/quality/s052-tooling/private-runtime/README.md
++++ b/core/core-frontend/tests/quality/s052-tooling/private-runtime/README.md
+@@ -29,3 +29,20 @@
+ API案例绿不能掩盖日志中的实际初始化失败。
+ 标准停止意图、Java实际code/signal、shutdown和监听消失分别记录；不可见时保留null/Unknown，
+ 不得由Playwright CLI0或旧Node toy填补。本片失败不自动重试或修产品，后续auth/CSV/UI另卡。
++
++
++## 单Java退出薄接线（源码候选，真实运行另卡）
++
++新增 `playwright.java-exit.config.mjs` 只替换原单个webServer的command并把公开Java Gate排在list/JSON reporter前。标准Playwright继续独占正常启停、组TERM及超时KILL。observer只spawn固定Java直接child，记录spawn/error/exit/close及自己收到TERM当时可见的标准CLI诊断前缀；不forward、不计时、不重试、不扫描或管理进程组。多webServer数组直接拒绝，本结论不能泛化到多服务。
++
++运行前宿主须另封精确新binding和runtime admission，按原prepare生成新root；本source-only片不准备root或DB。binding保留原private公共字段，并增加 `java_exit`：`schema_version=s052_java_exit_runtime_v1`、唯一`run_id`、四个固定`case_id`之一、八源精确`source_sha256`、固定`java={path,argv,cwd,env}`、本run的`collector_path`与`stdout_path`。八源为原prepare/baseconfig/startup与本次五个mjs。Java参数由root和case固定派生，J-EARLY仅缺必需Spring配置，路径必须不存在；没有任意Java argv接口。工具/Jar路径与摘要固定。允许端口18357–18360，执行前由宿主确认。
++
++标准CLI唯一argv为固定Node、固定Playwright cli.js、`test --config <本目录>/playwright.java-exit.config.mjs --workers=1 --retries=0`，cwd为本工作区。宿主以env-i仅传PATH=/usr/bin:/bin、TMPDIR=<root>/work/null、DEBUG=pw:webserver和显式S052_PRIVATE_BINDING_PATH/SHA256；禁止额外reporter/UI/watch/控制环境注入。由宿主O_EXCL以0600预开本run空stderr/stdout，CLI fd2须与collector path的bigint dev/ino相同；observer自己的fd2仍是标准pipe，不冒称诊断文件。Reporter constructor同步发布0600 run-init后才启动标准webServer。见证均wx临时文件加hard-link发布，不覆盖既有目标。
++
++J-NORMAL复用原request-only spec；J-EARLY为固定缺配置的真实自然非零，spec预期未运行；J-UNEXPECTED-TERM用专用spec只读ready、发布wx barrier并标准poll等待terminal，宿主另卡对绑定Java PID单次TERM，不能称自然退出。J-SENSITIVITY只允许本case绑定root下 `java-exit-reporter.variant.mjs` 的精确SHA，副本只移除onEnd最终status传播；默认源保持，副本及单点patch须另审。变异路径不是普通run的可选reporter入口。
++
++Gate只接受真实exit/close一致的143/null或null/SIGTERM，加同run身份、TERM当时已可见唯一标准intent、严格TERM→exit→close序号、原passed及同runHikari shutdown旁证。Java0、7、SIGKILL、缺/坏/晚/歧义见证和写入失败均收紧passed为failed；原failed/timedout/interrupted不升级。保留标准JSON测试统计，宿主另采真正CLI退出；observer自身退出与Java原始对分列。TERM无intent不能在onEnd用晚到teardown日志回填。
++
++记录反控：使用固定Node执行 `--test <本目录>/java-exit-reporter.test.mjs`，仅显式 `S052_RECORD_TEST_ROOT=<本任务builder-output-r001绝对路径>`；合成临时记录限该目录并finally清理。该测试不运行Java、网络或信号，不import prepare，不重放旧toy23。
++
++本片只交源码候选及合成记录。真正3条Java轨迹和1条敏感副本另卡准入；全进程组/子孙清理、OS signal sender、OS全部IO/网络均Unknown。源码或窄运行通过均不独自关闭CR22、S052或原Goal；24CR/11QAC/7Sessions、20/24不变。

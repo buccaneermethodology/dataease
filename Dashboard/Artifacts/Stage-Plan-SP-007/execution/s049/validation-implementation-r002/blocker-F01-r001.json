@@ -1,0 +1,133 @@
+{
+  "schema_version": "s049_implementation_delta_blocker_v1",
+  "finding_id": "S049-IMPL-r002-F01",
+  "review_sequence": "implementation validation r002 blocker-fix Delta",
+  "review_card_sha256": "af90705a696593dcc14c928d81e89b5d9b829b5ac740994a46ced30aed8fa8f3",
+  "classification": "current_contract_test_observation_false_positive",
+  "priority": "P2",
+  "blocking": true,
+  "created_at": "2026-11-17T10:58:33.309156+00:00",
+  "title": "动态map SDK职责缺失component祖先报告仍被C2观察判通过",
+  "original_obligations": [
+    "CR-07",
+    "QAC-08"
+  ],
+  "declared_review_scope": "implementation-delta-review-r002-intake显式要求WeakMap scope/原reader/组件merge父子链、非空其它职责及负控拒绝坏实现",
+  "source_locations": [
+    {
+      "path": "core/core-frontend/tests/quality/s049-paste-reliability/resource-harness.mjs",
+      "sha256": "69dd77a7b55a69390c9b12603b9ee30e55198cc1b119f9cd24965dfceb5d14c2",
+      "lines": [
+        2850,
+        2886
+      ],
+      "cause": "componentHistory/Owners为空时fallback至mapReaders，timer+SDK报告被放入owner_reports，缺少实际component合并来源。"
+    },
+    {
+      "path": "core/core-frontend/tests/quality/s049-paste-reliability/observation-evidence.mjs",
+      "sha256": "f3afbef2f851a961607ebe4fdf9ce09f3553376cfacd509aea9eeee6a7a54325",
+      "lines": [
+        859,
+        895
+      ],
+      "cause": "component_parent_scope_identities.some对空数组不拒绝，owner_reports单个匹配便视为父复合report。"
+    }
+  ],
+  "fixed_input": {
+    "production_archive_sha256": "cf676ed5363748065f03e2acd051c90e28bf63349b9718b038d4cfa0d0482133",
+    "map_test_archive_sha256": "d790b62e12a90eb56d10ec4379b0485b70111dea2ba16e0e6288943c9eceee5a",
+    "formal_archive_sha256": "a71137ee4fa67f3a735b3659b0e9ad6bcb7c85ff9428ef6c0a48fd198055f416",
+    "C2_snapshot_sha256": "95d00136bb7c2b9cd20ace2328a7a89bef857d2c9cc502ca1a1cc5f949955178"
+  },
+  "minimal_reproduction": {
+    "environment": "Validation自有固定隔离树，仅复用既有node_modules，全部live生产/tests只读。",
+    "mutation_path": "core/core-frontend/src/views/chart/components/views/components/ChartComponentG2Plot.vue",
+    "production_original_sha256": "a46fb97553373040382521f8d41a1101a946a4e7e598f7a5dbc9876b9899163f",
+    "single_exact_mutation": {
+      "find": "reports.push(...mapRefreshReports)",
+      "occurrences": 1,
+      "replace": "/* independent negative control removes component map reader adoption */"
+    },
+    "mutated_source_sha256": "cc720a4d3deffe0ad5e9729af5c443bfb54f29854a546133ab18ae80a49f4be3",
+    "argv": [
+      "node",
+      "tests/quality/s049-paste-reliability/check.mjs",
+      "--trace",
+      "S049-REGRESSION-RESOURCE-HISTORY/C2-RD-THROW-01-unmount_then_handle_dispose/persistent-local-before-invoke"
+    ],
+    "cwd": "独立冻结树/core/core-frontend",
+    "expected": "缺失原component合并报告的动态map SDK职责不能判已验证，应非通过或明确observation_gap，保留正常r008真实component链正例。",
+    "actual_exit": 0,
+    "actual_contract": "valid",
+    "actual_execution": "ok",
+    "actual_behavior": "pass",
+    "actual_violations": [],
+    "actual_binding": {
+      "scope_identity": 6,
+      "item_id": "chart:map-refresh:1:sdk",
+      "ownership_edges": [
+        {
+          "parent_scope_identity": 5,
+          "child_scope_identity": 6,
+          "actual_weakmap_owner": true,
+          "parent_report": {
+            "liveness": "invalidated",
+            "terminal": true,
+            "inProgress": false,
+            "items": [
+              {
+                "id": "chart:map-refresh:l7-delay",
+                "attempts": 1,
+                "callEntered": false,
+                "completion": "released"
+              }
+            ]
+          },
+          "component_parent_scope_identities": []
+        }
+      ],
+      "selected_report_entry": "真实父scope及实际子scope对象关系的复合report",
+      "selected_report_item_count": 2,
+      "other_items_attempted": true,
+      "selected_report_items": [
+        {
+          "id": "chart:map-refresh:l7-delay",
+          "attempts": 1,
+          "callEntered": false,
+          "completion": "released"
+        },
+        {
+          "id": "chart:map-refresh:1:sdk",
+          "attempts": 2,
+          "callEntered": false,
+          "completion": "exhausted",
+          "firstErrorCode": "cleanup_failed",
+          "errorCode": "cleanup_failed"
+        }
+      ]
+    },
+    "stdout_sha256": "094b8632e20c77944ab3a1d29d3b3ca78b0be6d8bab6830a7aff0077106db7b0",
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "restored_in_finally": true,
+    "restored_source_matches_fixed_r008": true,
+    "single_trace_family_policy_unobserved": 6,
+    "family_coverage_claim": "单trace只承担该反例，原family政策不得从该exit0推定完成。"
+  },
+  "impact": "故意删掉component对普通map SDK报告的吸收后，SDK scope首错/终态没有进入实际component dispose报告，观察器用更低层timer+SDK报告代替并通过原all_other_cleanup_attempted。当前正常r008实际祖先链存在，生产F01修复本身仍获有界支持。",
+  "minimal_repair": [
+    "仅对实际动态chart:map-refresh:<seq>:sdk职责强制非空且唯一的component祖先链和真实reader合并来源。",
+    "缺component parent时保留不可观察/失败，不允许mapReader直读fallback承担component完整报告结论。",
+    "增加本真实生产坏实现删除reports.push的负控，以及空component父集合/缺原reader吸收的观察字段负控。",
+    "保留非map职责及原G2/strict map bridge合法scope路径，原expected/cases/registry/clock/runner和分母保持。"
+  ],
+  "verification": [
+    "健康r008实际component父1→refresh父5→SDK child6正例通过",
+    "上述单处坏实现变异被拒绝或明确observation_gap",
+    "原3真实callback/12负控与新增负控、C2 family90/原86映射/U0224/harness8/SDK24同源通过",
+    "root后续正常54和733/147及最终绑定使用修复后测试身份重新核验"
+  ],
+  "scope_delta": [],
+  "production_live_changed": false,
+  "test_live_changed": false,
+  "terminal_status": "durable finding delivered for root narrow repair intake; final r002 four件继续等待原运行终态补证"
+}

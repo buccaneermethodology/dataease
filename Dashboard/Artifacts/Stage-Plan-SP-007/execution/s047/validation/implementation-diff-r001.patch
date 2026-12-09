@@ -1,0 +1,439 @@
+diff --git a/core/core-frontend/package.json b/core/core-frontend/package.json
+index 2b757e4382..78863feaa7 100644
+--- a/core/core-frontend/package.json
++++ b/core/core-frontend/package.json
+@@ -12,7 +12,11 @@
+     "build:lib": "vite build --mode lib",
+     "lint": "eslint . --ext .vue,.js,.ts,.jsx,.tsx --fix",
+     "lint:stylelint": "stylelint --fix \"**/*.{vue,less,postcss,css,scss}\" --cache --cache-location node_modules/.cache/stylelint/",
+-    "preview": "vite preview"
++    "preview": "vite preview",
++    "test:quality": "node tests/quality/run.mjs",
++    "test:quality:types": "node tests/quality/check-types.mjs",
++    "test:quality:harness": "node tests/quality/check-harness.mjs",
++    "test:quality:runner": "node tests/quality/check-runner.mjs"
+   },
+   "dependencies": {
+     "@univerjs/core": "^0.25.0",
+diff --git a/core/core-frontend/tests/filter-copy-mvp-maps/check.mjs b/core/core-frontend/tests/filter-copy-mvp-maps/check.mjs
+index 6bab4ba268..128a175560 100644
+--- a/core/core-frontend/tests/filter-copy-mvp-maps/check.mjs
++++ b/core/core-frontend/tests/filter-copy-mvp-maps/check.mjs
+@@ -425,7 +425,9 @@ async function load(fixtureId, fault, options = {}) {
+       trace.push('dot.addToScene')
+       this.scene = scene
+       this.addHadListeners =
+-        (this.events.get('add') || []).length > 0 && (this.events.get('loaded') || []).length > 0
++        // Current production waits for L7Plot.loaded, with error subscribed before addToScene.
++        // Installed L7Plot core/plot does not emit the former synthetic 'add' event.
++        (this.events.get('error') || []).length > 0 && (this.events.get('loaded') || []).length > 0
+       return this
+     }
+   }
+diff --git a/core/core-frontend/tests/filter-copy-mvp-paste/check.mjs b/core/core-frontend/tests/filter-copy-mvp-paste/check.mjs
+index 9db0016a37..66d65adc3d 100644
+--- a/core/core-frontend/tests/filter-copy-mvp-paste/check.mjs
++++ b/core/core-frontend/tests/filter-copy-mvp-paste/check.mjs
+@@ -1,3 +1,4 @@
++import { realpathSync } from 'node:fs'
+ import assert from 'node:assert/strict'
+ import fs from 'node:fs/promises'
+ import path from 'node:path'
+@@ -7,6 +8,15 @@ import ts from 'typescript'
+ import { parse, compileScript } from '@vue/compiler-sfc'
+ import { build } from 'esbuild'
+ import * as lodash from 'lodash-es'
++import { createHarnessScope, harnessCLI } from '../quality/harness-scope.mjs'
++import { pathToFileURL } from 'node:url'
++// Preserve the existing witness body in place; avoid reformatting every original assertion.
++// prettier-ignore
++export async function runHarness(options = {}) {
++const root = fileURLToPath(new URL('../../', import.meta.url))
++const scope = await createHarnessScope(root, 'paste', ['performance', 'window'], options)
++let primary
++try {
+ const root = fileURLToPath(new URL('../../', import.meta.url))
+ const artifactParent = path.resolve(root, '../../Dashboard/Artifacts')
+ const artifactOwner = (await fs.readdir(artifactParent)).find(name =>
+@@ -185,6 +195,8 @@ export default defineComponent({props:['pasteBinding','suffixId'],setup(props,{e
+  return ()=>{if(fail.value)throw Error('controlled child render failure');return h('div','6761')}
+ }})
+ `
++const childImports = new Set(['@/views/component/plugins-handler/ViewCategoryHandler.vue', '@/views/component/embedded-iframe/OpenHandler.vue', './components/ChartComponentG2Plot.vue', '@/custom-component/indicator/DeIndicator.vue', '@/views/chart/components/views/components/DrillPath.vue', '@/views/chart/components/views/components/ChartComponentS2.vue', '@/custom-component/rich-text/DeRichTextView.vue', '@/custom-component/picture-group/Component.vue', './components/FilterPasteRenderer.vue', '@/views/chart/components/views/components/ChartEmptyInfo.vue', '@/components/visualization/DePreviewPopDialog.vue', './ChartComponentG2Plot.vue', './ChartComponentS2.vue'])
++const iconImports = new Set(['@/assets/svg/icon_info_outlined.svg', '@/assets/svg/icon_link-record_outlined.svg', '@/assets/svg/icon_viewinchat_outlined.svg', '@/assets/svg/icon_drilling_outlined.svg'])
+ const harnessOptions = {
+   stdin: {
+     contents: `import Wrapper from 'test:wrapper';export {Wrapper};export {default as Thin} from 'test:thin';export * from './src/custom-component/filter-copy/mvp-chart-filter-paste.ts';export * from './src/custom-component/filter-copy/mvp-chart-filter-copy.ts';export * from './src/views/chart/components/editor/filter/useChartFilterCopyMvp.ts';export {reactive,ref,shallowRef,createRenderer,h,nextTick,watch,markRaw} from 'vue';export {env,pending} from 'test:providers';export {default as contentBus} from './src/utils/eventBus.ts';`,
+@@ -208,8 +220,9 @@ const harnessOptions = {
+           if (args.path === 'test:thin') return { path: 'thin', namespace: 'test' }
+           if (args.path === 'test:providers' || providerPaths.has(args.path))
+             return { path: 'providers', namespace: 'test' }
+-          if (args.path.endsWith('.vue')) return { path: 'child', namespace: 'test' }
+-          if (args.path.endsWith('.svg')) return { path: 'component', namespace: 'test' }
++          if (childImports.has(args.path)) return { path: 'child', namespace: 'test' }
++          if (iconImports.has(args.path)) return { path: 'component', namespace: 'test' }
++          if (/\.(vue|svg)$/.test(args.path) || args.path.startsWith('test:')) throw Error(`UNKNOWN_MOCK_IMPORT: ${args.path}`)
+           if (args.path.startsWith('@/'))
+             return {
+               path:
+@@ -234,10 +247,11 @@ const harnessOptions = {
+     }
+   ]
+ }
++if (options.unknownImport) harnessOptions.stdin.contents += '\nimport \"test:undeclared.vue\"'
+ const built = await build(harnessOptions)
+-const m = await import(
+-  `data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`
+-)
++const bundlePath = path.join(scope.temp, 'component.mjs')
++await fs.writeFile(bundlePath, (options.failAt === 'load' ? `throw Error('CONTROLLED_LOAD_FAILURE');\n` : '') + built.outputFiles[0].text)
++const m = await import(pathToFileURL(options.failAt === 'import' ? bundlePath + '.missing' : bundlePath).href)
+ const renderer = m.createRenderer({
+   createElement: type => ({ type, children: [] }),
+   insert: (node, parent) => parent.children.push(node),
+@@ -259,7 +273,6 @@ const renderer = m.createRenderer({
+     node.props[key] = next
+   }
+ })
+-const originalPerformance = globalThis.performance
+ let now = 100
+ globalThis.performance = { now: () => now }
+ globalThis.window = { setInterval, clearInterval }
+@@ -389,7 +402,7 @@ function fixture(type = 'line', frozenId = null) {
+       return () => m.h('div')
+     }
+   })
+-  app.mount({ children: [] })
++  scope.mount(app, { children: [] })
+   state.queryDataDebounced.cancel()
+   let node, prepared, readyResolve
+   const calls = { calc: 0, render: 0, dispose: 0 }
+@@ -694,7 +707,7 @@ await check('真实composable→专用emitter→wrapper：成功/查询失败和
+         return () => m.h('div')
+       }
+     })
+-    app.mount({ children: [] })
++    scope.mount(app, { children: [] })
+     await wait()
+     ui.permission.value = 'allow'
+     ui.copy()
+@@ -740,7 +753,7 @@ await check('UI04 各角色在query或preview准备中撤权，旧tree/data保
+         const pane = m.ref({ ...JSON.parse(JSON.stringify(f.view)), id: 'source', customFilter: tree })
+         m.env.dv.curComponent = { id: 'source' }
+         const app = renderer.createApp({ setup() { ui = m.useChartFilterCopyMvp(pane); return () => m.h('div') } })
+-        app.mount({ children: [] })
++        scope.mount(app, { children: [] })
+         await wait()
+         ui.permission.value = 'allow'
+         ui.copy()
+@@ -778,7 +791,7 @@ await check('真实薄SFC父级error boundary：子render抛错即使prepare报o
+       })
+     }
+     const app = renderer.createApp(m.Thin, { binding, suffixId: 'unique-node' })
+-    const proxy = app.mount({ children: [] })
++    const proxy = scope.mount(app, { children: [] })
+     const result = await proxy.prepareFilterPaste(
+       { kind: 'queried', request: binding.current.value.view, response: {} },
+       binding,
+@@ -1028,7 +1041,7 @@ await check('DEV观测：真实composable取消/前置拒绝0query；diagnostic
+         return () => m.h('div')
+       }
+     })
+-    app.mount({ children: [] })
++    scope.mount(app, { children: [] })
+     await wait()
+     ui.permission.value = 'allow'
+     ui.copy()
+@@ -1104,7 +1117,7 @@ await check('DEV观测：production或显式flag=false编译不采集/不导出d
+           return () => closed.h('div')
+         }
+       })
+-    app.mount({})
++    scope.mount(app, {})
+     assert.equal(ui.diagnostic.value, '')
+     app.unmount()
+   }
+@@ -1164,7 +1177,6 @@ await check('DEV观测：投影/诊断订阅异常不抛出或改业务；计数
+   offBusiness()
+   f.close()
+ })
+-globalThis.performance = originalPerformance
+ console.log(
+   JSON.stringify({
+     passed: count,
+@@ -1174,3 +1186,11 @@ console.log(
+     independent_validation: false
+   })
+ )
++
++} catch (error) { primary = error } finally {
++  await scope.close(primary)
++}
++return scope.report
++}
++if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url))
++  await harnessCLI(runHarness)
+diff --git a/core/core-frontend/tests/filter-copy-query-observation-component/check.mjs b/core/core-frontend/tests/filter-copy-query-observation-component/check.mjs
+index 319a58d001..dcf86c51eb 100644
+--- a/core/core-frontend/tests/filter-copy-query-observation-component/check.mjs
++++ b/core/core-frontend/tests/filter-copy-query-observation-component/check.mjs
+@@ -1,17 +1,26 @@
++import { realpathSync } from 'node:fs'
+ import assert from 'node:assert/strict'
+-import { writeFile, unlink } from 'node:fs/promises'
++import { writeFile } from 'node:fs/promises'
++import { createHarnessScope, harnessCLI } from '../quality/harness-scope.mjs'
+ import { dirname, resolve } from 'node:path'
+ import { fileURLToPath, pathToFileURL } from 'node:url'
+ import { build } from 'esbuild'
+ import { parse, compileScript } from '@vue/compiler-sfc'
+ import { createRenderer, h, nextTick, reactive } from 'vue'
+ 
++// Preserve the existing witness body in place; avoid reformatting every original assertion.
++// prettier-ignore
++export async function runHarness(options = {}) {
++const frontendRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
++const scope = await createHarnessScope(frontendRoot, 'observation', ['document', '__qobsEnumValueObj', '__qobsFocusCalls'], options)
++let primary
++try {
+ const frontendRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
+ const selectPath = resolve(frontendRoot, 'src/custom-component/v-query/Select.vue')
+ const selectSource = await import('node:fs/promises').then(fs => fs.readFile(selectPath, 'utf8'))
+ const { descriptor } = parse(selectSource, { filename: selectPath })
+ const compiled = compileScript(descriptor, { id: 'qobs-component', inlineTemplate: true })
+-const bundlePath = resolve(frontendRoot, '.qobs-observation-component-test.mjs')
++const bundlePath = resolve(scope.temp, 'component.mjs')
+ const mockModules = {
+   '@/api/dataset': `export const enumValueObj = input => globalThis.__qobsEnumValueObj(input); export const getEnumValue = () => Promise.resolve([])`,
+   '@/store/modules/data-visualization/dvMain': `export const dvMainStoreWithOut = () => ({ dvInfo: { type: '' } })`,
+@@ -29,7 +38,7 @@ const mockModules = {
+ 
+ const bundle = await build({
+   stdin: {
+-    contents: compiled.content,
++    contents: compiled.content + (options.unknownImport ? '\nimport \"test:undeclared.vue\"' : ''),
+     resolveDir: dirname(selectPath),
+     sourcefile: selectPath,
+     loader: 'ts'
+@@ -45,12 +54,12 @@ const bundle = await build({
+       setup(builder) {
+         builder.onResolve({ filter: /.*/ }, args => {
+           if (args.path === 'vue' || args.path === 'lodash-es') return
++          if (!Object.hasOwn(mockModules, args.path)) throw Error(`UNKNOWN_MOCK_IMPORT: ${args.path}`)
+           return { path: args.path, namespace: 'qobs-mock' }
+         })
+         builder.onLoad({ filter: /.*/, namespace: 'qobs-mock' }, args => ({
+           contents:
+-            mockModules[args.path] ??
+-            `export const isCascadeParentCleared = () => false; export default {}`,
++            mockModules[args.path],
+           loader: 'js'
+         }))
+       }
+@@ -137,7 +146,7 @@ const baseConfig = () => ({
+ })
+ 
+ async function mountSelect() {
+-  const { default: Select } = await import(pathToFileURL(bundlePath).href + `?run=${Math.random()}`)
++  const { default: Select } = await import(pathToFileURL(options.failAt === 'import' ? bundlePath + '.missing' : bundlePath).href + `?run=${Math.random()}`)
+   const config = reactive(baseConfig())
+   const requests = []
+   const cascadeItems = [
+@@ -183,7 +192,7 @@ async function mountSelect() {
+     .provide('cascade-list', () => [cascadeItems])
+     .provide('$custom-style-filter', { background: '#FFFFFF' })
+   const container = { type: 'root', children: [] }
+-  const vm = app.mount(container)
++  const vm = scope.mount(app, container)
+   await wait(350)
+   await nextTick()
+   const selectInstance = vm.$.subTree.component
+@@ -245,8 +254,7 @@ async function preparePendingVerification() {
+   return scenario
+ }
+ 
+-try {
+-  await writeFile(bundlePath, bundle.outputFiles[0].text)
++await writeFile(bundlePath, (options.failAt === 'load' ? `throw Error('CONTROLLED_LOAD_FAILURE');\n` : '') + bundle.outputFiles[0].text)
+ 
+   // PA-006: clearing during the initial request closes loading and drops its stale success.
+   const clearedDuringInitialRequest = await mountSelect()
+@@ -415,6 +423,10 @@ try {
+   console.log(
+     'PASS PA-001..009 Vue lifecycle + deferred enum response + clear invalidation + stale response/loading + selected-label refresh/focus cases'
+   )
+-} finally {
+-  await unlink(bundlePath).catch(() => undefined)
++} catch (error) { primary = error } finally {
++  await scope.close(primary)
++}
++return scope.report
+ }
++if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url))
++  await harnessCLI(runHarness)
+diff --git a/core/core-frontend/tests/filter-copy-query-reference/query-text-single-select-value-state.test.ts b/core/core-frontend/tests/filter-copy-query-reference/query-text-single-select-value-state.test.ts
+index 33b1df8132..723eb6a1c8 100644
+--- a/core/core-frontend/tests/filter-copy-query-reference/query-text-single-select-value-state.test.ts
++++ b/core/core-frontend/tests/filter-copy-query-reference/query-text-single-select-value-state.test.ts
+@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
+ import { existsSync, readFileSync } from 'node:fs'
+ import { fileURLToPath } from 'node:url'
+ import path from 'node:path'
++import { checkPurePollution } from '../quality/pure-observer.mjs'
+ 
+ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
+ const featureRoot = path.join(
+@@ -162,7 +163,7 @@ check('deep-freeze-source-and-detached-output', () => {
+   assert.deepEqual(input, successCase.input)
+ })
+ 
+-check('failure-has-no-side-effect-surfaces', () => {
++check('fixture-schema-declares-failure-expectations', () => {
+   const failuresOnly = fixture.cases.filter(
+     (item: any) => item.expected.status && item.expected.status !== 'OK'
+   )
+@@ -174,6 +175,28 @@ check('failure-has-no-side-effect-surfaces', () => {
+   }
+ })
+ 
++const failureCases = fixture.cases.filter(
++  (item: any) => item.verification?.mode !== 'compile-time' && item.expected.status !== 'OK'
++)
++try {
++  const observation = await checkPurePollution(sourceBefore, sourcePath, failureCases)
++  checks += 4
++  console.log(
++    JSON.stringify({
++      case_ids: [
++        'S047-PURE-FAILURE-OBSERVED',
++        'S047-PURE-REQUEST-POLLUTION',
++        'S047-PURE-STORE-POLLUTION',
++        'S047-PURE-SNAPSHOT-POLLUTION'
++      ],
++      observation
++    })
++  )
++} catch (error) {
++  failures++
++  console.error(error)
++}
++
+ console.log(
+   JSON.stringify({
+     suite: 'QSSDH-TEXT-SELECT-001',
+diff --git a/core/core-frontend/tests/filter-copy-query-reference/query-text-single-select-value-state.typecheck.ts b/core/core-frontend/tests/filter-copy-query-reference/query-text-single-select-value-state.typecheck.ts
+index f3c6c4b26c..c14664e220 100644
+--- a/core/core-frontend/tests/filter-copy-query-reference/query-text-single-select-value-state.typecheck.ts
++++ b/core/core-frontend/tests/filter-copy-query-reference/query-text-single-select-value-state.typecheck.ts
+@@ -1,17 +1,42 @@
+-import { prepareTextSingleSelectValueState } from '../../src/custom-component/filter-copy/query-text-single-select-value-state'
++import {
++  prepareTextSingleSelectValueState,
++  type VerifiedDesignValueSnapshot,
++  type VerifiedDesignBinding,
++  type TextSingleSelectValueState
++} from '../../src/custom-component/filter-copy/query-text-single-select-value-state'
+ 
+-const plainJson = {
+-  snapshot: { revision: 8, resourceId: 'dashboard-1', componentId: 'q1' },
+-  expectedBinding: { revision: 8, resourceId: 'dashboard-1', componentId: 'q1' },
+-  valueState: {
+-    displayType: '0',
+-    multiple: false,
+-    optionValueSource: 0,
+-    defaultValueCheck: true,
+-    defaultValueFirstItem: false,
+-    defaultValue: 'A'
+-  }
++declare const verifiedSnapshot: VerifiedDesignValueSnapshot
++declare const verifiedBinding: VerifiedDesignBinding
++const identity = { revision: 8, resourceId: 'dashboard-1', componentId: 'q1' }
++const valueState: TextSingleSelectValueState = {
++  displayType: '0',
++  multiple: false,
++  optionValueSource: 0,
++  defaultValueCheck: true,
++  defaultValueFirstItem: false,
++  defaultValue: 'A'
+ }
+-
+-// @ts-expect-error Plain JSON cannot satisfy the opaque verified provenance types.
+-prepareTextSingleSelectValueState(plainJson)
++// 合法正例：由独立 reader 验证的接口；测试不制造生产品牌工厂。
++prepareTextSingleSelectValueState({
++  snapshot: verifiedSnapshot,
++  expectedBinding: verifiedBinding,
++  valueState
++})
++prepareTextSingleSelectValueState({
++  // @ts-expect-error snapshot-brand: 只有 snapshot 缺失品牌，其余字段完全合法。
++  snapshot: identity,
++  expectedBinding: verifiedBinding,
++  valueState
++})
++prepareTextSingleSelectValueState({
++  snapshot: verifiedSnapshot,
++  // @ts-expect-error binding-brand: 只有 binding 缺失品牌，其余字段完全合法。
++  expectedBinding: identity,
++  valueState
++})
++prepareTextSingleSelectValueState({
++  snapshot: verifiedSnapshot,
++  expectedBinding: verifiedBinding,
++  // @ts-expect-error unrelated-shape: 与品牌无关的形态约束仍然生效。
++  valueState: { ...valueState, multiple: true }
++})
+diff --git a/core/core-frontend/tests/g2-render-ownership/component-check.mjs b/core/core-frontend/tests/g2-render-ownership/component-check.mjs
+index 367f456227..0dd7cc5475 100644
+--- a/core/core-frontend/tests/g2-render-ownership/component-check.mjs
++++ b/core/core-frontend/tests/g2-render-ownership/component-check.mjs
+@@ -83,7 +83,7 @@ const bounded = async (label, execute) => {
+     clearTimeout(timer)
+   }
+ }
+-let compiledCode, helperCode, contract
++let compiledCode, helperCode, mapReadyCode, contract
+ function walk(node, visit) {
+   if (!node || typeof node !== 'object') return
+   if (node.type) visit(node)
+@@ -142,6 +142,15 @@ async function compileActualSfc() {
+       sourcefile: helperPath
+     })
+   ).code
++  mapReadyCode = (
++    await transform(
++      await fs.readFile(
++        path.join(frontend, 'src/views/chart/components/js/panel/charts/map/filter-paste-ready.ts'),
++        'utf8'
++      ),
++      { loader: 'ts', format: 'cjs', target: 'es2022' }
++    )
++  ).code
+   report.actual_sfc_compiled = true
+   report.identity = {
+     source_path: path.relative(repo, sourcePath),
+@@ -402,6 +411,24 @@ function environment(type = 'line') {
+     Error
+   })
+   named.set('./g2-render-attempt', helperModule.exports)
++  const mapReadyModule = { exports: {} }
++  new vm.Script(mapReadyCode, {
++    filename: 'actual-filter-paste-ready.compiled.cjs'
++  }).runInNewContext({
++    module: mapReadyModule,
++    exports: mapReadyModule.exports,
++    require: name => {
++      if (name !== '@/store/modules/map') throw Error(`UNDECLARED_MAP_READY_PORT: ${name}`)
++      return { useMapStoreWithOut: () => ({ mapKeyLoaded: false, mapCache: {} }) }
++    },
++    setTimeout,
++    clearTimeout,
++    Error
++  })
++  named.set(
++    '@/views/chart/components/js/panel/charts/map/filter-paste-ready',
++    mapReadyModule.exports
++  )
+   const module = { exports: {} }
+   const context = vm.createContext({
+     module,

@@ -1,0 +1,211 @@
+{
+  "schema_version": "s052_java_runtime_preparation_independent_findings_v1",
+  "at_utc": "2026-11-27T06:35:37.898707+00:00",
+  "verdict": "FAIL_RUNTIME_ADMISSION",
+  "verdict_zh": "准备输入与保全维度核合；collector存在两项当前合同阻断，暂不可准入真实3＋1。",
+  "findings": [
+    {
+      "id": "B01",
+      "severity": "blocking",
+      "priority": "P1",
+      "title": "早退判定未绑定完整before-ready与spec未运行组合，计数与raw码未严格拒绝布尔类型",
+      "file": "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-runtime-r001/runtime-preparation-output-r001/fixed-host-command.py",
+      "lines": [
+        207,
+        218
+      ],
+      "basis": "本轮合同J-EARLY明确webServer before-ready setup失败、spec not_run；卡明确不可凭status替代组合且缺坏类型fail closed。",
+      "observation": "215–218只合取identity/exit-close、CLI1、reason JAVA_PAIR_REJECTED、pair1/null、accepted false、expected0与一个missing诊断。未检查其它三计数、suites/tests未执行、setup错误、Gate failed/original failed。214同样以Python ==比较所有计数，true/false可分别等于1/0。",
+      "static_counterexample": "其余固定字段满足时，标准report含expected0/unexpected1及实际失败test，早退218仍可成立；code:true与code:1字典比较相等。此为人工静态路径推导，未运行合成或真实case。",
+      "evidence_shape": "成熟JSONReporter初始化四计数为0并遍历tests递增；既有真实toy before-ready原始D报告为suites[]、四计数0及webServer setup error。该历史形状只用于本case组合约束，不证明新Java已早退。",
+      "repair_required": "对当前四case所需记录及计数先做有限严格shape/type校验，排除bool；EARLY按成熟setup实际形状核四计数0、空测试执行证据及非空匹配setup错误、Gate failed/original failed，与raw1/null/CLI1/缺配置诊断共同成立；保持应用info/error尚未生成合法，不把它等同环境就绪。NORMAL/fault/sensitivity的1/0计数也必须是真正非负整数。",
+      "affected_cases": [
+        "J-EARLY",
+        "J-NORMAL",
+        "J-UNEXPECTED-TERM",
+        "J-SENSITIVITY"
+      ],
+      "not_observed": "未观察任何新case真实错误接受；不改frozen oracle或期待退出码。"
+    },
+    {
+      "id": "B02",
+      "severity": "blocking",
+      "priority": "P1",
+      "title": "坏嵌套记录或单个EOF异常会丢弃已采有限EOF，且EARLY未要求两个宿主输出EOF",
+      "file": "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-runtime-r001/runtime-preparation-output-r001/fixed-host-command.py",
+      "lines": [
+        191,
+        238
+      ],
+      "basis": "当前卡要求缺坏类型fail closed并保留有限EOF证据，stdout/stderr为两条独占真实采集文件。",
+      "observation": "windows只在内存，225位于全部EOF及记录判定之后。terminal.exit=1，或report.stats=[]/null等合法JSON坏嵌套shape会在207/214抛异常；EOF读取、decode或稳定性失败会在200中断后续窗口。228–238仅写host-cli-result，不落已经读取windows。EARLY218也没有要求stdout/stderr两文件存在且稳定，单个剩余文本含诊断即可匹配。",
+      "static_counterexample": "先成功读出stdout/stderr窗口，再遇坏stats或应用log EOF异常，225跳过，最终只有failure_class，没有已读窗口；EARLY一条输出缺失而另一条含marker时218仍可能成立。均为静态路径推导，未执行collector或反例。",
+      "repair_required": "以当前固定四文件的有限逻辑保存每个读取结果/缺失/异常并继续其余允许读取；CLI结束后即使记录shape不符或case比较失败，也将已读窗口与未读原因持久化，不能补造raw或将失败升格。EARLY必须确认stdout/stderr两稳定EOF；应用info/error未生成仍是合法早退，不要求正常四文件无ERROR。",
+      "affected_cases": [
+        "J-NORMAL",
+        "J-EARLY",
+        "J-UNEXPECTED-TERM",
+        "J-SENSITIVITY"
+      ],
+      "fail_closed_boundary": "当前异常默认collector1，未发现此异常直接产生成功；阻断针对已承诺的有限证据保留与EARLY输出完整性。"
+    }
+  ],
+  "nonblocking": [],
+  "questions": [],
+  "unverified": [
+    {
+      "dimension": "实际配置/凭据/DB内容、双配置实际字节与随机秘密形状",
+      "reason": "本Validator明确仅stat；准备报告为作者报告，固定prepare源码及成功执行记录与后续collector内存复核提供有界支持，不升格独立内容观察。"
+    },
+    {
+      "dimension": "本轮真实3＋1、实际ready/HTTP/Java raw/OS身份/TERM/日志与CLI",
+      "reason": "当前卡禁止运行，全部not_run。"
+    },
+    {
+      "dimension": "当前端口无listener",
+      "reason": "仅绑定准备前有限lsof记录；未新调用网络或监听查询，运行前须重核。"
+    },
+    {
+      "dimension": "全进程组/子孙、内核sender、PID查询至发送原子性、全部未来IO",
+      "reason": "保持Unknown，当前合同不要求由本准备静态审查证明。"
+    }
+  ],
+  "case_admission": [
+    {
+      "case_id": "J-NORMAL",
+      "root": "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-runtime-r001/normal-r001",
+      "port": 18357,
+      "request": {
+        "path": "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-runtime-r001/runtime-preparation-output-r001/control/J-NORMAL/execution-request.json",
+        "sha256": "c9063657e37bae9a74a6b7d1f42efd1523198e2647d1fc6c4827ca7bd1e5955b",
+        "bytes": 20225
+      },
+      "binding": {
+        "path": "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-runtime-r001/runtime-preparation-output-r001/control/J-NORMAL/binding.json",
+        "sha256": "571cf9c2c5867c47f5fa5bfee27cde9aca82eb8e0fb000580fe6494681b3705a",
+        "bytes": 6560
+      },
+      "input_refs_checked": 35,
+      "target_sha256_independently_recomputed": "3d904e7277881acf431296558ed6ea55d35d7bac437e373b159d41d1521ae889",
+      "expected_CLI": 0,
+      "source_gate_reasons": [
+        "expected_java_stop_observed"
+      ],
+      "preparation_binding": "independently_checked",
+      "runtime": "not_run",
+      "current_runtime_admission": "not_admitted_collector_B01_B02",
+      "after_repair_conditions": [
+        "修复两项当前合同阻断并完成独立delta验证",
+        "重新固定collector及四request SHA，分别绑定精确action/target/admission",
+        "重核本case结果事前不存在、新root空目录/权限、输入/源/工具摘要与端口无listener；不重prepare、不复用已有结果",
+        "每case只执行一次，保留与预期不符和Unknown；真实EOF/raw/Gate/CLI仍须独立核验"
+      ]
+    },
+    {
+      "case_id": "J-EARLY",
+      "root": "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-runtime-r001/missing-required-config-r001",
+      "port": 18358,
+      "request": {
+        "path": "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-runtime-r001/runtime-preparation-output-r001/control/J-EARLY/execution-request.json",
+        "sha256": "d94243e6ff689f4b1c8b42d98a3225ba15e479d684d200de0da1582d4de097ee",
+        "bytes": 20706
+      },
+      "binding": {
+        "path": "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-runtime-r001/runtime-preparation-output-r001/control/J-EARLY/binding.json",
+        "sha256": "9a16762df8c0ef6d6505df4991b3879918e6b0ea98376e0b9ab595e7a0a2548c",
+        "bytes": 6790
+      },
+      "input_refs_checked": 35,
+      "target_sha256_independently_recomputed": "eabbbe9b04c6991d6f29ce30bcf7f49bb6953dd20407c9a55e7ea09b1e536a64",
+      "expected_CLI": 1,
+      "source_gate_reasons": [
+        "JAVA_PAIR_REJECTED"
+      ],
+      "preparation_binding": "independently_checked",
+      "runtime": "not_run",
+      "current_runtime_admission": "not_admitted_collector_B01_B02",
+      "after_repair_conditions": [
+        "修复两项当前合同阻断并完成独立delta验证",
+        "重新固定collector及四request SHA，分别绑定精确action/target/admission",
+        "重核本case结果事前不存在、新root空目录/权限、输入/源/工具摘要与端口无listener；不重prepare、不复用已有结果",
+        "每case只执行一次，保留与预期不符和Unknown；真实EOF/raw/Gate/CLI仍须独立核验"
+      ]
+    },
+    {
+      "case_id": "J-UNEXPECTED-TERM",
+      "root": "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-runtime-r001/controlled-term-before-intent-r001",
+      "port": 18359,
+      "request": {
+        "path": "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-runtime-r001/runtime-preparation-output-r001/control/J-UNEXPECTED-TERM/execution-request.json",
+        "sha256": "a769f23fd71149ef3fd062186fdae34be896d613a9d5b24cc45a0ab2a7c1fe17",
+        "bytes": 21009
+      },
+      "binding": {
+        "path": "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-runtime-r001/runtime-preparation-output-r001/control/J-UNEXPECTED-TERM/binding.json",
+        "sha256": "f5ac59b61c896ad5ac1a3524705ee741b9bf7bfbfa8813f963f7def5ec5ec98c",
+        "bytes": 6941
+      },
+      "input_refs_checked": 35,
+      "target_sha256_independently_recomputed": "39e34e75dc1be812870038630167d8e9717036d9657604ebe13f3c4683ca2e68",
+      "expected_CLI": 1,
+      "source_gate_reasons": [
+        "TERM_OBSERVATION_NOT_UNIQUE",
+        "NO_VALID_PRIOR_FRAMEWORK_INTENT"
+      ],
+      "preparation_binding": "independently_checked",
+      "runtime": "not_run",
+      "current_runtime_admission": "not_admitted_collector_B01_B02",
+      "after_repair_conditions": [
+        "修复两项当前合同阻断并完成独立delta验证",
+        "重新固定collector及四request SHA，分别绑定精确action/target/admission",
+        "重核本case结果事前不存在、新root空目录/权限、输入/源/工具摘要与端口无listener；不重prepare、不复用已有结果",
+        "每case只执行一次，保留与预期不符和Unknown；真实EOF/raw/Gate/CLI仍须独立核验"
+      ]
+    },
+    {
+      "case_id": "J-SENSITIVITY",
+      "root": "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-runtime-r001/sensitivity-private-copy-r001",
+      "port": 18360,
+      "request": {
+        "path": "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-runtime-r001/runtime-preparation-output-r001/control/J-SENSITIVITY/execution-request.json",
+        "sha256": "f6552587ef608b16fdb09dc65294d62dae154c349d25a9e9f12e346cf83b63f8",
+        "bytes": 21344
+      },
+      "binding": {
+        "path": "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-runtime-r001/runtime-preparation-output-r001/control/J-SENSITIVITY/binding.json",
+        "sha256": "c3820abbf19b05b9458eb8dd601bf42f2d2375f023dbcb670caa8593e7441805",
+        "bytes": 7163
+      },
+      "input_refs_checked": 36,
+      "target_sha256_independently_recomputed": "884e8b88a1b246bdfada3555513b8a12f5d733e257647abcd177d9eb06a6f528",
+      "expected_CLI": 0,
+      "source_gate_reasons": [
+        "TERM_OBSERVATION_NOT_UNIQUE",
+        "NO_VALID_PRIOR_FRAMEWORK_INTENT"
+      ],
+      "preparation_binding": "independently_checked",
+      "runtime": "not_run",
+      "current_runtime_admission": "not_admitted_collector_B01_B02",
+      "after_repair_conditions": [
+        "修复两项当前合同阻断并完成独立delta验证",
+        "重新固定collector及四request SHA，分别绑定精确action/target/admission",
+        "重核本case结果事前不存在、新root空目录/权限、输入/源/工具摘要与端口无listener；不重prepare、不复用已有结果",
+        "每case只执行一次，保留与预期不符和Unknown；真实EOF/raw/Gate/CLI仍须独立核验"
+      ]
+    }
+  ],
+  "scope_preserved": {
+    "CR": 24,
+    "QAC": 11,
+    "Sessions": 7,
+    "closed_CR": "20/24",
+    "CR22": "open",
+    "S052": "doing",
+    "S053": "todo",
+    "goal_closed": false
+  },
+  "runtime_executed": false,
+  "collector_executed": false,
+  "faults_sent": 0,
+  "repair_by_validator": false
+}

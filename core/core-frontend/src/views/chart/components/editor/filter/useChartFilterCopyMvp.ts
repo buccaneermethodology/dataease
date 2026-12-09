@@ -21,6 +21,7 @@ import {
   copyMvpChartFilter,
   describeMvpFilterTree,
   getMvpFilterClipboard,
+  getMvpFilterDiagnosticMeta,
   getMvpFilterSessionToken,
   invalidateMvpFilterSession,
   isMvpFilterCopyDevEnabled,
@@ -72,11 +73,13 @@ export function useChartFilterCopyMvp(view: Ref<ChartObj>) {
   const busy = ref(false)
   let pasteSequence = 0
   let targetGeneration = 0
+  const diagnosticInputRevision = ref(0)
   let unmounted = false
   watch(
     view,
     () => {
       targetGeneration++
+      diagnosticInputRevision.value++
     },
     { deep: true, flush: 'sync' }
   )
@@ -157,17 +160,114 @@ export function useChartFilterCopyMvp(view: Ref<ChartObj>) {
     return syncIdentity()
   }
   sync()
+  type DiagnosticMeta = ReturnType<typeof getMvpFilterDiagnosticMeta>
+  const diagnosticOpen = ref(false)
+  const validityEpoch = ref(0)
+  const sameKey = (a: unknown[] | null, b: unknown[]) =>
+    !!a && a.length === b.length && a.every((value, index) => Object.is(value, b[index]))
+  let contextKey: unknown[] | null = null
+  let heavyKey: unknown[] | null = null
+  let heavyJson = ''
+  let lightKey: unknown[] | null = null
+  let lightJson = ''
+  let output = ''
+  const clearDiagnosticCache = () => {
+    contextKey = heavyKey = lightKey = null
+    heavyJson = lightJson = output = ''
+  }
+  watch(() => view.value?.id, clearDiagnosticCache, { flush: 'sync' })
+  const readMeta = (): DiagnosticMeta | null => {
+    try {
+      const meta = getMvpFilterDiagnosticMeta()
+      if (
+        !meta ||
+        ![meta.identityEpoch, meta.editSessionId, meta.revision, meta.observationRevision].every(
+          value => Number.isSafeInteger(value) && value >= 0
+        ) ||
+        ![meta.sessionAvailable, meta.clipboardPresent, meta.clipboardValid].every(
+          value => typeof value === 'boolean'
+        ) ||
+        ![meta.createdAt, meta.expiresAt].every(
+          value => value === null || (Number.isFinite(value) && value >= 0)
+        ) ||
+        !(
+          meta.clipRevision === null ||
+          (Number.isSafeInteger(meta.clipRevision) && meta.clipRevision >= 0)
+        ) ||
+        !(
+          meta.observationTargetId === null ||
+          typeof meta.observationTargetId === 'string' ||
+          typeof meta.observationTargetId === 'number'
+        )
+      )
+        return null
+      return meta
+    } catch {
+      return null
+    }
+  }
+  let deadlineTimer: ReturnType<typeof window.setTimeout> | null = null
+  let deadlineKey: unknown[] | null = null
+  const cancelDeadline = () => {
+    if (deadlineTimer !== null) window.clearTimeout(deadlineTimer)
+    deadlineTimer = null
+    deadlineKey = null
+  }
+  const scheduleDeadline = () => {
+    if (!enabled || unmounted) return
+    const meta = readMeta()
+    if (!meta) {
+      cancelDeadline()
+      clearDiagnosticCache()
+      return
+    }
+    const key = [meta.identityEpoch, meta.editSessionId, meta.clipRevision, meta.expiresAt]
+    if (sameKey(deadlineKey, key)) return
+    cancelDeadline()
+    if (!meta.clipboardValid || meta.expiresAt === null) return
+    deadlineKey = key
+    deadlineTimer = window.setTimeout(() => {
+      if (unmounted || !sameKey(deadlineKey, key)) return
+      deadlineTimer = null
+      deadlineKey = null
+      const current = readMeta()
+      if (!current) {
+        clearDiagnosticCache()
+        validityEpoch.value++
+        return
+      }
+      if (
+        !sameKey(key, [
+          current.identityEpoch,
+          current.editSessionId,
+          current.clipRevision,
+          current.expiresAt
+        ])
+      )
+        return
+      validityEpoch.value++
+      // 提前触发的任务重新安排；过期的任务不续期。
+      scheduleDeadline()
+    }, Math.max(0, meta.expiresAt - performance.now()))
+  }
   const unsubscribe = subscribeMvpFilterClipboard(() => {
+    if (unmounted) return
+    const meta = readMeta()
+    if (
+      !meta ||
+      (contextKey && !sameKey(contextKey, [meta.identityEpoch, meta.editSessionId, view.value?.id]))
+    )
+      clearDiagnosticCache()
+    scheduleDeadline()
     changed.value++
   })
   const unsubscribeReceivers = subscribeMvpPasteReceivers(() => {
-    changed.value++
+    if (!unmounted) changed.value++
   })
-  // TTL 到点通知真实按钮更新；普通刷新/粘贴不会修改 createdAt。
-  const clock = ref(performance.now())
+  scheduleDeadline()
+  // 缓存单侧身份变化仍需轮询；时间本身不再使诊断 computed 失效。
   const timer = visible
     ? window.setInterval(() => {
-        clock.value = performance.now()
         sync()
       }, 250)
     : null
@@ -223,7 +323,7 @@ export function useChartFilterCopyMvp(view: Ref<ChartObj>) {
   })
   const pasteReason = computed(() => {
     changed.value
-    clock.value
+    validityEpoch.value
     return (
       baseReason() ||
       checkMvpFilterTarget(target()) ||
@@ -241,7 +341,7 @@ export function useChartFilterCopyMvp(view: Ref<ChartObj>) {
   }
   const paste = async () => {
     sync()
-    clock.value = performance.now()
+    validityEpoch.value++
     const observation = beginMvpPasteObservation(view.value?.id, pasteSequence + 1)
     if (pasteReason.value) {
       status.value = pasteReason.value
@@ -308,38 +408,124 @@ export function useChartFilterCopyMvp(view: Ref<ChartObj>) {
       busy.value = false
     }
   }
+  const fieldsRevision = ref(0)
+  watch(
+    fields,
+    () => {
+      fieldsRevision.value++
+    },
+    { deep: true, flush: 'sync' }
+  )
+  const smallProjection = () => {
+    const current = getMvpFilterClipboard()
+    return {
+      permissions: { ...permissions },
+      source: describeMvpFilterTree(view.value?.customFilter),
+      clipboard: current
+        ? {
+            ...describeMvpFilterTree(current.tree),
+            tableId: current.tableId,
+            createdAt: current.createdAt,
+            revision: current.revision
+          }
+        : null,
+      session: getMvpFilterSessionToken(),
+      fieldsReady: fieldsReady.value,
+      copyReason: copyReason.value,
+      pasteReason: pasteReason.value
+    }
+  }
+  const metaKey = (meta: DiagnosticMeta) => [
+    meta.identityEpoch,
+    meta.editSessionId,
+    meta.revision,
+    meta.sessionAvailable,
+    meta.clipboardPresent,
+    meta.clipboardValid,
+    meta.createdAt,
+    meta.expiresAt,
+    meta.clipRevision,
+    meta.observationRevision,
+    meta.observationTargetId,
+    view.value?.id,
+    diagnosticInputRevision.value,
+    fieldsRevision.value,
+    fieldsReady.value,
+    ...permissionRoles.map(role => permissions[role]),
+    busy.value,
+    copyReason.value,
+    pasteReason.value
+  ]
   const diagnostic = computed(() => {
     if (!enabled) return ''
     changed.value
-    clock.value
-    const current = getMvpFilterClipboard()
-    return JSON.stringify(
-      {
-        permissions: { ...permissions },
-        source: describeMvpFilterTree(view.value?.customFilter),
-        clipboard: current
-          ? {
-              ...describeMvpFilterTree(current.tree),
-              tableId: current.tableId,
-              createdAt: current.createdAt,
-              revision: current.revision
-            }
-          : null,
-        session: getMvpFilterSessionToken(),
-        fieldsReady: fieldsReady.value,
-        copyReason: copyReason.value,
-        pasteReason: pasteReason.value,
-        queryObservation: getMvpPasteObservation(view.value?.id)
-      },
-      null,
-      2
-    )
+    validityEpoch.value
+    diagnosticOpen.value
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const meta = readMeta()
+      if (!meta) {
+        clearDiagnosticCache()
+        try {
+          const small = smallProjection()
+          const observation = getMvpPasteObservation(view.value?.id)
+          const observationJson = JSON.stringify(observation)
+          const projectionJson = JSON.stringify(small)
+          return projectionJson.slice(0, -1) + ',"queryObservation":' + observationJson + '}'
+        } catch {
+          return ''
+        }
+      }
+      const before = metaKey(meta)
+      const context = [meta.identityEpoch, meta.editSessionId, view.value?.id]
+      if (!sameKey(contextKey, context)) {
+        clearDiagnosticCache()
+        contextKey = context
+      }
+      const nextHeavyKey = [meta.observationRevision, meta.observationTargetId]
+      const nextLightKey = before
+      const heavyChanged = !sameKey(heavyKey, nextHeavyKey)
+      const lightChanged = !sameKey(lightKey, nextLightKey)
+      try {
+        const observationJson = heavyChanged
+          ? JSON.stringify(getMvpPasteObservation(view.value?.id))
+          : heavyJson
+        const projectionJson = lightChanged ? JSON.stringify(smallProjection()) : lightJson
+        const after = readMeta()
+        if (!after || !sameKey(before, metaKey(after))) {
+          clearDiagnosticCache()
+          continue
+        }
+        if (heavyChanged || lightChanged) {
+          output = projectionJson.slice(0, -1) + ',"queryObservation":' + observationJson + '}'
+        }
+        heavyKey = nextHeavyKey
+        heavyJson = observationJson
+        lightKey = nextLightKey
+        lightJson = projectionJson
+        return output
+      } catch {
+        clearDiagnosticCache()
+        return ''
+      }
+    }
+    clearDiagnosticCache()
+    return ''
   })
+  const setDiagnosticOpen = (event: Event) => {
+    diagnosticOpen.value = Boolean((event.currentTarget as HTMLDetailsElement)?.open)
+    // toggle 提供一次显式重新尝试；不在 computed 内自触发。
+    changed.value++
+  }
+  const retryDiagnostic = () => {
+    changed.value++
+  }
   onBeforeUnmount(() => {
     directoryGeneration++
     unsubscribe()
     unsubscribeReceivers()
     unmounted = true
+    cancelDeadline()
+    clearDiagnosticCache()
     if (timer !== null) window.clearInterval(timer)
     // 选空白/其它面板会卸载 Editor；clip 仍归资源会话持有。
   })
@@ -355,6 +541,9 @@ export function useChartFilterCopyMvp(view: Ref<ChartObj>) {
     paste,
     status,
     diagnostic,
+    diagnosticOpen,
+    setDiagnosticOpen,
+    retryDiagnostic,
     busy
   }
 }

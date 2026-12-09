@@ -1,0 +1,887 @@
+--- 0106fa/core/core-frontend/tests/quality/s049-paste-reliability/c2-current.mjs
++++ d41e93/core/core-frontend/tests/quality/s049-paste-reliability/c2-current.mjs
+@@ -154,14 +154,17 @@
+         !Array.isArray(value) &&
+         Object.hasOwn(value, 'completion')
+     )
++    const successorObservation = compareGeneration(
++      successorBefore,
++      generationState(successor, successorPrepared),
++      fixture
++    )
+     const actual = {
+       canonical_unchanged:
+         JSON.stringify({ view: s.view, element: s.binding.current.value.element }) === before,
+-      new_generation_safe: compareGeneration(
+-        successorBefore,
+-        generationState(successor, successorPrepared),
+-        fixture
+-      ).unchanged,
++      ...(typeof successorObservation.unchanged === 'boolean'
++        ? { new_generation_safe: successorObservation.unchanged }
++        : {}),
+       ...(samples.length
+         ? {
+             active_reference_null_before_destroy: samples.every(
+@@ -230,6 +233,7 @@
+       ...evaluated,
+       observations: {
+         ...actual,
++        successor: successorObservation,
+         entry_after_first_pair: entryAfter,
+         resource_identity_ledger: s.resourceLedger.capture(),
+         escaped,
+--- 0106fa/core/core-frontend/tests/quality/s049-paste-reliability/resource-traces.mjs
++++ d41e93/core/core-frontend/tests/quality/s049-paste-reliability/resource-traces.mjs
+@@ -3,7 +3,7 @@
+ import path from 'node:path'
+ import { canonicalSha, root, sha } from './registry.mjs'
+ import { createStoreHarness, drain } from './harness.mjs'
+-import { evaluatePredicates, cleanupReportObservations } from './observation-evidence.mjs'
++import { completeRecordedPredicates, cleanupReportObservations } from './observation-evidence.mjs'
+ import {
+   createRendererHarness,
+   sleep,
+@@ -22,7 +22,16 @@
+   const state = renderer.snapshot()
+   const instance = state.myChart || state.richEditor || ready.handle?.instance
+   const body = state.richEditor?.getBody?.()
+-  const timers = Object.entries(state).filter(([key, value]) => /timer/i.test(key) && value != null)
++  const timers = Object.entries(state)
++    .filter(([key, value]) => /timer/i.test(key) && value != null)
++    .map(([name, timer]) => [
++      name,
++      timer,
++      {
++        running: typeof timer?._destroyed === 'boolean' ? timer._destroyed === false : undefined,
++        destroyed: typeof timer?._destroyed === 'boolean' ? timer._destroyed : undefined
++      }
++    ])
+   let scene
+   if (instance?.getScene) scene = instance.getScene()
+   return {
+@@ -67,15 +76,24 @@
+     checks.scene_identity = before.scene === after.scene
+     checks.scene_destroy_count = before.scene_destroy_count === after.scene_destroy_count
+   }
+-  for (const [name, timer] of before.timers) {
+-    const current = after.timers.find(([key]) => key === name)?.[1]
+-    checks['timer_identity_' + name] = current === timer
+-    if (typeof timer === 'object' && timer._destroyed === false)
+-      checks['timer_running_' + name] = current?._destroyed === false
++  const observationGaps = []
++  for (const [name, timer, captured] of before.timers) {
++    const current = after.timers.find(([key]) => key === name)
++    checks['timer_identity_' + name] = current?.[1] === timer
++    if (captured.destroyed !== undefined)
++      checks['timer_destroyed_state_' + name] = current?.[2].destroyed === captured.destroyed
++    if (captured.running === true) checks['timer_running_' + name] = current?.[2].running === true
++    else if (captured.running === undefined)
++      observationGaps.push({ timer: name, reason: 'timer未提供可读取的运行/取消状态' })
+   }
+   return {
+     checks,
+-    unchanged: Object.values(checks).every(Boolean),
++    unchanged: Object.values(checks).every(Boolean)
++      ? observationGaps.length
++        ? undefined
++        : true
++      : false,
++    observation_gaps: observationGaps,
+     scope: '真实SFC活性、SDK公开实例、编辑器DOM及已登记相关资源，vendor内部闭包另行待验'
+   }
+ }
+@@ -377,6 +395,9 @@
+     )
+     const observations = {
+       resource_id: slot.id,
++      ...(typeof s.snapshot()?.chartComponentUnmounted === 'boolean'
++        ? { liveness: s.snapshot().chartComponentUnmounted ? 'invalidated' : 'active' }
++        : {}),
+       registered_target_count: registered.length,
+       registration_callback_capture_identity_valid: true,
+       dispose_and_unmount_completed: true,
+@@ -408,6 +429,23 @@
+         actual: retained.length
+       })
+     result = {
++      unavailable_predicates: Object.fromEntries(
++        [
++          'max_retryable_attempts',
++          'no_new_generation_mutation',
++          'fault_slot',
++          'injected_failures',
++          'expected_fault_slot_attempts'
++        ].map(predicate => [
++          predicate,
++          {
++            kind: 'release_fault_not_reached',
++            reason:
++              '本条已观察正常dispose后同identity pointerdown仍保留，原释放入口缺席使设计故障/重试/故障后新代路径尚未触发',
++            future_entry: '真实pointerdown解绑入口出现后按原slot/顺序注入并核预算及后继代'
++          }
++        ])
++      ),
+       observations,
+       violations,
+       injection: {
+@@ -968,9 +1006,9 @@
+       ...(retention.retained === true ? { failed_reference_until_final_pass: true } : {}),
+       max_retryable_attempts: Math.max(...faultRecords.map(item => item.attempt)),
+       ...(references.length ? { final_owner_strong_references: references.length } : {}),
+-      no_new_generation_mutation: pictureSuccessor
+-        ? pictureSuccessor.unchanged
+-        : successorObservation.unchanged,
++      ...(typeof (pictureSuccessor || successorObservation).unchanged === 'boolean'
++        ? { no_new_generation_mutation: (pictureSuccessor || successorObservation).unchanged }
++        : {}),
+       fault_slot: slot.id,
+       injected_failures: faultRecords.filter(
+         item => item.error === 'RESOURCE_BEFORE_EFFECT_SENTINEL'
+@@ -1237,7 +1275,9 @@
+       released_success_count_per_slot: bodies,
+       max_retryable_attempts: attempts,
+       ...(thin.component.value ? { final_owner_strong_references: 1 } : {}),
+-      no_new_generation_mutation: successorObservation.unchanged,
++      ...(typeof successorObservation.unchanged === 'boolean'
++        ? { no_new_generation_mutation: successorObservation.unchanged }
++        : {}),
+       fault_slot: slot.id,
+       injected_failures: 1,
+       expected_fault_slot_attempts: attempts
+@@ -1377,7 +1417,7 @@
+       ...(retained ? { failed_reference_until_final_pass: true } : {}),
+       max_retryable_attempts: calls,
+       ...(final ? { final_owner_strong_references: 1 } : {}),
+-      ...(successorObservation
++      ...(typeof successorObservation?.unchanged === 'boolean'
+         ? { no_new_generation_mutation: successorObservation.unchanged }
+         : {}),
+       ...(h.oldChildren.length && h.oldDisposals.length === 0
+@@ -1503,13 +1543,11 @@
+     const actual = {
+       ...reportObservation.actual,
+       liveness: targetInvalidated ? 'invalidated' : 'active',
+-      released_success_count_per_slot: bodies,
+       ...(h.state.pasteNodes.value.some(node => node.handle === targetHandle)
+         ? { failed_reference_until_final_pass: true }
+         : {}),
+-      max_retryable_attempts: calls,
+       ...(directTargetReferences ? { final_owner_strong_references: directTargetReferences } : {}),
+-      ...(successorObservation
++      ...(typeof successorObservation?.unchanged === 'boolean'
+         ? { no_new_generation_mutation: successorObservation.unchanged }
+         : {}),
+       ...(slot.startsWith('wrapper/old-handle') &&
+@@ -1519,14 +1557,33 @@
+         ? { all_other_slots_attempted: false }
+         : {}),
+       fault_slot: slot,
+-      injected_failures: 1,
+-      expected_fault_slot_attempts: calls
++      injected_failures: boundaryEntries.filter(item => !item.original_dispose_body_entry).length
+     }
+     result = {
++      unavailable_predicates: Object.fromEntries(
++        [
++          'released_success_count_per_slot',
++          'max_retryable_attempts',
++          'expected_fault_slot_attempts'
++        ]
++          .filter(predicate => !Object.hasOwn(reportObservation.actual, predicate))
++          .map(predicate => [
++            predicate,
++            {
++              kind: 'production_structure_absent',
++              reason:
++                '当前wrapper只有delegate/body进入计数，真实cleanup item尝试与完成登记尚不存在',
++              future_entry: '真实retireNode/cleanup item登记、每次attempt与同资源实际副作用对账'
++            }
++          ])
++      ),
+       observations: {
+         ...actual,
+         calls,
+         bodies,
++        delegate_entry_count: calls,
++        original_dispose_body_entry_count: bodies,
++        target_sdk_destroy_count: targetHandle.instance?.destroyCount,
+         old_disposals: h.oldDisposals,
+         entry_boundaries: boundaryEntries,
+         successor: successorObservation || {
+@@ -1718,6 +1775,13 @@
+     }
+     result = {
+       unavailable_predicates: {
++        infinite_recovery_promised: {
++          kind: 'production_structure_absent',
++          reason:
++            '已记录真实API/局部注入尝试，当前没有同资源有限恢复预算、终态和待调度量的联合见证',
++          future_entry:
++            '实际恢复触发与调度记录及其源码/运行预算，使用bounded_recovery具名check关联原有限政策'
++        },
+         ...(!terminal
+           ? Object.fromEntries(
+               [
+@@ -1754,6 +1818,12 @@
+         inner_calls: records.inner_calls,
+         error_count: records.errors.length,
+         terminal_report_present: !!terminal,
++        recovery_budget_evidence: {
++          actual_api_entries: records.entries,
++          local_injection_attempts: s?.injection.records.map(item => item.attempt),
++          terminal_report_present: !!terminal,
++          finite_budget_and_recovery_schedule: 'not_observed'
++        },
+         prepare_inputs: s?.observations.prepare_inputs || []
+       },
+       violations: compare(trace.expected, actual),
+@@ -2001,7 +2071,11 @@
+             reason: result.observations.structural_gap_code,
+             future_entry: result.resource_structure_gap.future_entry
+           }
+-    const evaluated = evaluatePredicates(trace.expected, result.observations, unavailable)
++    const evaluated = completeRecordedPredicates(trace, {
++      ...result,
++      violations: result.violations.filter(item => !Object.hasOwn(trace.expected, item.predicate)),
++      unavailable_predicates: unavailable
++    })
+     Object.assign(result, evaluated)
+     if (unhandled.length)
+       result.violations.push({ predicate: 'no_unhandled_rejection', expected: true, actual: false })
+--- 0106fa/core/core-frontend/tests/quality/s049-paste-reliability/wrapper-traces.mjs
++++ d41e93/core/core-frontend/tests/quality/s049-paste-reliability/wrapper-traces.mjs
+@@ -1,10 +1,11 @@
+ import assert from 'node:assert/strict'
++import { readFile } from 'node:fs/promises'
+ import { createControlledClock } from './controlled-clock.mjs'
+ import { evaluatePredicates, recordPredicateCheck } from './observation-evidence.mjs'
+ import { cloneDeep } from 'lodash-es'
+ import { createRequire } from 'node:module'
+ import path from 'node:path'
+-import { frontend, canonicalSha, sha } from './registry.mjs'
++import { frontend, root, canonicalSha, sha } from './registry.mjs'
+ import { createStoreHarness, drain } from './harness.mjs'
+ 
+ const require = createRequire(path.join(frontend, 'package.json'))
+@@ -2215,8 +2216,45 @@
+       observations.production_permission_service_calls = harness.port.requests.filter(request =>
+         /permission/.test(request.url)
+       ).length
++      if (['production', 'dev-flag-false'].includes(trace.variant_id))
++        check('production_or_flag_false_dispatch', harness.queries.length, 0)
++      if (['unknown', 'deny'].includes(trace.variant_id))
++        check('unknown_or_deny_dispatch', harness.queries.length, 0)
++      if (trace.variant_id === 'all-allow')
++        check('all_three_allow_dev_supported_dispatch', harness.queries.length, 1)
++      check(
++        'real_permission_service_added',
++        observations.production_permission_service_calls > 0,
++        false
++      )
++      const boundarySources = [
++        [
++          'core/core-frontend/src/views/chart/components/editor/filter/useChartFilterCopyMvp.ts',
++          'b760fffb47db4a8a187cc3dc996d6ddffb5f2b187038da625c5c8e0839d87e5d'
++        ],
++        [
++          'core/core-frontend/src/views/chart/components/views/components/FilterPasteRenderer.vue',
++          '1c6708ef48bfa466c2d167fba010183792815f2dc7926ff9d163c19abb9fa985'
++        ]
++      ]
++      observations.capability_boundary_source_readback = []
++      for (const [relative, expectedSha] of boundarySources) {
++        const actualSha = sha(await readFile(path.join(root, relative)))
++        observations.capability_boundary_source_readback.push({
++          path: relative,
++          expected_sha256: expectedSha,
++          actual_sha256: actualSha,
++          matched: actualSha === expectedSha
++        })
++      }
++      check(
++        'capability_boundary_sources_preserved',
++        observations.capability_boundary_source_readback.every(item => item.matched),
++        true
++      )
+       harness.port.route.path = '/closed'
+     } else {
++      const originalResultMode = harness.canonical.resultMode
+       await harness.run()
+       await drain(harness.api)
+       const input = harness.queries[0]?.input
+@@ -2249,7 +2287,8 @@
+           )
+           break
+         case 'rich-compare':
+-          check('rich_compare_original_result_mode', input?.resultMode, fixture.chart.resultMode)
++          observations.original_result_mode_before_query = originalResultMode
++          check('rich_compare_original_result_mode', input?.resultMode, originalResultMode)
+           break
+         case 's2-general':
+           check(
+@@ -2278,6 +2317,27 @@
+             harness.settlements[0]?.reason,
+             'paste_response_invalid'
+           )
++          {
++            const source = await readFile(
++              path.join(root, 'core/core-frontend/src/views/chart/components/views/index.vue'),
++              'utf8'
++            )
++            const identityGuard = source.indexOf('response.id !== wireRequest.id')
++            const metadataRead = source.indexOf('const metadata = ready.handle.metadata')
++            observations.response_identity_source_order = {
++              identity_guard: identityGuard,
++              metadata_read: metadataRead,
++              source_sha256: sha(source),
++              scope: '原wrapper源码顺序及本条真实metadata拒绝路径，非自然HTTP交错证明'
++            }
++            check(
++              'response_identity_before_metadata_check',
++              identityGuard >= 0 &&
++                metadataRead > identityGuard &&
++                harness.settlements[0]?.reason === 'paste_response_invalid',
++              true
++            )
++          }
+           break
+         default:
+           throw Error('UNKNOWN_QUERY_ADAPTER_TRACE')
+@@ -2319,6 +2379,7 @@
+   const detected = child.exit === 1 && child.report.error_code === 'ERR_ASSERTION'
+   return {
+     observations: {
++      injected_request_store_snapshot_writes_rejected: detected,
+       child_exit: child.exit,
+       report: child.report,
+       observer_detected_contamination: detected
+--- 0106fa/core/core-frontend/tests/quality/s049-paste-reliability/observation-evidence.mjs
++++ d41e93/core/core-frontend/tests/quality/s049-paste-reliability/observation-evidence.mjs
+@@ -43,6 +43,68 @@
+   }
+ }
+ 
++const sharedCaseVariants = {
++  'S049-CAPABILITY-QUERY-ADAPTER': {
++    static_picture_queries: ['static-picture'],
++    threshold_picture_wire: ['threshold-picture'],
++    picture_response_restored_type: ['threshold-picture'],
++    rich_without_compare: ['rich-normal'],
++    rich_compare_original_result_mode: ['rich-compare'],
++    s2_general_page_default: ['s2-general'],
++    calParams_truthy_semantics: ['calParams-falsy'],
++    response_identity_before_metadata_check: ['metadata-mismatch']
++  },
++  'S049-CAPABILITY-DEV-PERMISSION': {
++    production_or_flag_false_dispatch: ['production', 'dev-flag-false'],
++    unknown_or_deny_dispatch: ['unknown', 'deny'],
++    all_three_allow_dev_supported_dispatch: ['all-allow'],
++    real_permission_service_added: ['production', 'dev-flag-false', 'unknown', 'deny', 'all-allow'],
++    deferred_modules_wired: ['production', 'dev-flag-false', 'unknown', 'deny', 'all-allow']
++  },
++  'S049-NEGATIVE-CONTROLS': {
++    original_4_controls: ['identity', 'unknown', 'callback', 'toolbar'],
++    injected_request_store_snapshot_writes_rejected: [
++      'request-contamination',
++      'store-contamination',
++      'snapshot-contamination'
++    ],
++    s048_omission_rejected: ['s048-omission'],
++    s049_omission_rejected: ['s049-omission'],
++    unknown_extension_schema_rejected: ['unknown-schema'],
++    duplicate_path_rejected: ['duplicate-path']
++  },
++  'S049-REGRESSION-RESOURCE-HISTORY': {
++    historical_originals_preserved: ['c2-current50'],
++    normal_success_once: ['c2-current50'],
++    failure_retry: ['c2-current50'],
++    original_40_7_9: ['owner40', 'shape7', 'evolution9'],
++    case_evolution_count: ['c2-current50'],
++    sentinel_identity_in_report: ['c2-current50']
++  }
++}
++
++export function recordBoundedRecoveryCheck(observations, violations, evidence) {
++  observations.recovery_budget_evidence = evidence
++  const { attempts, finite_limit, pending_recovery, terminal, unbounded_schedule } = evidence
++  if (unbounded_schedule === true) {
++    recordPredicateCheck(observations, violations, 'bounded_recovery', false, true)
++    return
++  }
++  if (
++    !Number.isInteger(attempts) ||
++    attempts < 0 ||
++    !Number.isInteger(finite_limit) ||
++    finite_limit < 0
++  )
++    return
++  if (attempts > finite_limit || (terminal === true && pending_recovery > 0)) {
++    recordPredicateCheck(observations, violations, 'bounded_recovery', false, true)
++    return
++  }
++  if (terminal === true && pending_recovery === 0 && unbounded_schedule === false)
++    recordPredicateCheck(observations, violations, 'bounded_recovery', true, true)
++}
++
+ export function applyPredicateApplicability(trace, result) {
+   const matrixFields = [
+     'g2_s2_component_ms',
+@@ -61,20 +123,24 @@
+   for (const predicate of result.predicate_results || []) {
+     const u02Untriggered =
+       trace.case_id === 'S049-U02' &&
+-      (predicate.predicate === 'infinite_recovery_promised' ||
+-        (trace.parameters.outcome !== 'partial-internal-throw' &&
+-          [
+-            'vendor_partial_exception',
+-            'subsequent_noop_not_released',
+-            'final_report_unknown_retained',
+-            'entered_partial_vendor_reinvocation'
+-          ].includes(predicate.predicate)))
++      trace.parameters.outcome !== 'partial-internal-throw' &&
++      [
++        'vendor_partial_exception',
++        'subsequent_noop_not_released',
++        'final_report_unknown_retained',
++        'entered_partial_vendor_reinvocation'
++      ].includes(predicate.predicate)
+     predicate.applicability =
+-      trace.case_id === 'S049-CAPABILITY-TIMEOUT' && matrixFields.includes(predicate.predicate)
++      (trace.case_id === 'S049-CAPABILITY-TIMEOUT' && matrixFields.includes(predicate.predicate)) ||
++      Object.hasOwn(sharedCaseVariants[trace.case_id] || {}, predicate.predicate)
+         ? 'case_matrix'
+-        : policyFields.includes(predicate.predicate) || u02Untriggered
++        : policyFields.includes(predicate.predicate) ||
++          u02Untriggered ||
++          (trace.case_id === 'S049-U02' && predicate.predicate === 'infinite_recovery_promised')
+         ? 'conditional_policy'
+         : 'current_sequence'
++    predicate.required_in_current_sequence =
++      sharedCaseVariants[trace.case_id]?.[predicate.predicate]?.includes(trace.variant_id) === true
+     if (policyFields.includes(predicate.predicate) || u02Untriggered) {
+       predicate.status = 'not_observed'
+       delete predicate.actual
+@@ -83,12 +149,16 @@
+       result.violations = result.violations.filter(item => item.predicate !== predicate.predicate)
+     }
+     predicate.contribution =
+-      predicate.status === 'not_observed' && predicate.applicability !== 'current_sequence'
+-        ? 'not_contributed_by_this_sequence'
++      predicate.status === 'not_observed'
++        ? predicate.applicability === 'current_sequence'
++          ? 'not_observed_in_this_sequence'
++          : 'not_contributed_by_this_sequence'
+         : 'observed_in_this_sequence'
+   }
+   result.applicable_observation_gaps = (result.predicate_results || []).filter(
+-    item => item.applicability === 'current_sequence' && item.status === 'not_observed'
++    item =>
++      (item.applicability === 'current_sequence' || item.required_in_current_sequence) &&
++      item.status === 'not_observed'
+   )
+   result.observation_gaps = (result.predicate_results || []).filter(
+     item => item.status === 'not_observed'
+@@ -100,6 +170,8 @@
+ }
+ 
+ export function collectPolicyCoverage(registry, selected, rows) {
++  const provenance = new Set(rows.map(row => row.run_id + '/' + row.test_source_fingerprint))
++  if (provenance.size > 1) throw Error('POLICY_CROSS_RUN_OR_SOURCE')
+   const coverage = []
+   const timeout = rows.filter(row => row.case_id === 'S049-CAPABILITY-TIMEOUT')
+   if (timeout.length) {
+@@ -137,6 +209,48 @@
+         expected,
+         status: witnesses.length ? 'pass' : 'not_observed',
+         witnesses
++      })
++    }
++  }
++  for (const [caseId, fields] of Object.entries(sharedCaseVariants)) {
++    const currentRows = rows.filter(row => row.case_id === caseId)
++    if (!currentRows.length) continue
++    for (const [predicate, variants] of Object.entries(fields)) {
++      const witnesses = currentRows.flatMap(row => {
++        const identity = registry.traces.find(value => value.id === row.id)
++        const result =
++          row.predicate_results?.find(item => item.predicate === predicate) ||
++          row.observations?.predicate_checks?.[predicate]
++        if (!variants.includes(identity.variant_id) || !result || result.status === 'not_observed')
++          return []
++        return [
++          {
++            trace_id: row.id,
++            variant_id: identity.variant_id,
++            run_id: row.run_id,
++            test_source_fingerprint: row.test_source_fingerprint,
++            status: result.status,
++            actual: result.actual,
++            actual_source: result.actual_source,
++            source_refs_field: '$.source_refs'
++          }
++        ]
++      })
++      const missing = variants.filter(
++        variant => !witnesses.some(value => value.variant_id === variant)
++      )
++      coverage.push({
++        kind: 'shared_case_matrix',
++        case_id: caseId,
++        predicate,
++        required_variants: variants,
++        missing_variants: missing,
++        witnesses,
++        status: witnesses.some(value => value.status === 'fail')
++          ? 'fail'
++          : missing.length
++          ? 'not_observed'
++          : 'pass'
+       })
+     }
+   }
+@@ -206,7 +320,7 @@
+         row.predicate_results?.some(
+           item =>
+             item.predicate === predicate &&
+-            item.status === 'pass' &&
++            ['pass', 'fail'].includes(item.status) &&
+             item.contribution === 'observed_in_this_sequence'
+         )
+       )
+@@ -214,12 +328,17 @@
+         trace_id: row.id,
+         run_id: row.run_id,
+         test_source_fingerprint: row.test_source_fingerprint,
+-        predicate
++        predicate,
++        status: row.predicate_results.find(item => item.predicate === predicate).status
+       }))
+     coverage.push({
+       kind: 'declared_conditional_policy',
+       predicate,
+-      status: witnesses.length ? 'pass' : 'not_observed',
++      status: witnesses.some(item => item.status === 'fail')
++        ? 'fail'
++        : witnesses.length
++        ? 'pass'
++        : 'not_observed',
+       witnesses
+     })
+   }
+@@ -230,6 +349,7 @@
+         : 'selected_sequences_and_available_policy_witnesses',
+     entries: coverage,
+     unobserved: coverage.filter(item => item.status === 'not_observed'),
++    failures: coverage.filter(item => item.status === 'fail'),
+     cross_trace_actuals_copied_into_local_rows: false
+   }
+ }
+@@ -252,20 +372,84 @@
+ export function completeRecordedPredicates(trace, result) {
+   if (result.predicate_results) return result
+   const checks = result.observations?.predicate_checks || {}
+-  const direct = evaluatePredicates(
+-    trace.expected,
+-    result.observations || {},
+-    result.unavailable_predicates
+-  )
+-  const predicates = Object.entries(trace.expected).map(([predicate, expected]) =>
+-    checks[predicate]
+-      ? {
+-          ...checks[predicate],
+-          expected,
+-          mapping: '冻结谓词由该具名check的实际条件与oracle_expected求值'
+-        }
+-      : direct.predicate_results.find(item => item.predicate === predicate)
+-  )
++  const aliases = {
++    ...(trace.case_id.startsWith('S049-POSITIVE-') ? { customFilter: 'canonical_filter' } : {}),
++    ...(trace.case_id === 'S049-POST-ADOPT-ERRORS'
++      ? { cleanup_errors: 'cleanup_errors_reported_without_sensitive_data' }
++      : {}),
++    ...(trace.case_id === 'S049-CAPABILITY-QUERY-ADAPTER'
++      ? { calParams_truthy_semantics: 'falsy_parameter_uses_server' }
++      : {}),
++    ...(trace.case_id === 'S049-CAPABILITY-DEV-PERMISSION'
++      ? { deferred_modules_wired: 'capability_boundary_sources_preserved' }
++      : {}),
++    ...(trace.case_id === 'S049-U02' ? { infinite_recovery_promised: 'bounded_recovery' } : {}),
++    ...(trace.case_id === 'S049-REGRESSION-S048' ? { traces: 'original_184_subtrace_count' } : {}),
++    ...(trace.case_id === 'S049-REGRESSION-RESOURCE-HISTORY'
++      ? { failure_retry: 'failure_retry_observed' }
++      : {})
++  }
++  const unavailable = { ...result.unavailable_predicates }
++  for (const predicate of Object.keys(trace.expected)) {
++    const observed =
++      checks[aliases[predicate] || predicate] || Object.hasOwn(result.observations || {}, predicate)
++    if (
++      !observed &&
++      !unavailable[predicate] &&
++      (trace.case_id.startsWith('S049-OWNER-') || trace.case_id === 'S049-U01')
++    )
++      unavailable[predicate] = {
++        kind:
++          trace.case_id === 'S049-U01' &&
++          result.observations?.compensation_fault_reachable === false
++            ? 'production_recovery_not_reached'
++            : 'composite_witness_incomplete',
++        reason:
++          '原复合义务' +
++          predicate +
++          '尚无覆盖所有owner/外部字段/保存事实条件的同次联合check，已有子观察单列',
++        future_entry:
++          '同身份真实恢复/事件完成后，将当前before/after、owner、保存与外部字段子观察联合求值'
++      }
++    if (
++      Object.hasOwn(sharedCaseVariants[trace.case_id] || {}, predicate) &&
++      !checks[aliases[predicate] || predicate] &&
++      !Object.hasOwn(result.observations || {}, predicate) &&
++      !unavailable[predicate]
++    )
++      unavailable[predicate] = {
++        kind: sharedCaseVariants[trace.case_id][predicate].includes(trace.variant_id)
++          ? 'matrix_witness_incomplete'
++          : 'other_variant_in_same_case',
++        reason: sharedCaseVariants[trace.case_id][predicate].includes(trace.variant_id)
++          ? '本条应贡献该共享表字段，实际联合见证尚未齐备'
++          : '本条steps执行自己的variant，此共享表字段由同源对应variant贡献',
++        future_entry: sharedCaseVariants[trace.case_id][predicate].join(', ')
++      }
++    if (result.structural_gap)
++      unavailable[predicate] = {
++        kind: 'production_structure_absent',
++        reason: '原阶段类型尚不存在，实际TypeScript诊断保留',
++        future_entry: '实际PasteAdoptionOutcome类型及原合法/非法阶段编译入口'
++      }
++  }
++  const direct = evaluatePredicates(trace.expected, result.observations || {}, unavailable)
++  const predicates = Object.entries(trace.expected).map(([predicate, expected]) => {
++    const checkName = checks[predicate] ? predicate : aliases[predicate]
++    const check = checks[checkName]
++    if (!check) return direct.predicate_results.find(item => item.predicate === predicate)
++    return {
++      ...check,
++      predicate,
++      expected,
++      check_predicate: checkName,
++      mapping:
++        checkName === predicate
++          ? '冻结谓词由该具名check的实际条件与oracle_expected求值'
++          : '原expected保留描述语义，具名check的actual与oracle_expected承担该子义务比较',
++      source_refs_field: '$.source_refs'
++    }
++  })
+   const violations = [...(result.violations || [])]
+   for (const { predicate, expected, actual, status } of predicates)
+     if (status === 'fail' && !violations.some(item => item.predicate === predicate))
+--- 0106fa/core/core-frontend/tests/quality/s049-paste-reliability/README.md
++++ d41e93/core/core-frontend/tests/quality/s049-paste-reliability/README.md
+@@ -40,6 +40,12 @@
+ 
+ 资源ledger按登记身份记录实际释放尝试，空集合不会用于证明完整清理。后继代观察按family记录真实组件活性、editor/SDK/DOM身份、已登记资源和发布副作用，正常序列与真实销毁、替换负控共用正式dispatch。wrapper故障分别记录delegate entry、原body entry与尚不存在的cleanup item边界。无生产CleanupReport/item结构归为 `production_structure_absent`，vendor或私有引用图不可见归为 `observation_boundary`。TYPE-SWITCH完整legacy模板的后继renderer尚未真实挂载，保留 `test_observer_missing`，后续由真实模板挂载入口完成观察。
+ 
++后继代timer同时保存真实handle身份和捕获时的running/destroyed原始值，比较使用保存的标量。实际清除同一timer身份也会触发违例。wrapper的delegate/body进入计数、同资源SDK实际销毁次数分别展示，原cleanup item预算和释放完成在缺真实item登记时保留结构未知。
++
++查询适配、DEV权限、negative-controls和历史回归共享表按同run/source关联各variant的具名check。原expected描述、实际值、check比较oracle及来源指针分列。DEV未新增接线边界使用实际请求计数和原hook/renderer来源摘要核对，保留其源码与seam层级。原40owner、7shape和9项依赖演进负控分别关联当前child报告，39 case/184轨迹总分母独立保留。
++
++infinite_recovery_promised保留原有限政策，并接受实际有界恢复check见证。收集器的合成控制覆盖有界终态、超预算、无界调度和缺证，仅证明测试接线可达性。当前生产若缺同资源有限预算、终态与待调度量的联合事实，继续记录not_observed及具体后续入口。
++
+ 每次运行持有独立临时目录。finally负责卸载已登记组件、清理本次timer、恢复全局描述符、移除本次bundle的CommonJS父引用和缓存，并移除该Vue副本登记的全局setter。Pinia实例身份及清理后的Store集合进入清理报告。
+ 
+ `check-harness.mjs` 的受控子进程覆盖并发、未知import、装载、挂载、断言、清理、报告写入失败、指定退出码、缺fixture和轨迹遗漏、重复、未知。原始错误与清理错误分别保存。请求、Store及snapshot污染负控调用实际观察入口，并要求错误断言在子进程中产生非零退出码。
+--- 0106fa/core/core-frontend/tests/quality/s049-paste-reliability/check.mjs
++++ d41e93/core/core-frontend/tests/quality/s049-paste-reliability/check.mjs
+@@ -70,6 +70,13 @@
+     check('business_case', row.id, trace.expected.business_case)
+     check('execution_ok', row.execution_ok, trace.expected.execution_ok)
+     check('classification', row.evidence_classification, trace.expected.classification)
++    check(
++      'original_4_controls',
++      child.status === 1 &&
++        row.execution_ok === true &&
++        row.evidence_classification === 'bounded_negative_control_assertion',
++      true
++    )
+   } else {
+     if (
+       childReport.results?.some(
+@@ -81,6 +88,50 @@
+     )
+       throw Error('REGRESSION_CHILD_EXECUTION_ERROR:' + trace.id)
+     check('child_exit', child.status, 0)
++    if (trace.case_id === 'S049-REGRESSION-RESOURCE-HISTORY') {
++      if (trace.variant_id === 'owner40')
++        check('original_40_7_9', childReport.case_results?.length, 40)
++      if (trace.variant_id === 'shape7')
++        check('original_40_7_9', childReport.identity?.api_shape_guard_self_test_count, 7)
++      if (trace.variant_id === 'evolution9') {
++        const extension = childReport.results?.find(row => row.id === 'S048-QUALITY-EXTENSION')
++        const evolution = extension?.observations.subtraces.find(
++          row => row.label === 'dependency-evolution-positive-and-negative'
++        )
++        const faults = [
++          'missing-record',
++          'dependency-byte',
++          'wrong-old',
++          'wrong-new',
++          'wrong-scope-source',
++          'wrong-original-bytes',
++          'unknown-second-mapping',
++          'scope-byte',
++          'missing-source'
++        ]
++        check(
++          'original_40_7_9',
++          {
++            faults: evolution?.trials.map(row => row.fault),
++            rejected_with_expected_error: evolution?.trials.every(
++              row => row.exit !== 0 && /EVOLUTION_|ENOENT/.test(row.stderr)
++            ),
++            normal_exit: evolution?.normal.exit,
++            normal_case_count: evolution?.normal.case_count,
++            normal_creation_regression_exit: evolution?.normal.creation_regression.status,
++            historical_red_mapping_rejected: evolution?.historical_red_mapping_rejected
++          },
++          {
++            faults,
++            rejected_with_expected_error: true,
++            normal_exit: 0,
++            normal_case_count: 40,
++            normal_creation_regression_exit: 0,
++            historical_red_mapping_rejected: true
++          }
++        )
++      }
++    }
+     if (trace.case_id === 'S049-REGRESSION-S048') {
+       check('case_count', childReport.results?.length, 39)
+       check('denominator', childReport.denominator, 39)
+@@ -102,6 +153,11 @@
+         184
+       )
+       check('original_case_subtrace_labels', actualLabels, registry.s048_regression.cases)
++      check(
++        'frozen_assets_modified',
++        childReport.case_sha256 !== registry.s048_regression.case_sha256,
++        false
++      )
+ 
+       check('failed', childReport.results?.filter(row => row.verdict !== 'GREEN').length, 0)
+       const original = JSON.parse(
+@@ -179,6 +235,81 @@
+   if (executionErrors.length)
+     throw Error('C2_SUMMARY_EXECUTION_ERRORS:' + executionErrors.map(row => row.id).join(','))
+   const violations = []
++  const observations = {}
++  const check = (predicate, actual, expected) =>
++    recordPredicateCheck(observations, violations, predicate, actual, expected)
++  const normalRows = rows.filter(
++    row => registry.traces.find(value => value.id === row.id).parameters.scenario === 'normal'
++  )
++  observations.normal_sdk_success_counts = normalRows.map(row => ({
++    id: row.id,
++    counts: row.observations?.primary_sdk_counts,
++    repeat_count: row.observations?.destroy_success_repeat_count
++  }))
++  if (
++    normalRows.length &&
++    observations.normal_sdk_success_counts.every(
++      value =>
++        Array.isArray(value.counts) &&
++        value.counts.length > 0 &&
++        typeof value.repeat_count === 'number'
++    )
++  )
++    check(
++      'normal_success_once',
++      observations.normal_sdk_success_counts.every(
++        value =>
++          value.counts?.length > 0 &&
++          value.counts.every(count => count === 1) &&
++          value.repeat_count === 0
++      ),
++      true
++    )
++  check('case_evolution_count', registry.c2_case_evolution.length, 50)
++  if (
++    registry.c2_case_evolution.every(mapping =>
++      rows.some(row => row.source_refs?.some(ref => ref.path === mapping.historical_contract.path))
++    )
++  )
++    check(
++      'historical_originals_preserved',
++      registry.c2_case_evolution.every(mapping =>
++        rows.some(row =>
++          row.source_refs?.some(
++            ref =>
++              ref.path === mapping.historical_contract.path &&
++              ref.sha256 === mapping.historical_contract.sha256
++          )
++        )
++      ),
++      true
++    )
++  const retryPredicates = rows.flatMap(row =>
++    (row.predicate_results || [])
++      .filter(item =>
++        [
++          'local_release_attempt_count',
++          'current_destroy_entry_count',
++          'sdk_body_count',
++          'completion'
++        ].includes(item.predicate)
++      )
++      .map(item => ({ trace_id: row.id, ...item }))
++  )
++  observations.current_retry_witnesses = retryPredicates
++  if (retryPredicates.some(item => item.status === 'fail'))
++    check('failure_retry_observed', false, true)
++  else if (retryPredicates.length && retryPredicates.every(item => item.status === 'pass'))
++    check('failure_retry_observed', true, true)
++  const sentinelPredicates = rows.flatMap(row =>
++    (row.predicate_results || []).filter(
++      item => item.predicate === 'first_sentinel_identity_in_report'
++    )
++  )
++  if (sentinelPredicates.some(item => item.status === 'fail'))
++    check('sentinel_identity_in_report', false, true)
++  else if (sentinelPredicates.length && sentinelPredicates.every(item => item.status === 'pass'))
++    check('sentinel_identity_in_report', true, true)
+   if (registry.c2_case_evolution.length !== 50)
+     violations.push({
+       predicate: 'case_evolution_count',
+@@ -189,6 +320,7 @@
+     violations.push({ predicate: 'current_c2_policy_all_traces', expected: true, actual: false })
+   return {
+     observations: {
++      ...observations,
+       mapping_count: registry.c2_case_evolution.length,
+       trace_count: rows.length,
+       passed: rows.filter(row => row.behavior_verdict === 'pass').length,
+@@ -586,6 +718,7 @@
+     resource_structure_gap_traces: results.filter(row => row.resource_structure_gap).length,
+     policy_coverage: policyCoverage,
+     policy_unobserved: policyCoverage.unobserved.length,
++    policy_failures: policyCoverage.failures.length,
+     fixture_state_gaps: results.filter(row => row.fixture_state_gap).length,
+     execution_errors: results.filter(row => row.execution_verdict === 'error').length,
+     source_drift,
+@@ -597,7 +730,7 @@
+   report.overall_verdict =
+     report.execution_errors || source_drift.length
+       ? 'execution_error'
+-      : report.business_red
++      : report.business_red || report.policy_failures
+       ? 'fail'
+       : report.structural_gaps ||
+         report.applicable_observation_gap_traces ||
+@@ -616,6 +749,7 @@
+       report.execution_errors || source_drift.length
+         ? 2
+         : report.business_red ||
++          report.policy_failures ||
+           report.structural_gaps ||
+           results.some(row => row.applicable_observation_gaps?.length) ||
+           (selected.length > 1 && report.policy_unobserved)

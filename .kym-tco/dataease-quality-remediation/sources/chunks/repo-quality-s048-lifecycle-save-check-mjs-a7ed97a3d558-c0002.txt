@@ -1,0 +1,555 @@
+    resourceAppOptShow: { value: false },
+    resourceAppOpt: { value: { close() {} } },
+    nextTick: ctx.api.nextTick,
+    publishStatusChange: async () => {
+      publish++
+    },
+    ElMessage: { success() {} },
+    t: x => x
+  }
+  const save = await extractSfcFunction(
+    file,
+    'saveResource',
+    ports,
+    baselineSources.get(path.join(frontend, file))
+  )
+  save({ withPublish: true, status: 1 })
+  await drain(ctx.api)
+  assert.equal(lease, 0)
+  assert.equal(releases, 1)
+  assert.equal(publish, 0)
+  assert.equal(nav, 0)
+  assert.ok(ctx.snapshot.styleChangeTimes > 0)
+})
+test('SHARED-FLOW-USED', async ctx => {
+  assert.equal(typeof ctx.api.canvasSaveWithCompletion, 'function')
+  let callbacks = 0
+  const r = await ctx.api.canvasSave(() => callbacks++)
+  assert.equal(r, undefined)
+  assert.equal(callbacks, 1)
+  assert.equal(saveRequests(ctx).length, 1)
+  const source = await readFile(path.join(frontend, 'src/utils/canvasUtils.ts'), 'utf8')
+  assert.equal((source.match(/method\(capture.payload\)/g) || []).length, 1)
+  assert.ok(source.includes('canvasSaveWithCompletion(params, callBack).publicCompletion'))
+})
+test('QUALITY-EXTENSION', async ctx => {
+  const { validateInventory, executeEntry } = await import('../run.mjs')
+  const inventory = JSON.parse(
+    await readFile(path.join(frontend, 'tests/quality/inventory-r001.json'), 'utf8')
+  )
+  const entries = validateInventory(inventory)
+  assert.equal(entries.length, 57)
+  assert.equal(entries.at(-1).path, 'tests/quality/s048-lifecycle-save/check.mjs')
+  const missingCase = new Map(tests)
+  missingCase.delete(frozenIds[0])
+  missingCase.set('S048-UNKNOWN-REPLACEMENT', () => {})
+  assert.equal(missingCase.size, 39)
+  assert.throws(() => validateCaseRegistry(missingCase), /CASE_IDENTITY/)
+  assert.throws(() => registerCase(new Map(), 'S048-UNKNOWN-REPLACEMENT', () => {}), /UNKNOWN_CASE/)
+  assert.throws(
+    () => registerCase(new Map([[frozenIds[0], () => {}]]), frozenIds[0], () => {}),
+    /DUPLICATE_CASE/
+  )
+  const omitted = clone(inventory)
+  delete omitted.extensions_r001
+  assert.throws(() => validateInventory(omitted), /S048_EXTENSION/)
+  assert.equal(
+    executeEntry({ path: 'controlled', entry_command: ['node', '-e', 'process.exitCode=7'] }).exit,
+    7
+  )
+  await assert.rejects(
+    createHarness({ extraImport: '@/s048-intentionally-unknown' }),
+    /UNKNOWN_IMPORT/
+  )
+  const old = Object.getOwnPropertyDescriptor(globalThis, '__s048Harness')
+  const nested = await createHarness({ scopeOptions: { failAt: 'mount' } })
+  let failure
+  try {
+    const c = nested.setup()
+    c.mount()
+  } catch (error) {
+    failure = error
+    assert.match(error.message, /CONTROLLED_MOUNT_FAILURE/)
+  } finally {
+    await nested.cleanup()
+  }
+  assert.ok(failure)
+  assert.equal(nested.scope.report.temp_removed, true)
+  assert.equal(nested.scope.report.unmount_attempts, 1)
+  assert.deepEqual(Object.getOwnPropertyDescriptor(globalThis, '__s048Harness'), old)
+})
+const extend = (name, fn) => {
+  const id = 'S048-' + name
+  const original = tests.get(id)
+  assert.ok(original, 'EXTEND_MISSING_CASE:' + id)
+  tests.set(id, async ctx => {
+    await original(ctx)
+    await fn(ctx)
+  })
+}
+const fresh = async (parent, label, fn, settings = {}, options = {}) => {
+  const h = await createHarness(options)
+  let c
+  try {
+    c = h.setup(settings)
+    await fn(c)
+    parent.subtraces.push({ label, verdict: 'GREEN', observations: observations(c) })
+  } catch (error) {
+    parent.subtraces.push({
+      label,
+      verdict: error.code === 'ERR_ASSERTION' ? 'RED' : 'EXECUTION_ERROR',
+      evidence_classification:
+        c?.repairEvidence && error.code === 'ERR_ASSERTION'
+          ? 'business_oracle_failure'
+          : error.code === 'ERR_ASSERTION'
+          ? 'witness_assertion_unclassified'
+          : 'execution_error',
+      actual: error.message,
+      observations: c ? observations(c) : null
+    })
+    throw error
+  } finally {
+    await h.cleanup()
+  }
+}
+extend('CONFIRM-MANAGED-REJECT', async parent => {
+  for (const variant of ['display', 'field', 'value', 'raw', 'revision'])
+    await fresh(parent, variant, async ctx => {
+      const q = clone(fixtures.query.propValue)
+      if (variant === 'display') q[0].displayType = 'garbage'
+      if (variant === 'field') q[0].field.deType = 999
+      if (variant === 'value') q[0].defaultMapValue = [{ illegal: true }]
+      const mounted = ctx.mount(q)
+      if (variant === 'raw') ctx.confirm()
+      // A captured candidate is stale after a real intervening commit; both stale axes remain rejected.
+      if (variant === 'revision') {
+        const before = state(ctx)
+        const p = ctx.dv.prepareQuerySingleSelectConfirmation({
+          component: ctx.dv.componentData[0],
+          queryRoot: clone(fixtures.query),
+          outerRoot: clone(ctx.dv.componentData),
+          componentId: 'query-1',
+          expectedRevision: before.revision
+        })
+        ctx.confirm()
+        assert.equal(
+          ctx.dv.commitQuerySingleSelectConfirmation(p, before.revision, {
+            replaceRoot() {
+              throw Error('forbidden')
+            },
+            select() {},
+            publishEvents() {}
+          }).ok,
+          false
+        )
+        mounted.unmount()
+        return
+      }
+      const before = clone(ctx.dv.componentData)
+      mounted.click()
+      await drain(ctx.api)
+      mounted.click()
+      await drain(ctx.api)
+      assert.deepEqual(clone(ctx.dv.componentData), before)
+      assert.equal(mounted.state.dialogVisible, true)
+      assert.equal(ctx.port.events.length, 0)
+      assert.ok(ctx.port.messages.length > 0)
+    })
+})
+for (const name of ['PRECHECK-CONFIRM', 'INFLIGHT-CREATE-CONFIRM'])
+  extend(name, async parent =>
+    fresh(parent, 'ordinary-multiple-confirm-during-create', async ctx => {
+      ctx.dv.appData = name.startsWith('PRECHECK')
+        ? { datasetFolderPid: 'folder', datasetFolderName: 'datasets' }
+        : null
+      const gate = deferred(),
+        original = ctx.port.request
+      ctx.port.request = o => {
+        if (o.url.endsWith(name.startsWith('PRECHECK') ? '/appCanvasNameCheck' : '/saveCanvas')) {
+          ctx.port.requests.push(clone(o))
+          return gate.promise
+        }
+        return original(o)
+      }
+      let callbacks = 0
+      const e = start(ctx, () => callbacks++)
+      await drain(ctx.api)
+      const q = clone(fixtures.query.propValue)
+      q[0].multiple = true
+      q[0].defaultValueCheck = false
+      q[0].defaultMapValue = []
+      const mounted = ctx.mount(q)
+      mounted.click()
+      await drain(ctx.api)
+      assert.equal(mounted.state.dialogVisible, false)
+      gate.resolve({ data: name.startsWith('PRECHECK') ? 'success' : 'server-id' })
+      await finish(e)
+      assert.equal(ctx.dv.dvInfo.id, 'server-id')
+      assert.equal(state(ctx).targetId, 'server-id')
+      assert.equal(callbacks, 0)
+      assert.equal(state(ctx).dirty, true)
+      assert.equal(ctx.dv.componentData[0].propValue[0].multiple, true)
+    })
+  )
+for (const mode of ['CREATE', 'UPDATE'])
+  extend('UNSENT-' + mode, async parent => {
+    for (const fault of ['precheck-reject', 'target-invalid', 'markSent-repeated'])
+      await fresh(parent, fault, async ctx => {
+        if (mode === 'UPDATE') await makeUpdate(ctx)
+        const gate = deferred(),
+          original = ctx.port.request
+        ctx.dv.appData = { datasetFolderPid: 'folder', datasetFolderName: 'datasets' }
+        ctx.port.request = o => (o.url.endsWith('/appCanvasNameCheck') ? gate.promise : original(o))
+        const before = saveRequests(ctx).length
+        const e = start(ctx)
+        if (fault === 'precheck-reject') gate.reject(Error('controlled check failure'))
+        else {
+          if (fault === 'target-invalid') ctx.dv.dvInfo.optType = 'foreign'
+          else assert.equal(ctx.dv.markQuerySingleSelectSaveSent(ctx.captures.at(-1).token), true)
+          gate.resolve({ data: 'success' })
+        }
+        await finish(e)
+        assert.equal(saveRequests(ctx).length, before)
+        assert.deepEqual(state(ctx).pending, [])
+        assert.deepEqual(state(ctx).outcomeUnknown, [])
+      })
+  })
+extend('CREATE-MISSING-ID', async parent => {
+  for (const value of [null, '', 22, [], { id: 'wrong' }])
+    await fresh(parent, JSON.stringify(value), async ctx => {
+      ctx.port.request = async () => ({ data: value })
+      let calls = 0
+      await finish(start(ctx, () => calls++))
+      assert.equal(ctx.dv.dvInfo.id, null)
+      assert.equal(state(ctx).targetId, null)
+      assert.equal(state(ctx).outcomeUnknown.length, 1)
+      assert.equal(calls, 0)
+      assert.ok(ctx.port.messages.length > 0)
+    })
+})
+for (const timing of ['PRECHECK', 'INFLIGHT'])
+  extend(timing + '-IDENTITY', async parent => {
+    for (const axis of ['setUser', 'clear', 'same-createInit'])
+      await fresh(parent, axis, async ctx => {
+        seedUpdate(ctx)
+        const gate = deferred(),
+          original = ctx.port.request
+        ctx.dv.appData =
+          timing === 'PRECHECK' ? { datasetFolderPid: 'f', datasetFolderName: 'd' } : null
+        ctx.port.request = o => {
+          if (o.url.endsWith(timing === 'PRECHECK' ? '/appCanvasNameCheck' : '/updateCanvas')) {
+            ctx.port.requests.push(clone(o))
+            return gate.promise
+          }
+          return original(o)
+        }
+        let callbacks = 0
+        const e = start(ctx, () => callbacks++)
+        await drain(ctx.api)
+        if (axis === 'setUser') {
+          ctx.port.userInfo = { id: 'user-b', oid: 'org-b', language: 'zh-CN' }
+          await ctx.user.setUser()
+          ctx.port.userInfo = { id: 'user-a', oid: 'org-a', language: 'zh-CN' }
+          await ctx.user.setUser()
+        }
+        if (axis === 'clear') ctx.user.clear()
+        if (axis === 'same-createInit')
+          ctx.dv.createInit('dashboard', 'seed-id', 'folder', null, 'Probe')
+        const current = clone(ctx.dv.dvInfo)
+        gate.resolve({ data: timing === 'PRECHECK' ? 'success' : { status: 2 } })
+        await finish(e)
+        assert.equal(callbacks, 0)
+        assert.deepEqual(clone(ctx.dv.dvInfo), current)
+        assert.deepEqual(state(ctx).pending, [])
+      })
+  })
+extend('PRECHECK-TARGET', async parent =>
+  fresh(parent, 'same-tuple-snapshot-is-not-activation', async ctx => {
+    prepareHistory(ctx)
+    const gate = deferred(),
+      original = ctx.port.request
+    ctx.dv.appData = { datasetFolderPid: 'f', datasetFolderName: 'd' }
+    ctx.port.request = o => (o.url.endsWith('/appCanvasNameCheck') ? gate.promise : original(o))
+    const e = start(ctx)
+    const before = ctx.api.readCanvasSaveActivation().generation
+    const same = clone(ctx.dv.dvInfo)
+    ctx.dv.updateCurDvInfo(same)
+    assert.equal(ctx.api.readCanvasSaveActivation().generation, before)
+    gate.resolve({ data: 'success' })
+    await finish(e)
+    assert.equal(ctx.dv.dvInfo.id, 'server-id')
+  })
+)
+extend('UNKNOWN-SCOPE', async parent =>
+  fresh(parent, 'pending-create-cannot-be-bypassed-by-pid-edit', async ctx => {
+    const gate = deferred(),
+      original = ctx.port.request
+    ctx.dv.appData = { datasetFolderPid: 'f', datasetFolderName: 'd' }
+    ctx.port.request = o => (o.url.endsWith('/appCanvasNameCheck') ? gate.promise : original(o))
+    const first = start(ctx)
+    ctx.dv.dvInfo.pid = 'edited-folder'
+    const second = start(ctx)
+    await finish(second)
+    assert.equal(ctx.captures.length, 1)
+    assert.equal(saveRequests(ctx).length, 0)
+    gate.resolve({ data: 'success' })
+    await finish(first)
+    assert.equal(saveRequests(ctx).length, 1)
+  })
+)
+extend('LOCAL-THROW', async parent => {
+  for (const fault of ['async-callback', 'snapshot', 'current-capture'])
+    await fresh(parent, fault, async ctx => {
+      const gate = deferred(),
+        original = ctx.port.request
+      ctx.port.request = o => (o.url.endsWith('/saveCanvas') ? gate.promise : original(o))
+      let callbacks = 0
+      const e = start(ctx, () => {
+        callbacks++
+        return fault === 'async-callback' ? Promise.reject(Error('async local failure')) : undefined
+      })
+      await drain(ctx.api)
+      if (fault === 'snapshot')
+        ctx.snapshot.resetStyleChangeTimes = () => {
+          throw Error('controlled snapshot failure')
+        }
+      const rawComponent = ctx.api.toRaw(ctx.dv.componentData[0])
+      if (fault === 'current-capture')
+        Object.defineProperty(rawComponent, 'localCaptureFault', {
+          configurable: true,
+          enumerable: true,
+          get() {
+            throw Error('current capture failure')
+          }
+        })
+      gate.resolve({ data: 'server-id' })
+      let r
+      try {
+        r = await finish(e)
+      } finally {
+        if (fault === 'current-capture') Reflect.deleteProperty(rawComponent, 'localCaptureFault')
+      }
+      assert.deepEqual(state(ctx).pending, [])
+      assert.deepEqual(state(ctx).outcomeUnknown, [])
+      assert.equal(r.terminal.remote, 'success')
+      assert.equal(r.terminal.local, 'error')
+      assert.equal(callbacks, fault === 'async-callback' ? 1 : 0)
+      assert.ok(ctx.port.messages.length === 1)
+      if (fault === 'async-callback') assert.equal(r.error, undefined)
+      else assert.ok(r.error)
+    })
+})
+extend('SAVE-COMPATIBILITY', async parent => {
+  for (const entry of ['canvasSave', 'canvasSaveWithParams'])
+    for (const mode of ['managed', 'legacy'])
+      await fresh(
+        parent,
+        entry + '/' + mode,
+        async ctx => {
+          const gate = deferred(),
+            original = ctx.port.request
+          ctx.dv.dvInfo.watermarkInfo = { legacy: 'not-for-save' }
+          ctx.port.request = o => {
+            if (o.url.endsWith('/saveCanvas')) {
+              ctx.port.requests.push(clone(o))
+              return gate.promise
+            }
+            return original(o)
+          }
+          let callbacks = 0,
+            settled = false
+          const p =
+            entry === 'canvasSave'
+              ? ctx.api.canvasSave(() => callbacks++)
+              : ctx.api.canvasSaveWithParams(null, () => callbacks++)
+          p.then(() => {
+            settled = true
+          })
+          await drain(ctx.api)
+          assert.equal(settled, mode === 'legacy')
+          assert.equal(saveRequests(ctx).length, 1)
+          assert.notEqual(saveRequests(ctx)[0].data.contentId, 'old-content')
+          assert.equal(saveRequests(ctx)[0].data.watermarkInfo, null)
+          gate.resolve({ data: 'server-id' })
+          const value = await p
+          await drain(ctx.api)
+          assert.equal(callbacks, 1)
+          assert.equal(
+            entry === 'canvasSave' || mode === 'legacy' ? value : value.data,
+            entry === 'canvasSave' || mode === 'legacy' ? undefined : 'server-id'
+          )
+        },
+        { managed: mode === 'managed' }
+      )
+})
+const toolbarTrajectory = async (
+  ctx,
+  file,
+  { managed = true, kind = 'clean', withPublish = true } = {}
+) => {
+  const gate = deferred(),
+    publishGate = deferred()
+  let lease = 0,
+    releases = 0,
+    publishes = 0,
+    navigations = 0,
+    execution
+  const timeline = []
+  const note = event => timeline.push({ event, lease })
+  const original = ctx.port.request
+  ctx.port.request = o => {
+    if (/\/(saveCanvas|updateCanvas)$/.test(o.url)) {
+      ctx.port.requests.push(clone(o))
+      note('http_start')
+      return gate.promise
+    }
+    return original(o)
+  }
+  const ports = {
+    saveToolbarState: { active: true },
+    wsCache: { delete() {} },
+    dvInfo: {
+      get value() {
+        return ctx.dv.dvInfo
+      }
+    },
+    styleChangeTimes: { value: 5 },
+    dvMainStore: ctx.dv,
+    queryList: { value: [] },
+    eventBus: { emit() {} },
+    useEmitt: () => ({ emitter: { emit() {} } }),
+    permissionStore: { getCurrentPath: 'isolated' },
+    tryShowLoading: () => {
+      lease++
+      note('lease_acquire')
+    },
+    tryHideLoading: () => {
+      lease--
+      releases++
+      note('release')
+    },
+    canvasSaveWithParams: ctx.api.canvasSaveWithParams,
+    canvasSaveWithCompletion: (params, cb) => {
+      execution = ctx.api.canvasSaveWithCompletion(params, cb)
+      execution.publicCompletion.then(
+        () => note('public_settle'),
+        () => note('public_reject')
+      )
+      execution.terminal.then(() => note('terminal'))
+      return execution
+    },
+    snapshotStore: ctx.snapshot,
+    embeddedStore: { baseUrl: null },
+    router: {
+      replace: async () => {
+        navigations++
+        note('navigate')
+      }
+    },
+    appData: { value: null },
+    initCanvasData() {},
+    resourceAppOptShow: { value: false },
+    resourceAppOpt: { value: { close() {} } },
+    nextTick: ctx.api.nextTick,
+    publishStatusChange: () => {
+      publishes++
+      note('publish_start')
+      return publishGate.promise.then(() => note('publish_end'))
+    },
+    ElMessage: {
+      success() {
+        note('success_message')
+      }
+    },
+    t: x => x
+  }
+  const source = await readFile(path.join(frontend, file), 'utf8')
+  const save = await extractSfcFunction(
+    file,
+    'saveResource',
+    ports,
+    mutation === 'toolbar'
+      ? source.replace(
+          'execution.terminal.then(releaseOnce)',
+          'execution.publicCompletion.finally(releaseOnce)'
+        )
+      : undefined
+  )
+  ctx.snapshot.styleChangeTimes = 5
+  save({ withPublish, status: 1 })
+  await drain(ctx.api)
+  assert.equal(lease, withPublish ? 1 : 0)
+  assert.ok(execution)
+  if (!managed) {
+    assert.ok(timeline.some(x => x.event === 'public_settle'))
+    assert.equal(lease, withPublish ? 1 : 0)
+  }
+  if (kind === 'identity') {
+    ctx.dv.componentData[0].style.width = 778
+    ctx.dv.markQuerySingleSelectDocumentEdited()
+  }
+  if (kind === 'none') {
+    ctx.user.setUid('foreign')
+    ctx.user.setUid('user-a')
+  }
+  if (kind === 'unknown') gate.reject(Error('controlled network failure'))
+  else {
+    note('http_settle')
+    gate.resolve({ data: 'server-id' })
+  }
+  await drain(ctx.api)
+  const clean = kind === 'clean' || kind === 'publish-reject'
+  if (clean && withPublish) {
+    assert.equal(publishes, 1)
+    assert.equal(lease, 1)
+    if (kind === 'publish-reject') publishGate.reject(Error('controlled publish failure'))
+    else publishGate.resolve()
+  } else {
+    assert.equal(publishes, 0)
+    publishGate.resolve()
+  }
+  const result = await finish(execution)
+  await drain(ctx.api)
+  assert.equal(lease, 0)
+  assert.equal(releases, withPublish ? 1 : 0)
+  assert.equal(navigations, clean ? 1 : 0)
+  if (kind === 'publish-reject') assert.equal(result.terminal.local, 'error')
+  if (!clean) {
+    assert.ok(ctx.snapshot.styleChangeTimes > 0)
+    assert.equal(result.terminal.callbackStarted, false)
+  }
+  return { timeline, terminal: result.terminal }
+}
+extend('TOOLBAR-CALLER-EFFECTS', async parent => {
+  for (const file of [
+    'src/components/dashboard/DbToolbar.vue',
+    'src/components/data-visualization/DvToolbar.vue'
+  ])
+    for (const mode of mutation === 'toolbar' ? ['legacy'] : ['managed', 'legacy'])
+      for (const kind of ['clean', 'identity', 'none', 'unknown', 'publish-reject'])
+        await fresh(
+          parent,
+          file + '/' + mode + '/' + kind,
+          async ctx => {
+            ctx.subtraces.push({
+              kind,
+              ...(await toolbarTrajectory(ctx, file, { managed: mode === 'managed', kind }))
+            })
+          },
+          { managed: mode === 'managed' }
+        )
+  await fresh(parent, 'clean-no-publish', async ctx => {
+    ctx.subtraces.push(
+      await toolbarTrajectory(ctx, 'src/components/dashboard/DbToolbar.vue', { withPublish: false })
+    )
+  })
+  await fresh(parent, 'mobile-failure-preserves-dirty', async ctx => {
+    ctx.snapshot.styleChangeTimes = 6
+    const gate = deferred()
+    ctx.port.request = () => gate.promise
+    let messages = 0
+    const mobile = await extractSfcFunction(
+      'src/views/dashboard/MobileConfigPanel.vue',
+      'saveCanvasWithCheckFromMobile',
+      {
+        snapshotStore: ctx.snapshot,

@@ -1,0 +1,7 @@
+Lane Task Card: Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/input-rebaseline-package-r001/card.json
+Card SHA-256: 6f3ec3e8c75184674569be7a528d1c990cfbcdc70db58d700b97a2e4ba55cf7c
+Verify: python3 .codex/skills/sge-governed-checkpoints/scripts/lane_task_card.py validate Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/input-rebaseline-package-r001/card.json --repo . --expected-card-sha256 6f3ec3e8c75184674569be7a528d1c990cfbcdc70db58d700b97a2e4ba55cf7c
+Lane: design | Session: DE-EXEC-S049 | Role: design
+Mode: delta
+Working directory: .
+Execute: 按input-rebaseline-intake-r001、root物化读回与资源真实创建gap，做测试阶段窄输入rebaseline：picture queried threshold=true不能创建carousel两条，改为真实可创建picture配置/模式；owned仅line而column背景/RAF仅bar共四条不可伪接owned-bar，保留legacy-bar同资源正向故障保护，owned-line明确无创建/无释放观察。保留89/733身份与原24CR/11QAC，必要演进全映射；147slot分类明确实际创建或条件缺席，不删原义务、不新增产品支持。UNMANAGED已证最终物化正确，不能修改。对当前其他资源缺口查同类创建门，区分输入真矛盾/driver在途时序/创建→释放派生映射，只有证据支持项进修订。输出design-input-patch/cases-r005/source-trace-r005/处置及必要新物化器/实际创建对照/语义检查，全部派生SHA/argv/继承字段与差异可核。旧设计3轮/旧冻结case/运行失败保持，不以新revision重置架构预算，不重开已接受恢复/adapter/清理政策；实际运行证据触发窄重基线，交独立Validator核原意与可达性后才给Builder新输入。只写声明新文件和input-rebaseline-output-r001，生产/现有测试/旧历史/Dashboard只读，不安装服务业务库或Git状态变更。probe用原函数/组件/真实Store同bundle，记录本次test harness源码SHA及SDK/DOM边界，不能人工造私有资源或改expected求绿。新Python helper明确失败通道，-O不能静默通过。尚未执行的完整733/真实54/生产准入/Goal均保持pending。 同时核r005四条真实注册但未解绑的slider反例，按intake的严格条件区分required_release_not_attempted与装载/定位错误，旧fixture/oracle保持；仅候选反例接纳规则交独立核证，不普遍将未命中或缺函数签RED。

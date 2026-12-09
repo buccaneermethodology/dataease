@@ -1,0 +1,9 @@
+# 地图handle清理后metadata失活兼容核查
+
+当前生产完整r006已冻结。旧六入口适配实测maps/check原317条为303通过、14失败、0执行错误，七地图×dispose/unmount均在原metadata必须抛paste_map_cancelled的assert失败。stale七条通过。root直接核到ChartComponentG2Plot.vue的createComponentCleanup先清mapPasteReady，metadata getter仅assertMapPreparation，而该函数在字段空时跳过。此为原CR07/F03清理detach引入的兼容疑点，须独立核实，原14断言保持。
+
+从原合同、固定r006源码/调用方和原test预期，判断该因果链与最小修复边界。候选方向是在每次prepare自己的闭包内核alive、chartComponentUnmounted和原isCurrent，再核地图bridge已知失败。不得以全局后继pasteIsCurrent替代旧handle自己的身份，不得重新强持有已释放bridge。核对G2/地图现有错误码与采用后合法调用，修复不得改变公共API、持久化、原错误策略或SDK重试预算。原预审r003架构边界保持，当前只做旧兼容输入核查及单路径修复准入预测，不重开架构审查。
+
+允许读取固定r006归档并最小方法控制或用自有隔离树重跑原maps入口。当前六旧测试Builder尚在准备交接，禁止改其文件或依赖未冻的实时变化，应使用绑定的adaptation-r005输入/结果及其中test摘要快照，缺可复现源码时以静态支持和缺口明确记录。不能据producer或root描述直接判定。原733运行通过只作为版本背景。
+
+只写validation-metadata-invalidation-r001与自有tmp，生产/tests/旧证据/状态只读，不安装或启动服务。输出review-r001.md、findings-r001.json、case-decisions-r001.json、read-manifest-r001.json，逐七地图×三动作及同类G2检查给有据结论/未覆盖原因。集中交完停写。当前不关闭任何CR/QAC/Session，完整独立验收与精确oracle另行承担。

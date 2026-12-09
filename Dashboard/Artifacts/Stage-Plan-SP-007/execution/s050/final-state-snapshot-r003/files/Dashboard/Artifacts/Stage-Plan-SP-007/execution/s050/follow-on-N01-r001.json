@@ -1,0 +1,55 @@
+{
+  "id": "S050-V-N01",
+  "severity": "non_blocking",
+  "title": "三个原候选重建器仍接受重复关联ID加额外Map键",
+  "classification": "修复前已有的同类验证域缺口；后续Scope Delta候选，未加入冻结290身份或原24分母",
+  "original_contract_refs": [
+    {
+      "path": "Dashboard/Artifacts/DT_DM-478391 【2026年8月】仪表盘-功能优化合集/S02-F01/QueryProductAdapterFixtures-r003.json",
+      "pointer": "/support_constraints/ids"
+    },
+    {
+      "path": "Dashboard/Artifacts/DT_DM-478391 【2026年8月】仪表盘-功能优化合集/S02-F01/QuerySingleSelectRebuildFixtures-r001.json",
+      "pointer": "/baseline_contract"
+    },
+    {
+      "path": "Dashboard/Artifacts/DT_DM-478391 【2026年8月】仪表盘-功能优化合集/S02-F01/QuerySingleSelectDefaultRebuildFixtures-r003.json",
+      "pointer": "/explicit_variable_constraints/checkedFields"
+    }
+  ],
+  "contract_text": "checkedFields非空唯一且Map恰对应键；single继承ordinary该限制，default再次明文规定",
+  "source": {
+    "path": "core/core-frontend/src/custom-component/filter-copy/query-select-rebuild.ts",
+    "line": 369
+  },
+  "trigger": "checkedFields=[同一合法ID,同一合法ID]，checkedFieldsMap含该ID及另一未引用键，plan含两条相同目标ref",
+  "actual": "ordinary/single/default在冻结before与当前均返回相同ok结果；完整输入及完整两份输出保存在独立probe",
+  "impact": "不在原支持域内的输入可能被接受并在重绑时去重，弱化失败显式性与后续维护判断；未观察到当前合法支持输入回归，也未据此认定安全漏洞",
+  "evidence": [
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/validation-implementation-r002/probes/independent-domain.mjs",
+      "serialization": "raw_bytes",
+      "sha256": "7b8c365273344d6cca8955f13e5b221c91dbd5748d190112f3c6c6b76910a6d1",
+      "bytes": 2237
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/validation-implementation-r002/probes/independent-domain.json",
+      "serialization": "raw_bytes",
+      "sha256": "67454e326ac0197a3d74d0dce82bafbc7f0cdfeb65f4e128f0a68df290f2cdf5",
+      "bytes": 42021
+    }
+  ],
+  "nonblocking_basis": "独立before/current相等证明非本次引入或加重；原CR08针对空引用及TypeError，CR12要求共同流程与既有差异/拒绝兼容。当前冻结合同不含完整唯一性强化；保留发现并独立告知root，不扩冻结分母求关闭。",
+  "recommendation": "root在后续候选中评估唯一性和Map精确键集校验、固定拒绝阶段、最小回归及真实调用影响，单独冻结后再实施",
+  "owner": "root登记与移交，后续查询重建校验维护任务负责人在明确启动时承接",
+  "forbidden_claim": "不得宣称完整支持域没有其它缺陷或原唯一性合同已被全面实现",
+  "rechecked_at": "2026-11-19T05:05:09.931360+00:00",
+  "schema_version": "de_quality_follow_on_v1",
+  "goal_id": "DE-QUALITY-001",
+  "status": "candidate",
+  "closed": false,
+  "next_action": "S053最终对账继续披露。后续独立冻结唯一ID、Map精确键集及拒绝阶段，核真实调用方后实施最小回归。",
+  "original_denominator_impact": 0,
+  "original_290_identity_impact": 0,
+  "final_user_disclosure_required": true
+}

@@ -1,0 +1,9 @@
+# 恢复独立Builder的先行设计
+
+执行Goal明确root只做Design协调/控制和Closure，生产/测试Builder交独立lane。本轮S052 Python、图片及webserver代码实际由root写入；现有独立行为验证保留其范围，但没有现有topology例外可用，不能追认为历史独立Builder，也不能把用户追加必要操作总授权当角色豁免。原型23文件及完整包已保存，当前20/24、S052 doing保持，root停止直接写生产/测试代码。
+
+当前任务只由新的独立Builder做只读接续设计：完整理解当前23文件/最新有效合同，给可实施的独立Builder候选所有权/必要修复/验证计划，以及基于14次webServer实际测量所需的最小退出结果补充。可以保留正确现有代码，不为改作者标签无意义重写；必须明确原始作者和新的独立评估/采用行为。已有原始运行数据可按不变字节复用，不称新独立运行。未来独立Builder真正处理实现候选和剩余维护集成后，再由独立Validator验证实际新包/完整diff/原义务；当前不签新候选完成。
+
+重点补充方向：标准webServer不把ready后应用非零自动传给run；需要实际子进程退出结果见证及标准Playwright reporter/fixture失败传播。优先标准API，分开app自然退出/预期停止/测试失败/清理结果，不根据toy日志捏造raw OS7或KILL，不把Unknown当success。原JAR身份/私密配置/min-env已要求，不能借此造任意命令CLI/通用manager/第二runner/nonce平台。请评估是否只需小型固定应用启动记录+标准reporter，不预批方案或要求架构层数。
+
+先只读审原型、冻结预期与已有报告，交设计。另一个独立Validator正在复核当前webserver4源码/14原报告；当前不得改源码、运行服务、安装或改任何报告。写域仅本目录design/。接续实现需root冻结完整合同/独立预审和新的有效匹配准入后另发Builder卡。原24CR/11QAC/7Sessions、历史失败/根原型来源、N01/原延期、纯Git可得性和S053责任均保持；不关闭CR/Session/Goal。

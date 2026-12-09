@@ -1,0 +1,1202 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>dataease-quality-remediation TCO Candidate Preview</title>
+<style>
+:root{--bg:#f8fafc;--ink:#172033;--muted:#64748b;--line:#0f766e;--node:#ecfeff;--node-strong:#99f6e4;--branch:#fff;--rule:#94a3b8;--accent:#0f766e}
+*{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--ink);font-family:Arial,"PingFang SC",sans-serif} header{position:sticky;top:0;z-index:2;padding:16px 24px;background:#134e4a;color:#fff} h1{margin:0 0 6px;font-size:20px} h2{margin:22px 0 8px;font-size:17px} h3{margin:12px 0 6px;font-size:14px} .meta{color:#ccfbf1;font-size:12px;line-height:1.5;overflow-wrap:anywhere} .preview-banner{position:sticky;top:0;margin:-16px -24px 12px;padding:9px 24px;background:#f97316;color:#fff;font-weight:800;letter-spacing:.04em;text-transform:uppercase;border-bottom:2px solid #fed7aa} main{max-width:1440px;padding:18px 24px 48px} .definition{margin:0 0 14px;padding:10px 12px;border-left:3px solid var(--accent);background:#fff;border-radius:6px;color:#334155;line-height:1.55} .status-legend{margin:0 0 14px;padding:12px 14px;background:#fff;border:1px solid #cbd5e1;border-left:4px solid #0f766e;border-radius:6px} .status-legend h2{margin:0 0 8px;font-size:16px} .status-legend dl{display:grid;grid-template-columns:minmax(210px,.35fr) minmax(0,1fr);gap:8px 14px;margin:0} .status-legend dt{font-weight:700;color:#134e4a} .status-legend dd{margin:0;line-height:1.5;color:#334155}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0;align-items:center} .toolbar label{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:13px} select,input,button{border:1px solid var(--rule);background:#fff;color:var(--ink);padding:7px 10px;border-radius:6px} input[type="search"]{min-width:210px} button{cursor:pointer} .filter-result-summary{margin:0 0 12px;padding:9px 12px;background:#fff;border:1px solid #cbd5e1;border-left:4px solid var(--accent);border-radius:6px;color:#134e4a;font-weight:700} .coverage-summary{margin:0 0 14px} .summary-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px} .summary-card{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:6px;background:#fff;border:1px solid #dbe4ee} .summary-card strong{font-size:20px}
+details{margin:8px 0} summary{cursor:pointer} .tco-node{border-left:2px dashed var(--line);padding-left:14px;margin-left:10px} .tco-node>summary{display:flex;justify-content:space-between;gap:12px;padding:9px 12px;border-radius:6px;background:var(--node-strong);font-weight:700} .tco-node[hidden]{display:none} .summary-meta{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end} .node-id{color:var(--muted);font-weight:400;font-size:12px} .tsp-grid{margin:8px 0 12px 18px} .tsp-branch{border-left:2px dashed var(--line);padding-left:12px} .tsp-branch>summary{width:fit-content;min-width:96px;padding:5px 8px;border-radius:5px;background:var(--node);color:#115e59;font-weight:700} .branch-body{background:var(--branch);border:1px solid #cbd5e1;border-radius:6px;margin:6px 0 10px 12px;padding:10px 12px;line-height:1.5} .branch-body p{margin:0} .branch-body ol,.branch-body ul{margin:0;padding-left:22px} .branch-body li{margin:5px 0} .empty,.muted{color:var(--muted)} .subfeatures{margin-left:18px} .subfeatures>summary{width:fit-content;padding:5px 8px;border-radius:5px;background:#ccfbf1;color:#115e59;font-weight:700} .children{margin-left:8px}
+body.m-only .tsp-grid{display:none} body.m-only .tco-node.detail-visible>.tsp-grid{display:block} body.m-only .tco-node.detail-visible>summary{outline:2px solid #0f766e;outline-offset:2px}
+.coverage-badge{display:inline-block;min-width:72px;padding:2px 7px;border-radius:999px;font-size:12px;font-weight:700;text-align:center;border:1px solid transparent} .node-kind{display:inline-block;padding:2px 7px;border-radius:999px;font-size:12px;font-weight:700;border:1px solid #cbd5e1;background:#fff} .kind-group{color:#334155} .kind-capability{color:#166534} .kind-policy{color:#7c2d12} .state-unknown{color:#475569;background:#f1f5f9;border-color:#cbd5e1} .state-not_started{color:#7f1d1d;background:#fee2e2;border-color:#fecaca} .state-design_only{color:#6b21a8;background:#f3e8ff;border-color:#e9d5ff} .state-schema_validator{color:#1d4ed8;background:#dbeafe;border-color:#bfdbfe} .state-test_bound{color:#0f766e;background:#ccfbf1;border-color:#99f6e4} .state-bounded_runtime{color:#166534;background:#dcfce7;border-color:#bbf7d0} .state-integrated_runtime{color:#064e3b;background:#a7f3d0;border-color:#6ee7b7} [data-depth="0"]>summary{background:#5eead4} [data-depth="1"]>summary{background:#99f6e4} [data-depth="2"]>summary{background:#ccfbf1} [data-depth="3"]>summary{background:#ecfeff}
+.coverage-kv,.semantic-kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 12px;margin:0 0 10px} .coverage-kv dt,.semantic-kv dt{color:var(--muted);font-size:12px} .coverage-kv dd,.semantic-kv dd{margin:2px 0 0;font-weight:700;overflow-wrap:anywhere} .semantic-kv dd ul{font-weight:400} .coverage-counts{margin:6px 0} .coverage-counts .count{margin:0 8px 0 3px;color:var(--muted)} .claim-ceiling{margin:8px 0} .evidence-list{list-style:none;padding-left:0!important} .evidence-list li{display:grid;grid-template-columns:72px minmax(0,1fr) minmax(0,1.8fr) max-content;gap:10px;align-items:start;padding:6px 0;border-bottom:1px solid #e2e8f0} .evidence-kind{color:var(--muted);font-size:12px} .evidence-label,.evidence-ref{overflow-wrap:anywhere;word-break:break-word;line-height:1.35} .evidence-ref{color:#334155;font-family:Menlo,Consolas,monospace;font-size:12px} .verify-result{padding:2px 6px;border-radius:999px;font-size:12px;font-weight:700} .verify-passed{color:#166534;background:#dcfce7} .verify-failed,.verify-timeout{color:#991b1b;background:#fee2e2} .verify-not_run{color:#475569;background:#f1f5f9} .coverage-table{width:100%;border-collapse:collapse;font-size:13px} .coverage-table th,.coverage-table td{text-align:left;vertical-align:top;border-bottom:1px solid #e2e8f0;padding:7px 6px} .coverage-table th{color:var(--muted);font-weight:700}
+@media (max-width:760px){main{padding:12px}.node-id{display:none}.tco-node{margin-left:0;padding-left:10px}.tsp-grid{margin-left:8px}.evidence-list li{grid-template-columns:1fr}}
+
+:root{--bg:#f5f7fa;--paper:#fff;--ink:#18202a;--muted:#66717f;--line:#d9e0e8;--accent:#205cc7;--accent-soft:#eaf1ff;--warn:#9a5b00;--warn-soft:#fff3d7;--ok:#1b6b46;--ok-soft:#e8f6ef;--shadow:0 10px 28px rgba(24,32,42,.07)}
+html,body{overflow-x:hidden}body{background:var(--bg);color:var(--ink);font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+header.hero{background:linear-gradient(135deg,#14213d 0%,#1e3f72 58%,#205cc7 100%);padding:34px max(24px,calc((100vw - 1400px)/2)) 30px;position:sticky;top:0;z-index:30;box-shadow:0 6px 20px rgba(20,33,61,.16)}
+header.hero h1{font-size:clamp(26px,3.3vw,46px);line-height:1.08;margin:.25rem 0 .7rem;letter-spacing:-.03em} header.hero .meta{color:#dbe7ff;max-width:1100px}
+.hero-eyebrow{color:#bcd2ff;text-transform:uppercase;letter-spacing:.08em;font-size:11px;font-weight:750;margin-bottom:4px}
+.hero .preview-banner{position:static;display:block;margin:0 0 18px;padding:9px max(24px,calc((100vw - 1400px)/2));border-bottom:2px solid #fed7aa}
+.layout{max-width:1400px;margin:0 auto;display:grid;grid-template-columns:250px minmax(0,1fr);gap:28px;padding:28px 24px 64px}.layout>main{min-width:0;max-width:none;padding:0}
+nav.sidebar{position:sticky;top:20px;align-self:start;background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:var(--shadow);max-height:calc(100vh - 40px);overflow:auto}nav.sidebar strong{display:block;margin:4px 8px 10px}nav.sidebar a{display:block;padding:7px 9px;border-radius:8px;color:var(--ink)}nav.sidebar a:hover{background:var(--accent-soft);text-decoration:none;color:var(--accent)}
+.doc-section{scroll-margin-top:88px;margin-bottom:30px}.section-head{display:flex;align-items:end;justify-content:space-between;gap:20px;margin:6px 0 14px}.section-head h2{font-size:28px;margin:0;letter-spacing:-.02em}.section-head p{color:var(--muted);margin:0;max-width:680px}.overview-panel,.panel,.profile-card{background:var(--paper);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow)}.overview-panel,.panel{padding:22px;margin-bottom:16px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}.stat{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:16px}.stat b{display:block;font-size:28px;line-height:1.1}.stat span{color:var(--muted);font-size:13px}.meta-table{display:grid;grid-template-columns:180px 1fr;border:1px solid var(--line);border-radius:10px;overflow:hidden}.meta-table div{padding:10px 12px;border-bottom:1px solid var(--line)}.meta-table div:nth-last-child(-n+2){border-bottom:0}.meta-table .k{background:#f7f9fc;font-weight:650;color:#485365}.callout{border-left:4px solid var(--warn);background:var(--warn-soft);padding:14px 16px;border-radius:8px;margin:14px 0}.callout.info{border-color:var(--accent);background:var(--accent-soft)}.callout p{margin:.35rem 0 0}
+.profile-card{overflow:hidden;margin-bottom:14px}.profile-card>summary{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;padding:18px 20px}.profile-card>summary h3{margin:0}.profile-card>summary p{margin:.3rem 0 0;color:var(--muted)}.profile-card .details-body{border-top:1px solid var(--line);padding:18px 20px 22px}.profile-goals{display:grid;grid-template-columns:180px 1fr;gap:12px;border:1px solid var(--line);border-radius:9px;padding:11px;background:#fbfcfe;margin:14px 0}.cap-tree,.cap-tree ul{list-style:none;margin:0;padding-left:20px;position:relative}.cap-tree{padding-left:0}.cap-tree ul:before{content:"";position:absolute;left:7px;top:0;bottom:8px;border-left:1px solid #cdd5df}.cap-tree li{position:relative;padding:4px 0 4px 13px}.cap-tree li:before{content:"";position:absolute;left:0;top:17px;width:10px;border-top:1px solid #cdd5df}.cap-tree>li{padding-left:0}.cap-tree>li:before{display:none}.cap-tree a{display:inline-flex;align-items:center;gap:7px;flex-wrap:wrap;color:var(--ink);padding:5px 8px;border-radius:7px}.cap-tree a:hover{background:var(--accent-soft);text-decoration:none}.tree-kind{font-size:10px;font-weight:800;color:var(--accent);background:var(--accent-soft);padding:2px 5px;border-radius:4px}.cap-tree code{font-size:11px}
+.tco-node{background:var(--paper);border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:14px;padding-left:0;margin:0 0 14px;overflow:hidden;box-shadow:var(--shadow);scroll-margin-top:94px}.tco-node[data-node-kind="group"]{border-left-color:#64748b}.tco-node[data-node-kind="policy"]{border-left-color:#b45309}.tco-node>summary{padding:18px 20px;background:#fff;min-height:64px}.tco-node[data-depth="0"]>summary{background:#dbeafe}.tco-node[data-depth="1"]>summary{background:#e0f2fe}.tco-node[data-depth="2"]>summary{background:#f0fdfa}.tco-node[data-depth="3"]>summary{background:#fff}.tsp-grid{margin:0;padding:18px 20px 22px;border-top:1px solid var(--line)}.tsp-branch{border-left:0;padding-left:0;margin:0 0 12px}.tsp-branch>summary{width:fit-content;min-width:110px;padding:5px 9px;background:var(--accent-soft);color:#174ea6;border-radius:6px}.branch-body{margin:6px 0 12px;background:#fbfcfe;border:1px solid var(--line);border-radius:8px;padding:12px 14px}.subfeatures{margin:0 18px 14px}.subfeatures>summary{width:fit-content;padding:6px 10px;background:#e0f2fe;color:#155e75;border-radius:7px}.children{margin-left:0}.node-id{font-family:"SFMono-Regular",Consolas,monospace}.summary-meta{max-width:62%}.filter-result-summary{position:sticky;top:112px;z-index:15;box-shadow:var(--shadow)}
+.node-catalog,.doc-section,.content{min-width:0;max-width:100%}.meta-table,.meta-table>div,.table-wrap{min-width:0;max-width:100%}.meta-table>div{overflow-wrap:anywhere;word-break:break-word}.coverage-panel,.branch-body{min-width:0;max-width:100%;overflow-x:auto}.coverage-kv,.semantic-kv,.evidence-list{min-width:0;max-width:100%}.coverage-panel dt,.coverage-panel dd,.coverage-panel li{min-width:0;overflow-wrap:anywhere;word-break:break-word}
+.toolbar{position:sticky;top:74px;z-index:20;background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:12px;box-shadow:var(--shadow)}.toolbar input{flex:1;min-width:240px}.toolbar button:hover{background:var(--accent-soft);border-color:#8aa9e3}.table-wrap{overflow:auto;border:1px solid var(--line);border-radius:10px;margin:10px 0 18px}table{border-collapse:collapse;width:100%;min-width:720px;font-size:13px}table th,table td{text-align:left;vertical-align:top;padding:9px 10px;border-bottom:1px solid var(--line)}table th{background:#eef2f7;font-size:12px;color:#435064}table tr:last-child td{border-bottom:0}.wide table{min-width:980px}
+a:focus-visible,button:focus-visible,summary:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #f59e0b;outline-offset:2px}.muted,.empty{color:var(--muted)}
+@media(max-width:980px){.layout{grid-template-columns:1fr;padding:20px 18px 50px}nav.sidebar{position:relative;top:0;max-height:none}.stats{grid-template-columns:repeat(2,1fr)}.summary-meta{max-width:100%}.toolbar{top:74px}}
+@media(max-width:760px){.evidence-list li{grid-template-columns:1fr}.coverage-panel,.branch-body{overflow-x:auto}}
+@media(max-width:580px){header.hero{padding:28px 18px 24px}.hero .preview-banner{margin:0 0 16px;padding:9px 0}.layout{padding:16px 12px 44px}.stats{grid-template-columns:1fr}.meta-table,.profile-goals{grid-template-columns:1fr}.meta-table .k{border-bottom:0}.section-head{display:block}.section-head p{margin-top:6px}.profile-card>summary,.tco-node>summary{flex-direction:column}.profile-card>summary .badge,.summary-meta{justify-content:flex-start;max-width:100%}.tsp-grid{padding:14px 14px 18px}.tco-node>summary{padding:15px 14px}.toolbar label{flex:1 1 160px;min-width:0;max-width:100%}.toolbar select,.toolbar input{min-width:0;max-width:100%;width:100%}}
+@media print{body{background:#fff}header.hero{position:static;background:#fff!important;color:#000;padding:18px 0;border-bottom:2px solid #222;box-shadow:none}.hero .preview-banner,nav.sidebar,.toolbar,.filter-result-summary,button{display:none!important}.layout{display:block;padding:0}.overview-panel,.panel,.profile-card,.tco-node{box-shadow:none;break-inside:avoid}.tco-node,.profile-card{display:block}.tco-node:not([open])>.tsp-grid,.profile-card:not([open])>.details-body{display:block}.tco-node>summary:after,.profile-card>summary:after{display:none}}
+</style></head><body><header class="hero"><div class="hero-eyebrow">KYM / TCO · 候选预览</div><div class="preview-banner" data-report-mode="candidate_not_approved">候选态 · 未批准（candidate_not_approved）</div><h1>dataease-quality-remediation TCO Candidate Preview</h1></header><div class="layout"><nav class="sidebar" aria-label="TCO 报告目录"><strong>报告目录</strong><a href="#overview">0. 模型概览</a><a href="#tree">1. 能力树全景</a><a href="#profiles">2. Target Profiles</a><a href="#nodes">3. 节点目录</a><a href="#traceability">4. Traceability</a></nav><main class="content"><section class="doc-section" id="overview"><div class="section-head"><div><span class="eyebrow">Section 0</span><h2>模型概览</h2></div><p>身份、状态、权威边界与规模摘要。</p></div><div class="stats"><div class="stat"><b>3</b><span>Mc / 功能域</span></div><div class="stat"><b>15</b><span>M1 / 规则节点</span></div><div class="stat"><b>1</b><span>Target Profiles</span></div><div class="stat"><b>2</b><span>Requirements</span></div></div><div class="stats status-stats"><div class="stat"><b>5</b><span>design_only</span></div><div class="stat"><b>10</b><span>test_bound</span></div></div><div class="callout info"><strong>design_only（设计/合同）说明</strong><p>这些节点已有 Skill/合同证据，但尚无对应语义生成动作的 host runtime witness；因此不会仅因输入包含 kym-tco skills，自动升级为 test_bound（测试边界）或 bounded_runtime（有界 Runtime）。</p></div><div class="panel overview-panel"><div class="meta-table"><div class="k">KYM/TCO Skills version</div><div>unknown</div><div class="k">Report mode</div><div>candidate_not_approved</div><div class="k">Coverage mode</div><div>repo</div><div class="k">Report schema</div><div>kym_tco.tco_coverage_report.v1</div><div class="k">Model digest</div><div>sha256:9cfbe989d8eb879dbf7f5f61bc21f5875a962cf119cc49c6bd91758b9ae841f3</div><div class="k">Coverage digest</div><div>sha256:0e887c21a2aad356676baae4704b0cc6eaf3f107f230b62e7b9480dbbce48b94</div><div class="k">Generated</div><div>2026-11-23T02:28:19Z</div></div><div class="callout info"><strong>完整来源闭合与反向审计</strong><p>当前候选纳入 0 个来源文件；Dashboard 0 个、KB 0 个；来源根：<span class="muted">无</span>。每个纳入的 Dashboard Session 已归入 M1、gap 或 release/governance 活动，未归位：<span class="muted">无</span>。 </p></div><div class="callout"><strong>Session → M1 反向审计</strong><p>Session 状态不会自动提升 Coverage；release/governance 活动也不会被强行伪装成能力 M1。</p></div><div class="callout"><strong>权威边界</strong><p>candidate_not_approved；v4 capability model 只定义能力边界和稳定 Coverage requirements；Coverage overlay 记录 repo evidence，execution result 只记录单次执行观察，三者不能互相提升或替代。</p></div><div class="callout info"><strong>验证摘要</strong><p>已记录 1 个验证命令，失败 0 个；缺失 mandatory rows：0。</p></div><div class="table-wrap"><table class="coverage-table"><thead><tr><th>Target profile</th><th>Met / requirement denominator</th><th>状态</th><th>Contract / Implementation Goal axes（coverage / lifecycle / validation）</th><th>Axis blockers / Breadth blockers</th><th>Claim ceiling</th></tr></thead><tbody><tr><td><a href="#profile-1">仪表盘编辑链路可靠性与代码质量</a></td><td>0/2</td><td>仍有缺口</td><td>contract: 0/2（coverage&gt;=design_only，lifecycle&gt;=contract_defined，validation&gt;=producer_checked）；implementation: 0/2（coverage&gt;=bounded_runtime，lifecycle&gt;=implemented，validation&gt;=independently_validated）</td><td>async_input_contract、async_output_contract、config_input_contract、config_output_contract、diagnostic_input_contract、diagnostic_output_contract、dispose_input_contract、dispose_output_contract、evidence_check:contract_defined、evidence_check:not_validated、evidence_check_input_contract、evidence_check_output_contract、history_input_contract、history_output_contract、image:contract_defined、image:not_validated、image_input_contract、image_output_contract、map_query:producer_checked、map_query_input_contract、map_query_output_contract、observation:contract_defined、observation:not_validated、observation_input_contract、observation_output_contract、paste_input_contract、paste_output_contract、persistence:contract_defined、persistence:not_validated、persistence_input_contract、persistence_output_contract、process:contract_defined、process:not_validated、process_input_contract、process_output_contract、query_input_contract、query_output_contract、regression_input_contract、regression_output_contract、save_input_contract、save_output_contract</td><td>non_executable_vision_profile；只有本Goal贡献子集，不穷尽BI、不作Goal完成判定，不批准覆盖。</td></tr></tbody></table></div></div></section>
+<p class="definition">TCO = Testing Coverage Outline。功能域用于组织层级；能力与规则节点用 Topic / Scope / Purpose 建模。本页面是 candidate preview，不读取或创建 baseline、Target 或 Coverage receipt，不能当作接受态报告。<br>candidate_not_approved；v4 capability model 只定义能力边界和稳定 Coverage requirements；Coverage overlay 记录 repo evidence，execution result 只记录单次执行观察，三者不能互相提升或替代。</p>
+<section class="status-legend" aria-label="状态解释"><h2>状态解释</h2><dl><dt>Coverage state 顺序</dt><dd>unknown（未知） &lt; not_started（未开始） &lt; design_only（设计/合同） &lt; schema_validator（Schema/Validator） &lt; test_bound（测试边界） &lt; bounded_runtime（有界 Runtime） &lt; integrated_runtime（集成 Runtime）。test_bound 不表示实现完成；bounded_runtime 不表示 production ready。</dd><dt>Effective state</dt><dd>v4 = direct coverage 与 mandatory Requirement rows 的最低状态；旧 v2/v3 = direct coverage 与 mandatory Scope rows 的最低状态。</dd><dt>Claim state</dt><dd>当前允许对外声称的最高状态，不能高于 effective state；渲染、验证命令结果或 candidate evidence 不会自动提升它。</dd><dt>Lifecycle state</dt><dd>只表达能力生命周期：draft / contract_defined / implemented / maintained / deprecated。maintained 需要 registration、owner 与 continuous gate；deprecated 是终止/替换分支，不是更高等级。</dd><dt>Validation posture</dt><dd>只表达验证姿态：not_validated / producer_checked / independently_validated；independently_validated 不属于 lifecycle。</dd><dt>Resolution status</dt><dd>只表达建模问题状态：resolved = 建模语义已收敛；unresolved = 能力表达仍不清；disputed = 解释仍有争议；不等于 evidence 完整。</dd><dt>Requirement row completeness / Coverage 跟踪行完整性</dt><dd>模型声明的 coverage_requirements 是否都有 Coverage proposal 的 requirement_coverage row；它不表示 requirement 已满足、Coverage 已满足或验证通过。</dd></dl></section>
+<section class="evidence-hub" id="evidence-hub"><h2>证据中心 / Evidence Hub</h2><p><strong>Integrity：</strong>passed；<strong>Finding owner：</strong>none；<strong>Claim ceiling：</strong>candidate_not_approved；HTML 只展示证据，不创建 semantic correctness、approval 或 receipt</p><dl class="evidence-axes"><dt>environment_status</dt><dd>ready</dd><dt>package_execution_status</dt><dd>completed</dd><dt>candidate_status</dt><dd>candidate_not_approved</dd><dt>verification_status</dt><dd>passed</dd><dt>audit_status</dt><dd>passed</dd><dt>approval_status</dt><dd>not_requested</dd></dl><table class="coverage-table"><thead><tr><th>Evidence</th><th>Link</th><th>Integrity</th><th>Digest / reason</th></tr></thead><tbody><tr><td>report</td><td><a href="tco_candidate_preview_report.json.html">tco_candidate_preview_report.json</a></td><td>passed</td><td>sha256:f8e757866b75c7ca8b6c02c0d6ee0086a3b4ed42d7720cccbc5db104a4b76de7</td></tr><tr><td>manifest</td><td><a href="tco_candidate_preview_manifest.json.html">tco_candidate_preview_manifest.json</a></td><td>passed</td><td>sha256:1caf4364b433ca4d5af065ac4c673ac653bfa8cb6a1da72785f1c0228c8ba243</td></tr><tr><td>source-1</td><td><a href="../inputs/model.json.html">../inputs/model.json</a></td><td>passed</td><td>sha256:458ed3c2a2fbce1b379bda012323dc7cf2cb9123491e826e355e1333f4d5d141 / expected=sha256:458ed3c2a2fbce1b379bda012323dc7cf2cb9123491e826e355e1333f4d5d141</td></tr><tr><td>source-2</td><td><a href="../inputs/coverage.json.html">../inputs/coverage.json</a></td><td>passed</td><td>sha256:58aeb598d525785b1921719c584c9b9575ecdd56b4d96edd3aa12530ff863ebd / expected=sha256:58aeb598d525785b1921719c584c9b9575ecdd56b4d96edd3aa12530ff863ebd</td></tr><tr><td>source-3</td><td><a href="../inputs/config.json.html">../inputs/config.json</a></td><td>passed</td><td>sha256:4183241547b77cce4fc9228013f367bae10f44c6a52b18a1465512c3437e358b / expected=sha256:4183241547b77cce4fc9228013f367bae10f44c6a52b18a1465512c3437e358b</td></tr><tr><td>source-4</td><td><a href="../verification.json.html">../verification.json</a></td><td>passed</td><td>sha256:998b18b8e288f39c96be95c1a7769443b8ecd8902c459ca3ef3214d861fddc7e / expected=sha256:998b18b8e288f39c96be95c1a7769443b8ecd8902c459ca3ef3214d861fddc7e</td></tr><tr><td>source-5</td><td><a href="../audit.json.html">../audit.json</a></td><td>passed</td><td>sha256:a49c3bd77114b9093f9adc2be851c61e244780d07b7f829df201215cba88ebe9 / expected=sha256:a49c3bd77114b9093f9adc2be851c61e244780d07b7f829df201215cba88ebe9</td></tr><tr><td>source-6</td><td><a href="../comparison.json.html">../comparison.json</a></td><td>passed</td><td>sha256:a48c62e143f3aaff90761dae00658b08e3478e7e40f22a5c67693a5656b3c8eb / expected=sha256:a48c62e143f3aaff90761dae00658b08e3478e7e40f22a5c67693a5656b3c8eb</td></tr><tr><td>source-7</td><td><a href="../snapshot.json.html">../snapshot.json</a></td><td>passed</td><td>sha256:cda63859758366322707504d72de62c1dbdd8f6f1abde4dd5c8c5a4b287f0584 / expected=sha256:cda63859758366322707504d72de62c1dbdd8f6f1abde4dd5c8c5a4b287f0584</td></tr><tr><td>source-8</td><td><a href="../reader-language-audit.json.html">../reader-language-audit.json</a></td><td>passed</td><td>sha256:78acccbe80a7ec857f0fc0c51ec750f6a9e050cec88b4f1b4446a730b4257c07 / expected=sha256:78acccbe80a7ec857f0fc0c51ec750f6a9e050cec88b4f1b4446a730b4257c07</td></tr><tr><td>source-9</td><td><a href="../capability-claim-audit.json.html">../capability-claim-audit.json</a></td><td>passed</td><td>sha256:f6ebf10125b4a793487353a6a737ee8d64b2b046296986af2641dfa78defdb2f / expected=sha256:f6ebf10125b4a793487353a6a737ee8d64b2b046296986af2641dfa78defdb2f</td></tr><tr><td>source-10</td><td><a href="../artifact-index.json.html">../artifact-index.json</a></td><td>passed</td><td>sha256:dc527b9c6807aba45e7ef05622dbce55b8602a5f0771ccf10dddd850ba8172b7 / expected=sha256:dc527b9c6807aba45e7ef05622dbce55b8602a5f0771ccf10dddd850ba8172b7</td></tr><tr><td>source-11</td><td><a href="../package-manifest.json.html">../package-manifest.json</a></td><td>passed</td><td>sha256:a6abe5559c06fc4ed0352381d3507f2293e7c276a406875bed27e3c263a59159 / expected=sha256:a6abe5559c06fc4ed0352381d3507f2293e7c276a406875bed27e3c263a59159</td></tr></tbody></table><p class="muted">HTML 只展示 candidate evidence；integrity failure 不创建 approval、receipt 或 semantic verdict。</p></section><section class="coverage-summary"><div class="summary-cards"><div class="summary-card"><span class="coverage-badge state-design_only">设计/合同</span><strong>5</strong></div><div class="summary-card"><span class="coverage-badge state-test_bound">测试边界</span><strong>10</strong></div></div><p class="definition">统计只计算能力与规则节点；Profile 分母是 requirement 数，不是 M1、Mc 或 repo 数。非评估模式使用 N/A，不表示 0/N。<br>Verification：已记录 1 个验证命令，失败 0 个。</p><p class="definition">Missing mandatory requirement rows：0（逐节点和 Target Gap 中可定位；只有 mandatory Requirement row 阻断 Met）。</p><table class="coverage-table"><thead><tr><th>Target profile</th><th>Met / requirement denominator</th><th>状态</th><th>Contract / Implementation Goal axes（coverage / lifecycle / validation）</th><th>Axis blockers / Breadth blockers</th><th>Claim ceiling</th></tr></thead><tbody><tr><td>仪表盘编辑链路可靠性与代码质量</td><td>0/2 requirements Met/Gap</td><td>仍有缺口</td><td>contract: 0/2（coverage&gt;=design_only，lifecycle&gt;=contract_defined，validation&gt;=producer_checked）；implementation: 0/2（coverage&gt;=bounded_runtime，lifecycle&gt;=implemented，validation&gt;=independently_validated）</td><td>11</td><td>non_executable_vision_profile；只有本Goal贡献子集，不穷尽BI、不作Goal完成判定，不批准覆盖。</td></tr></tbody></table></section>
+<!-- Capability / Policy / Decision / Witness / NF -->
+<section class="doc-section" id="tree"><div class="section-head"><div><span class="eyebrow">Section 1</span><h2>能力树全景</h2></div><p>点击节点跳转到下方详细能力卡片。</p></div><div class="panel tree-panel"><ul class="cap-tree"><li><a href="#node-quality"><span class="tree-kind">Mc</span>编辑链路可靠性与回归保护<code>quality</code></a><ul><li><a href="#node-editor"><span class="tree-kind">Mc</span>编辑与查询行为<code>editor</code></a><ul><li><a href="#node-history"><span class="tree-kind">M1</span>恢复编辑历史<code>history</code></a></li><li><a href="#node-config"><span class="tree-kind">M1</span>确认查询配置<code>config</code></a></li><li><a href="#node-save"><span class="tree-kind">M1</span>结算保存请求<code>save</code></a></li><li><a href="#node-paste"><span class="tree-kind">M1</span>采用过滤配置<code>paste</code></a></li><li><a href="#node-dispose"><span class="tree-kind">M1</span>释放组件与身份资源<code>dispose</code></a></li><li><a href="#node-query"><span class="tree-kind">M1</span>重建查询配置<code>query</code></a></li><li><a href="#node-async"><span class="tree-kind">M1</span>更新异步可选值<code>async</code></a></li><li><a href="#node-diagnostic"><span class="tree-kind">M1</span>按需查看粘贴诊断<code>diagnostic</code></a></li><li><a href="#node-persistence"><span class="tree-kind">M1</span>重新打开已保存配置<code>persistence</code></a></li><li><a href="#node-map_query"><span class="tree-kind">M1</span>执行地图过滤查询<code>map_query</code></a></li></ul></li><li><a href="#node-tools"><span class="tree-kind">Mc</span>回归与观察工具<code>tools</code></a><ul><li><a href="#node-regression"><span class="tree-kind">M1</span>执行可信回归检查<code>regression</code></a></li><li><a href="#node-observation"><span class="tree-kind">M1</span>执行项目观察场景<code>observation</code></a></li><li><a href="#node-process"><span class="tree-kind">M1</span>区分应用退出与主动停止<code>process</code></a></li><li><a href="#node-image"><span class="tree-kind">M1</span>比较截图像素<code>image</code></a></li><li><a href="#node-evidence_check"><span class="tree-kind">M1</span>校验观察数据是否有效<code>evidence_check</code></a></li></ul></li></ul></li></ul></div></section><section class="doc-section" id="profiles"><div class="section-head"><div><span class="eyebrow">Section 2</span><h2>Target Profiles</h2></div><p>保留 Profile、Goal axes、requirement 映射与声明上限。</p></div><div class="panel"><div class="table-wrap"><table><thead><tr><th>Target Profile</th><th>Met / Gap</th><th>状态</th><th>Claim ceiling</th></tr></thead><tbody><tr><td><a href="#profile-1">仪表盘编辑链路可靠性与代码质量</a></td><td>0/2</td><td>仍有缺口</td><td>non_executable_vision_profile；只有本Goal贡献子集，不穷尽BI、不作Goal完成判定，不批准覆盖。</td></tr></tbody></table></div></div><details class="profile-card" id="profile-1" open><summary><div><span class="eyebrow">Target Profile 1</span><h3>仪表盘编辑链路可靠性与代码质量</h3><p></p></div><span class="badge info">0/2 requirements</span></summary><div class="details-body"><div class="callout"><strong>声明上限</strong><p>non_executable_vision_profile；只有本Goal贡献子集，不穷尽BI、不作Goal完成判定，不批准覆盖。</p></div><div class="profile-goals"><span class="label">Goal axes</span><span>contract: 0/2（coverage&gt;=design_only，lifecycle&gt;=contract_defined，validation&gt;=producer_checked）；implementation: 0/2（coverage&gt;=bounded_runtime，lifecycle&gt;=implemented，validation&gt;=independently_validated）</span></div><div class="table-wrap wide"><table><thead><tr><th>Requirement</th><th>标题</th><th>状态</th><th>映射节点</th></tr></thead><tbody><tr><td><code>quality_consistency</code></td><td>让界面反馈、内部状态与保存结果一致</td><td>Gap</td><td>history、config、save、paste、query、async、persistence、map_query</td></tr><tr><td><code>quality_maintenance</code></td><td>降低后续修改漏修和测试误报的风险</td><td>Gap</td><td>dispose、query、diagnostic、regression、observation、process、image、evidence_check</td></tr></tbody></table></div></div></details></section><section class="doc-section" id="traceability"><div class="section-head"><div><span class="eyebrow">Section 4</span><h2>Traceability</h2></div><p>集中展示已有 Target-to-M1 映射，不产生新的语义事实。</p></div><div class="panel"><div class="table-wrap wide"><table><thead><tr><th>Profile</th><th>Requirement</th><th>Node IDs</th><th>Coverage requirements</th></tr></thead><tbody><tr><td>quality_bi_01</td><td><code>quality_consistency</code></td><td>history、config、save、paste、query、async、persistence、map_query</td><td>history_input_contract、history_output_contract、config_input_contract、config_output_contract、save_input_contract、save_output_contract、paste_input_contract、paste_output_contract、query_input_contract、query_output_contract、async_input_contract、async_output_contract、persistence_input_contract、persistence_output_contract、map_query_input_contract、map_query_output_contract</td></tr><tr><td>quality_bi_01</td><td><code>quality_maintenance</code></td><td>dispose、query、diagnostic、regression、observation、process、image、evidence_check</td><td>dispose_input_contract、dispose_output_contract、query_input_contract、query_output_contract、diagnostic_input_contract、diagnostic_output_contract、regression_input_contract、regression_output_contract、observation_input_contract、observation_output_contract、process_input_contract、process_output_contract、image_input_contract、image_output_contract、evidence_check_input_contract、evidence_check_output_contract</td></tr></tbody></table></div></div></section><section class="doc-section" id="nodes"><div class="section-head"><div><span class="eyebrow">Section 3</span><h2>节点目录</h2></div><p>按当前报告字段展示每个 Mc、能力或规则节点。</p></div><div class="node-catalog"><div class="toolbar"><button type="button" onclick="expandAll()">全部展开</button><button type="button" onclick="collapseAll()">全部折叠</button><button type="button" onclick="showOnlyM()">只保留 M</button><button type="button" onclick="hideRefInfo()">隐藏 Ref Info</button><label>Coverage<select id="coverageFilter" onchange="applyFilters()"><option value="">全部</option><option value="unknown">未知</option><option value="not_started">未开始</option><option value="design_only">设计/合同</option><option value="schema_validator">Schema/Validator</option><option value="test_bound">测试边界</option><option value="bounded_runtime">有界 Runtime</option><option value="integrated_runtime">集成 Runtime</option></select></label><label>Node kind<select id="nodeKindFilter" onchange="applyFilters()"><option value="">全部</option><option value="group">功能域</option><option value="capability">能力</option><option value="policy">规则</option></select></label><label>Requirement row completeness<select id="requirementCompletenessFilter" onchange="applyFilters()"><option value="">全部</option><option value="complete">Requirement rows 全部存在</option><option value="partial">Requirement rows 部分存在</option><option value="none">Requirement rows 均未知</option><option value="empty">无 Requirement</option></select></label><label>Target<select id="profileFilter" onchange="applyFilters()"><option value="">全部</option><option value="quality_bi_01">仪表盘编辑链路可靠性与代码质量</option></select></label><label>关键词<input id="keywordSearch" type="search" placeholder="M1 关键词" oninput="applyFilters()"></label></div>
+<div id="filterResultSummary" class="filter-result-summary" aria-live="polite">直接命中：MC 0 / M1 0</div>
+<section id="tco-tree"><details id="node-quality" class="tco-node" data-node-id="quality" data-depth="0" data-node-kind="group" data-coverage-state="unknown" data-requirement-completeness="empty" data-profile-ids="" open>
+          <summary><span class="node-title">编辑链路可靠性与回归保护</span><span class="summary-meta"><span class="coverage-badge state-unknown">聚合：未知</span><span class="node-kind kind-group">功能域</span><span class="node-id">quality</span></span></summary>
+          <div class="tsp-grid">
+            <details class="tsp-branch" open><summary>Topic</summary><div class="branch-body"><p>编辑者与回归维护者需要一致的编辑结果和可信的失败报告。</p></div></details>
+            <details class="tsp-branch"><summary>Ref Info</summary><div class="branch-body"><ul><li>KYM statement: scope_boundary</li></ul></div></details>
+            <details class="tsp-branch" open><summary>Scope</summary><div class="branch-body"><h3>Boundary included</h3><ol><li>围绕既有编辑、查询与维护工具提供独立可核验的能力。</li></ol><h3>Boundary excluded</h3><ol><li>完整DataEase产品范围及原延期功能由各自任务界定。</li></ol></div></details>
+            <details class="tsp-branch" open><summary>Purpose</summary><div class="branch-body"><p>帮助识别局部保护与完整使用链的缺口。</p></div></details>
+            
+            <details class="tsp-branch"><summary>Coverage</summary><div class="branch-body"><div class="coverage-panel">
+          <dl class="coverage-kv">
+            <dt>Node kind</dt><dd>功能域</dd>
+            <dt>Effective</dt><dd><span class="coverage-badge state-unknown">聚合：未知</span></dd>
+            <dt>Direct</dt><dd>不适用（功能域不拥有直接实现状态）</dd>
+            <dt>Evidence peak</dt><dd><span class="coverage-badge state-unknown">未知</span></dd>
+            <dt>Claim state</dt><dd><span class="coverage-badge state-unknown">未知</span></dd>
+            <dt>Capability lifecycle</dt><dd>不适用（功能域）</dd>
+            <dt>Validation posture</dt><dd>不适用（功能域）</dd>
+            <dt>Resolution status</dt><dd>不适用（功能域）</dd>
+            <dt>Node target</dt><dd>不适用（按子 M 汇总）</dd>
+            <dt>Target mapping</dt><dd>无直接 Target requirement</dd>
+            <dt>Requirement row completeness</dt><dd>0/0</dd>
+            <dt>达到目标状态的 Requirement row</dt><dd>N/A（未评估或无直接 Target requirement）</dd>
+            <dt>Profile requirement</dt><dd>无直接 Target requirement</dd>
+            <dt>Declared evidence</dt><dd>0</dd>
+            <dt>Verified gates</dt><dd>0</dd>
+            <dt>Candidate evidence</dt><dd>0</dd>
+          </dl>
+          <p class="claim-ceiling"><strong>Claim ceiling：</strong>聚合节点只显示子 M 的保守汇总，不产生独立实现声明。</p>
+          <div class="coverage-counts"><strong>Sub M：</strong> <span class="coverage-badge state-unknown">未知</span><span class="count">2</span></div>
+          <div class="coverage-counts"><strong>Requirement row：</strong><span class="muted">无</span></div>
+          <h3>Evidence</h3><p class="empty">暂无人工确认的 repo evidence。</p>
+          <h3>Requirement row states（Coverage 跟踪行状态）</h3><p class="empty">无 Requirement row。</p>
+          <h3>Requirement row completeness by category（Coverage 跟踪行完整性）</h3><table class="coverage-table"><thead><tr><th>Category</th><th>Rows present / total</th><th>Unknown row IDs</th></tr></thead><tbody><tr><td>Overall row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Input row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Output row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Outcome row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Failure row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Metadata row completeness</td><td>0/0</td><td>无</td></tr></tbody></table>
+          <h3>Target Gap（未达要求）</h3><p class="empty">无</p>
+          <h3>明确缺口 / Missing mandatory requirement row IDs</h3><p class="empty">无</p>
+          <h3>Breadth coverage（广度）</h3><p>未声明（旧 proposal 兼容视图）</p>
+          <h3>Unknown Requirement row（尚未确认）</h3><p class="empty">无</p>
+          <h3>Not-started Requirement row（已确认未开始）</h3><p class="empty">无</p>
+        </div></div></details>
+            
+          </div>
+          <details class="subfeatures" open><summary>Sub M</summary><div class="children"><details id="node-editor" class="tco-node" data-node-id="editor" data-depth="1" data-node-kind="group" data-coverage-state="unknown" data-requirement-completeness="empty" data-profile-ids="" open>
+          <summary><span class="node-title">编辑与查询行为</span><span class="summary-meta"><span class="coverage-badge state-unknown">聚合：未知</span><span class="node-kind kind-group">功能域</span><span class="node-id">editor</span></span></summary>
+          <div class="tsp-grid">
+            <details class="tsp-branch" open><summary>Topic</summary><div class="branch-body"><p>编辑者需要在配置、粘贴、撤销和再次打开后获得一致结果。</p></div></details>
+            <details class="tsp-branch"><summary>Ref Info</summary><div class="branch-body"><ul><li>KYM statement: scope_boundary</li></ul></div></details>
+            <details class="tsp-branch" open><summary>Scope</summary><div class="branch-body"><h3>Boundary included</h3><ol><li>提供编辑状态、资源、查询与持久化相关处理。</li></ol><h3>Boundary excluded</h3><ol><li>DEV权限桩之外的真实权限协议另行处理。</li></ol></div></details>
+            <details class="tsp-branch" open><summary>Purpose</summary><div class="branch-body"><p>保护用户编辑与读取的结果。</p></div></details>
+            
+            <details class="tsp-branch"><summary>Coverage</summary><div class="branch-body"><div class="coverage-panel">
+          <dl class="coverage-kv">
+            <dt>Node kind</dt><dd>功能域</dd>
+            <dt>Effective</dt><dd><span class="coverage-badge state-unknown">聚合：未知</span></dd>
+            <dt>Direct</dt><dd>不适用（功能域不拥有直接实现状态）</dd>
+            <dt>Evidence peak</dt><dd><span class="coverage-badge state-unknown">未知</span></dd>
+            <dt>Claim state</dt><dd><span class="coverage-badge state-unknown">未知</span></dd>
+            <dt>Capability lifecycle</dt><dd>不适用（功能域）</dd>
+            <dt>Validation posture</dt><dd>不适用（功能域）</dd>
+            <dt>Resolution status</dt><dd>不适用（功能域）</dd>
+            <dt>Node target</dt><dd>不适用（按子 M 汇总）</dd>
+            <dt>Target mapping</dt><dd>无直接 Target requirement</dd>
+            <dt>Requirement row completeness</dt><dd>0/0</dd>
+            <dt>达到目标状态的 Requirement row</dt><dd>N/A（未评估或无直接 Target requirement）</dd>
+            <dt>Profile requirement</dt><dd>无直接 Target requirement</dd>
+            <dt>Declared evidence</dt><dd>0</dd>
+            <dt>Verified gates</dt><dd>0</dd>
+            <dt>Candidate evidence</dt><dd>0</dd>
+          </dl>
+          <p class="claim-ceiling"><strong>Claim ceiling：</strong>聚合节点只显示子 M 的保守汇总，不产生独立实现声明。</p>
+          <div class="coverage-counts"><strong>Sub M：</strong> <span class="coverage-badge state-design_only">设计/合同</span><span class="count">1</span> <span class="coverage-badge state-test_bound">测试边界</span><span class="count">9</span></div>
+          <div class="coverage-counts"><strong>Requirement row：</strong><span class="muted">无</span></div>
+          <h3>Evidence</h3><p class="empty">暂无人工确认的 repo evidence。</p>
+          <h3>Requirement row states（Coverage 跟踪行状态）</h3><p class="empty">无 Requirement row。</p>
+          <h3>Requirement row completeness by category（Coverage 跟踪行完整性）</h3><table class="coverage-table"><thead><tr><th>Category</th><th>Rows present / total</th><th>Unknown row IDs</th></tr></thead><tbody><tr><td>Overall row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Input row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Output row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Outcome row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Failure row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Metadata row completeness</td><td>0/0</td><td>无</td></tr></tbody></table>
+          <h3>Target Gap（未达要求）</h3><p class="empty">无</p>
+          <h3>明确缺口 / Missing mandatory requirement row IDs</h3><p class="empty">无</p>
+          <h3>Breadth coverage（广度）</h3><p>未声明（旧 proposal 兼容视图）</p>
+          <h3>Unknown Requirement row（尚未确认）</h3><p class="empty">无</p>
+          <h3>Not-started Requirement row（已确认未开始）</h3><p class="empty">无</p>
+        </div></div></details>
+            
+          </div>
+          <details class="subfeatures" open><summary>Sub M</summary><div class="children"><details id="node-history" class="tco-node" data-node-id="history" data-depth="2" data-node-kind="capability" data-coverage-state="test_bound" data-requirement-completeness="complete" data-profile-ids="quality_bi_01" open>
+          <summary><span class="node-title">恢复编辑历史</span><span class="summary-meta"><span class="coverage-badge state-test_bound">测试边界</span><span class="node-kind kind-capability">能力</span><span class="node-id">history</span></span></summary>
+          <div class="tsp-grid">
+            <details class="tsp-branch" open><summary>Topic</summary><div class="branch-body"><p>仪表盘编辑用户撤销或重做后，需要画布实际组件与快照保护使用一致的对象。</p></div></details>
+            <details class="tsp-branch"><summary>Ref Info</summary><div class="branch-body"><ul><li>KYM statement: rule_history</li><li>KYM statement: dev_boundary</li><li>KYM statement: no_resume</li><li>KYM statement: quality_consistency</li></ul></div></details>
+            <details class="tsp-branch" open><summary>Scope</summary><div class="branch-body"><h3>Boundary included</h3><ol><li>用户可以获得以下处理：恢复同一发布对象与生命周期关联，保留快照取数和重绘通知语义。</li></ol><h3>Boundary excluded</h3><ol><li>用户仍需在另行授权的任务中验证真实权限和未接线功能；完整产品和发布结果由其对应验收判断。</li></ol></div></details>
+            <details class="tsp-branch" open><summary>Purpose</summary><div class="branch-body"><p>帮助用户避免撤销后看似恢复却失去后续保护。</p></div></details>
+            <details class="tsp-branch"><summary>Capability definition（能力定义）</summary><div class="branch-body"><dl class="semantic-kv">
+          <dt>Capability type</dt><dd>用户能力</dd>
+          <dt>Inputs</dt><dd><ul><li>history_input；快照、历史项与画布对象；artifact_type=业务输入；required=True</li></ul></dd>
+          <dt>Outputs</dt><dd><ul><li>history_output；恢复后的画布和生命周期关联；artifact_type=业务结果；required=True</li></ul></dd>
+          <dt>Execution operation</dt><dd>execute</dd>
+          <dt>Materialized outputs</dt><dd><ul><li>history_output</li></ul></dd>
+          <dt>Validated outputs</dt><dd><p class="empty">无</p></dd>
+          <dt>Metadata requirements</dt><dd><p class="empty">无</p></dd>
+          <dt>Coverage requirements</dt><dd><ul><li>history_input_contract；category=input；ref=inputs.history_input；mandatory=True</li><li>history_output_contract；category=output；ref=outputs.history_output；mandatory=True</li></ul></dd>
+          <dt>Mandatory coverage requirements</dt><dd><ul><li>history_input_contract</li><li>history_output_contract</li></ul></dd>
+          <dt>Claim exclusions / forbidden claims</dt><dd><ul><li>history_authority_limit；category=coverage_acceptance；claim=候选能力模型不批准覆盖、产品验收或原Goal完成。；source_refs=no_resume, dev_boundary；rationale=用户要求先看覆盖与进度，原Goal暂停且原延期边界保留。</li></ul></dd>
+          <dt>Invariants</dt><dd><ul><li>恢复同一发布对象与生命周期关联，保留快照取数和重绘通知语义。</li></ul></dd>
+          <dt>Witness artifacts</dt><dd><ul><li>history_witness</li></ul></dd>
+          <dt>Negative fixtures</dt><dd><ul><li>history_negative</li></ul></dd>
+          <dt>Traceability refs</dt><dd><ul><li>rule_history</li></ul></dd>
+          
+          <dt>Excluded outputs</dt><dd><p class="empty">无</p></dd>
+        </dl>
+        <h3>Decision semantics</h3><dl class="semantic-kv">
+          <dt>Type</dt><dd>业务处理</dd>
+          <dt>Decision input</dt><dd><ul><li>history_input</li></ul></dd>
+          <dt>Decision output</dt><dd><p class="empty">无</p></dd>
+          <dt>Terminal outcomes</dt><dd><p class="empty">无</p></dd>
+          <dt>Failure outcomes</dt><dd><p class="empty">无</p></dd>
+          <dt>Decision rules</dt><dd><ul><li>恢复同一发布对象与生命周期关联，保留快照取数和重绘通知语义。</li></ul></dd>
+          <dt>Authority owner</dt><dd>DataEase编辑器</dd>
+        </dl></div></details>
+            <details class="tsp-branch"><summary>Coverage</summary><div class="branch-body"><div class="coverage-panel">
+          <dl class="coverage-kv">
+            <dt>Node kind</dt><dd>能力</dd>
+            <dt>Effective</dt><dd><span class="coverage-badge state-test_bound">测试边界</span></dd>
+            <dt>Direct</dt><dd>测试边界</dd>
+            <dt>Evidence peak</dt><dd><span class="coverage-badge state-test_bound">测试边界</span></dd>
+            <dt>Claim state</dt><dd><span class="coverage-badge state-test_bound">测试边界</span></dd>
+            <dt>Capability lifecycle</dt><dd>implemented</dd>
+            <dt>Validation posture</dt><dd>independently_validated</dd>
+            <dt>Resolution status</dt><dd>resolved</dd>
+            <dt>Node target</dt><dd>仪表盘编辑链路可靠性与代码质量：有界 Runtime</dd>
+            <dt>Target mapping</dt><dd>仪表盘编辑链路可靠性与代码质量：让界面反馈、内部状态与保存结果一致</dd>
+            <dt>Requirement row completeness</dt><dd>2/2</dd>
+            <dt>达到目标状态的 Requirement row</dt><dd>0/2（目标 有界 Runtime）</dd>
+            <dt>Profile requirement</dt><dd>仪表盘编辑链路可靠性与代码质量：让界面反馈、内部状态与保存结果一致（Gap）</dd>
+            <dt>Declared evidence</dt><dd>5</dd>
+            <dt>Verified gates</dt><dd>1</dd>
+            <dt>Candidate evidence</dt><dd>0</dd>
+          </dl>
+          <p class="claim-ceiling"><strong>Claim ceiling：</strong>历史独立报告支持对应函数/真实Store或SFC适配/声明seam边界；本次未重跑产品，未证明当前浏览器、服务器保存重开、真实权限或所有数据库。</p>
+          <div class="coverage-counts"><strong>Sub M：</strong><span class="muted">无</span></div>
+          <div class="coverage-counts"><strong>Requirement row：</strong> <span class="coverage-badge state-test_bound">测试边界</span><span class="count">2</span></div>
+          <h3>Evidence</h3><ul class="evidence-list"><li><span class="evidence-kind">document</span><span class="evidence-label">goal-5469426f4626.md</span><span class="evidence-ref">.kym-tco/dataease-quality-remediation/sources/snapshots/goal-5469426f4626.md</span></li><li><span class="evidence-kind">code</span><span class="evidence-label">snapshot.ts</span><span class="evidence-ref">core/core-frontend/src/store/modules/data-visualization/snapshot.ts</span></li><li><span class="evidence-kind">test</span><span class="evidence-label">check.mjs</span><span class="evidence-ref">core/core-frontend/tests/quality/s048-lifecycle-save/check.mjs</span></li><li><span class="evidence-kind">document</span><span class="evidence-label">result-r003-4e903f809588.json</span><span class="evidence-ref">.kym-tco/dataease-quality-remediation/sources/snapshots/result-r003-4e903f809588.json</span></li><li><span class="evidence-kind">document</span><span class="evidence-label">review-r002-7b2af701f17e.md</span><span class="evidence-ref">.kym-tco/dataease-quality-remediation/sources/snapshots/review-r002-7b2af701f17e.md</span></li></ul>
+          <h3>Requirement row states（Coverage 跟踪行状态）</h3><table class="coverage-table"><thead><tr><th>Requirement row</th><th>类型</th><th>状态</th><th>来源</th><th>说明</th></tr></thead><tbody><tr><td>history_input_contract</td><td>input</td><td><span class="coverage-badge state-test_bound">测试边界</span></td><td>coverage_requirement</td><td>ref=inputs.history_input; 历史独立报告支持对应函数/真实Store或SFC适配/声明seam边界；本次未重跑产品，未证明当前浏览器、服务器保存重开、真实权限或所有数据库。</td></tr><tr><td>history_output_contract</td><td>output</td><td><span class="coverage-badge state-test_bound">测试边界</span></td><td>coverage_requirement</td><td>ref=outputs.history_output; 历史独立报告支持对应函数/真实Store或SFC适配/声明seam边界；本次未重跑产品，未证明当前浏览器、服务器保存重开、真实权限或所有数据库。</td></tr></tbody></table>
+          <h3>Requirement row completeness by category（Coverage 跟踪行完整性）</h3><table class="coverage-table"><thead><tr><th>Category</th><th>Rows present / total</th><th>Unknown row IDs</th></tr></thead><tbody><tr><td>Overall row completeness</td><td>2/2</td><td>无</td></tr><tr><td>Input row completeness</td><td>1/1</td><td>无</td></tr><tr><td>Output row completeness</td><td>1/1</td><td>无</td></tr><tr><td>Outcome row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Failure row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Metadata row completeness</td><td>0/0</td><td>无</td></tr></tbody></table>
+          <h3>Target Gap（未达要求）</h3><ul><li>仪表盘编辑链路可靠性与代码质量：让界面反馈、内部状态与保存结果一致（当前 设计/合同，目标 有界 Runtime，lifecycle 不足: persistence:contract_defined，validation posture 不足: map_query:producer_checked, persistence:not_validated，mandatory Coverage 跟踪行 状态不足: async_input_contract, async_output_contract, config_input_contract, config_output_contract, history_input_contract, history_output_contract, map_query_input_contract, map_query_output_contract, paste_input_contract, paste_output_contract, persistence_input_contract, persistence_output_contract, query_input_contract, query_output_contract, save_input_contract, save_output_contract）</li></ul>
+          <h3>明确缺口 / Missing mandatory requirement row IDs</h3><p class="empty">无</p>
+          <h3>Breadth coverage（广度）</h3><p>未声明（旧 proposal 兼容视图）</p>
+          <h3>Unknown Requirement row（尚未确认）</h3><p class="empty">无</p>
+          <h3>Not-started Requirement row（已确认未开始）</h3><p class="empty">无</p>
+        </div></div></details>
+            <details class="tsp-branch"><summary>Execution observations（执行观察）</summary><div class="branch-body"><p class="empty">无绑定 execution result；模型本身不表达当前执行状态。</p></div></details>
+          </div>
+          
+        </details><details id="node-config" class="tco-node" data-node-id="config" data-depth="2" data-node-kind="capability" data-coverage-state="test_bound" data-requirement-completeness="complete" data-profile-ids="quality_bi_01" open>
+          <summary><span class="node-title">确认查询配置</span><span class="summary-meta"><span class="coverage-badge state-test_bound">测试边界</span><span class="node-kind kind-capability">能力</span><span class="node-id">config</span></span></summary>
+          <div class="tsp-grid">
+            <details class="tsp-branch" open><summary>Topic</summary><div class="branch-body"><p>仪表盘编辑用户确认日期、多选等普通查询配置时，需要一次操作生效。</p></div></details>
+            <details class="tsp-branch"><summary>Ref Info</summary><div class="branch-body"><ul><li>KYM statement: rule_config</li><li>KYM statement: dev_boundary</li><li>KYM statement: no_resume</li><li>KYM statement: quality_consistency</li></ul></div></details>
+            <details class="tsp-branch" open><summary>Scope</summary><div class="branch-body"><h3>Boundary included</h3><ol><li>用户可以获得以下处理：普通配置与窄单选受管配置分别按支持边界确认，并明确反馈受管失败。</li></ol><h3>Boundary excluded</h3><ol><li>用户仍需在另行授权的任务中验证真实权限和未接线功能；完整产品和发布结果由其对应验收判断。</li></ol></div></details>
+            <details class="tsp-branch" open><summary>Purpose</summary><div class="branch-body"><p>帮助用户避免用户重复点击或配置被静默丢弃。</p></div></details>
+            <details class="tsp-branch"><summary>Capability definition（能力定义）</summary><div class="branch-body"><dl class="semantic-kv">
+          <dt>Capability type</dt><dd>用户能力</dd>
+          <dt>Inputs</dt><dd><ul><li>config_input；查询配置、当前组件和确认动作；artifact_type=业务输入；required=True</li></ul></dd>
+          <dt>Outputs</dt><dd><ul><li>config_output；生效配置或明确失败反馈；artifact_type=业务结果；required=True</li></ul></dd>
+          <dt>Execution operation</dt><dd>execute</dd>
+          <dt>Materialized outputs</dt><dd><ul><li>config_output</li></ul></dd>
+          <dt>Validated outputs</dt><dd><p class="empty">无</p></dd>
+          <dt>Metadata requirements</dt><dd><p class="empty">无</p></dd>
+          <dt>Coverage requirements</dt><dd><ul><li>config_input_contract；category=input；ref=inputs.config_input；mandatory=True</li><li>config_output_contract；category=output；ref=outputs.config_output；mandatory=True</li></ul></dd>
+          <dt>Mandatory coverage requirements</dt><dd><ul><li>config_input_contract</li><li>config_output_contract</li></ul></dd>
+          <dt>Claim exclusions / forbidden claims</dt><dd><ul><li>config_authority_limit；category=coverage_acceptance；claim=候选能力模型不批准覆盖、产品验收或原Goal完成。；source_refs=no_resume, dev_boundary；rationale=用户要求先看覆盖与进度，原Goal暂停且原延期边界保留。</li></ul></dd>
+          <dt>Invariants</dt><dd><ul><li>普通配置与窄单选受管配置分别按支持边界确认，并明确反馈受管失败。</li></ul></dd>
+          <dt>Witness artifacts</dt><dd><ul><li>config_witness</li></ul></dd>
+          <dt>Negative fixtures</dt><dd><ul><li>config_negative</li></ul></dd>
+          <dt>Traceability refs</dt><dd><ul><li>rule_config</li></ul></dd>
+          
+          <dt>Excluded outputs</dt><dd><p class="empty">无</p></dd>
+        </dl>
+        <h3>Decision semantics</h3><dl class="semantic-kv">
+          <dt>Type</dt><dd>业务处理</dd>
+          <dt>Decision input</dt><dd><ul><li>config_input</li></ul></dd>
+          <dt>Decision output</dt><dd><p class="empty">无</p></dd>
+          <dt>Terminal outcomes</dt><dd><p class="empty">无</p></dd>
+          <dt>Failure outcomes</dt><dd><p class="empty">无</p></dd>
+          <dt>Decision rules</dt><dd><ul><li>普通配置与窄单选受管配置分别按支持边界确认，并明确反馈受管失败。</li></ul></dd>
+          <dt>Authority owner</dt><dd>DataEase编辑器</dd>
+        </dl></div></details>
+            <details class="tsp-branch"><summary>Coverage</summary><div class="branch-body"><div class="coverage-panel">
+          <dl class="coverage-kv">
+            <dt>Node kind</dt><dd>能力</dd>
+            <dt>Effective</dt><dd><span class="coverage-badge state-test_bound">测试边界</span></dd>
+            <dt>Direct</dt><dd>测试边界</dd>
+            <dt>Evidence peak</dt><dd><span class="coverage-badge state-test_bound">测试边界</span></dd>
+            <dt>Claim state</dt><dd><span class="coverage-badge state-test_bound">测试边界</span></dd>
+            <dt>Capability lifecycle</dt><dd>implemented</dd>
+            <dt>Validation posture</dt><dd>independently_validated</dd>
+            <dt>Resolution status</dt><dd>resolved</dd>
+            <dt>Node target</dt><dd>仪表盘编辑链路可靠性与代码质量：有界 Runtime</dd>
+            <dt>Target mapping</dt><dd>仪表盘编辑链路可靠性与代码质量：让界面反馈、内部状态与保存结果一致</dd>
+            <dt>Requirement row completeness</dt><dd>2/2</dd>
+            <dt>达到目标状态的 Requirement row</dt><dd>0/2（目标 有界 Runtime）</dd>
+            <dt>Profile requirement</dt><dd>仪表盘编辑链路可靠性与代码质量：让界面反馈、内部状态与保存结果一致（Gap）</dd>
+            <dt>Declared evidence</dt><dd>5</dd>
+            <dt>Verified gates</dt><dd>1</dd>
+            <dt>Candidate evidence</dt><dd>0</dd>
+          </dl>
+          <p class="claim-ceiling"><strong>Claim ceiling：</strong>历史独立报告支持对应函数/真实Store或SFC适配/声明seam边界；本次未重跑产品，未证明当前浏览器、服务器保存重开、真实权限或所有数据库。</p>
+          <div class="coverage-counts"><strong>Sub M：</strong><span class="muted">无</span></div>
+          <div class="coverage-counts"><strong>Requirement row：</strong> <span class="coverage-badge state-test_bound">测试边界</span><span class="count">2</span></div>
+          <h3>Evidence</h3><ul class="evidence-list"><li><span class="evidence-kind">document</span><span class="evidence-label">goal-5469426f4626.md</span><span class="evidence-ref">.kym-tco/dataease-quality-remediation/sources/snapshots/goal-5469426f4626.md</span></li><li><span class="evidence-kind">code</span><span class="evidence-label">QueryConditionConfiguration.vue</span><span class="evidence-ref">core/core-frontend/src/custom-component/v-query/QueryConditionConfiguration.vue</span></li><li><span class="evidence-kind">test</span><span class="evidence-label">check.mjs</span><span class="evidence-ref">core/core-frontend/tests/quality/s048-lifecycle-save/check.mjs</span></li><li><span class="evidence-kind">document</span><span class="evidence-label">result-r003-4e903f809588.json</span><span class="evidence-ref">.kym-tco/dataease-quality-remediation/sources/snapshots/result-r003-4e903f809588.json</span></li><li><span class="evidence-kind">document</span><span class="evidence-label">review-r002-7b2af701f17e.md</span><span class="evidence-ref">.kym-tco/dataease-quality-remediation/sources/snapshots/review-r002-7b2af701f17e.md</span></li></ul>
+          <h3>Requirement row states（Coverage 跟踪行状态）</h3><table class="coverage-table"><thead><tr><th>Requirement row</th><th>类型</th><th>状态</th><th>来源</th><th>说明</th></tr></thead><tbody><tr><td>config_input_contract</td><td>input</td><td><span class="coverage-badge state-test_bound">测试边界</span></td><td>coverage_requirement</td><td>ref=inputs.config_input; 历史独立报告支持对应函数/真实Store或SFC适配/声明seam边界；本次未重跑产品，未证明当前浏览器、服务器保存重开、真实权限或所有数据库。</td></tr><tr><td>config_output_contract</td><td>output</td><td><span class="coverage-badge state-test_bound">测试边界</span></td><td>coverage_requirement</td><td>ref=outputs.config_output; 历史独立报告支持对应函数/真实Store或SFC适配/声明seam边界；本次未重跑产品，未证明当前浏览器、服务器保存重开、真实权限或所有数据库。</td></tr></tbody></table>
+          <h3>Requirement row completeness by category（Coverage 跟踪行完整性）</h3><table class="coverage-table"><thead><tr><th>Category</th><th>Rows present / total</th><th>Unknown row IDs</th></tr></thead><tbody><tr><td>Overall row completeness</td><td>2/2</td><td>无</td></tr><tr><td>Input row completeness</td><td>1/1</td><td>无</td></tr><tr><td>Output row completeness</td><td>1/1</td><td>无</td></tr><tr><td>Outcome row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Failure row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Metadata row completeness</td><td>0/0</td><td>无</td></tr></tbody></table>
+          <h3>Target Gap（未达要求）</h3><ul><li>仪表盘编辑链路可靠性与代码质量：让界面反馈、内部状态与保存结果一致（当前 设计/合同，目标 有界 Runtime，lifecycle 不足: persistence:contract_defined，validation posture 不足: map_query:producer_checked, persistence:not_validated，mandatory Coverage 跟踪行 状态不足: async_input_contract, async_output_contract, config_input_contract, config_output_contract, history_input_contract, history_output_contract, map_query_input_contract, map_query_output_contract, paste_input_contract, paste_output_contract, persistence_input_contract, persistence_output_contract, query_input_contract, query_output_contract, save_input_contract, save_output_contract）</li></ul>
+          <h3>明确缺口 / Missing mandatory requirement row IDs</h3><p class="empty">无</p>
+          <h3>Breadth coverage（广度）</h3><p>未声明（旧 proposal 兼容视图）</p>
+          <h3>Unknown Requirement row（尚未确认）</h3><p class="empty">无</p>
+          <h3>Not-started Requirement row（已确认未开始）</h3><p class="empty">无</p>
+        </div></div></details>
+            <details class="tsp-branch"><summary>Execution observations（执行观察）</summary><div class="branch-body"><p class="empty">无绑定 execution result；模型本身不表达当前执行状态。</p></div></details>
+          </div>
+          
+        </details><details id="node-save" class="tco-node" data-node-id="save" data-depth="2" data-node-kind="capability" data-coverage-state="test_bound" data-requirement-completeness="complete" data-profile-ids="quality_bi_01" open>
+          <summary><span class="node-title">结算保存请求</span><span class="summary-meta"><span class="coverage-badge state-test_bound">测试边界</span><span class="node-kind kind-capability">能力</span><span class="node-id">save</span></span></summary>
+          <div class="tsp-grid">
+            <details class="tsp-branch" open><summary>Topic</summary><div class="branch-body"><p>仪表盘编辑用户保存期间继续编辑或撤销时，需要每次保存请求退出等待，并保护当前画布。</p></div></details>
+            <details class="tsp-branch"><summary>Ref Info</summary><div class="branch-body"><ul><li>KYM statement: rule_save</li><li>KYM statement: dev_boundary</li><li>KYM statement: no_resume</li><li>KYM statement: quality_consistency</li></ul></div></details>
+            <details class="tsp-branch" open><summary>Scope</summary><div class="branch-body"><h3>Boundary included</h3><ol><li>用户可以获得以下处理：区分请求退役、远端确认和当前画布可应用结果，支持失败与迟到响应。</li></ol><h3>Boundary excluded</h3><ol><li>用户仍需在另行授权的任务中验证真实权限和未接线功能；完整产品和发布结果由其对应验收判断。</li></ol></div></details>
+            <details class="tsp-branch" open><summary>Purpose</summary><div class="branch-body"><p>帮助用户避免卡住、错误成功提示和旧响应覆盖新编辑。</p></div></details>
+            <details class="tsp-branch"><summary>Capability definition（能力定义）</summary><div class="branch-body"><dl class="semantic-kv">
+          <dt>Capability type</dt><dd>用户能力</dd>
+          <dt>Inputs</dt><dd><ul><li>save_input；保存请求、当前编辑代次与接口响应；artifact_type=业务输入；required=True</li></ul></dd>
+          <dt>Outputs</dt><dd><ul><li>save_output；结算状态和可应用的保存反馈；artifact_type=业务结果；required=True</li></ul></dd>
+          <dt>Execution operation</dt><dd>execute</dd>
+          <dt>Materialized outputs</dt><dd><ul><li>save_output</li></ul></dd>
+          <dt>Validated outputs</dt><dd><p class="empty">无</p></dd>
+          <dt>Metadata requirements</dt><dd><p class="empty">无</p></dd>
+          <dt>Coverage requirements</dt><dd><ul><li>save_input_contract；category=input；ref=inputs.save_input；mandatory=True</li><li>save_output_contract；category=output；ref=outputs.save_output；mandatory=True</li></ul></dd>
+          <dt>Mandatory coverage requirements</dt><dd><ul><li>save_input_contract</li><li>save_output_contract</li></ul></dd>
+          <dt>Claim exclusions / forbidden claims</dt><dd><ul><li>save_authority_limit；category=coverage_acceptance；claim=候选能力模型不批准覆盖、产品验收或原Goal完成。；source_refs=no_resume, dev_boundary；rationale=用户要求先看覆盖与进度，原Goal暂停且原延期边界保留。</li></ul></dd>
+          <dt>Invariants</dt><dd><ul><li>区分请求退役、远端确认和当前画布可应用结果，支持失败与迟到响应。</li></ul></dd>
+          <dt>Witness artifacts</dt><dd><ul><li>save_witness</li></ul></dd>
+          <dt>Negative fixtures</dt><dd><ul><li>save_negative</li></ul></dd>
+          <dt>Traceability refs</dt><dd><ul><li>rule_save</li></ul></dd>
+          
+          <dt>Excluded outputs</dt><dd><p class="empty">无</p></dd>
+        </dl>
+        <h3>Decision semantics</h3><dl class="semantic-kv">
+          <dt>Type</dt><dd>业务处理</dd>
+          <dt>Decision input</dt><dd><ul><li>save_input</li></ul></dd>
+          <dt>Decision output</dt><dd><p class="empty">无</p></dd>
+          <dt>Terminal outcomes</dt><dd><p class="empty">无</p></dd>
+          <dt>Failure outcomes</dt><dd><p class="empty">无</p></dd>
+          <dt>Decision rules</dt><dd><ul><li>区分请求退役、远端确认和当前画布可应用结果，支持失败与迟到响应。</li></ul></dd>
+          <dt>Authority owner</dt><dd>DataEase编辑器</dd>
+        </dl></div></details>
+            <details class="tsp-branch"><summary>Coverage</summary><div class="branch-body"><div class="coverage-panel">
+          <dl class="coverage-kv">
+            <dt>Node kind</dt><dd>能力</dd>
+            <dt>Effective</dt><dd><span class="coverage-badge state-test_bound">测试边界</span></dd>
+            <dt>Direct</dt><dd>测试边界</dd>
+            <dt>Evidence peak</dt><dd><span class="coverage-badge state-test_bound">测试边界</span></dd>
+            <dt>Claim state</dt><dd><span class="coverage-badge state-test_bound">测试边界</span></dd>
+            <dt>Capability lifecycle</dt><dd>implemented</dd>
+            <dt>Validation posture</dt><dd>independently_validated</dd>
+            <dt>Resolution status</dt><dd>resolved</dd>
+            <dt>Node target</dt><dd>仪表盘编辑链路可靠性与代码质量：有界 Runtime</dd>
+            <dt>Target mapping</dt><dd>仪表盘编辑链路可靠性与代码质量：让界面反馈、内部状态与保存结果一致</dd>
+            <dt>Requirement row completeness</dt><dd>2/2</dd>
+            <dt>达到目标状态的 Requirement row</dt><dd>0/2（目标 有界 Runtime）</dd>
+            <dt>Profile requirement</dt><dd>仪表盘编辑链路可靠性与代码质量：让界面反馈、内部状态与保存结果一致（Gap）</dd>
+            <dt>Declared evidence</dt><dd>5</dd>
+            <dt>Verified gates</dt><dd>1</dd>
+            <dt>Candidate evidence</dt><dd>0</dd>
+          </dl>
+          <p class="claim-ceiling"><strong>Claim ceiling：</strong>历史独立报告支持对应函数/真实Store或SFC适配/声明seam边界；本次未重跑产品，未证明当前浏览器、服务器保存重开、真实权限或所有数据库。</p>
+          <div class="coverage-counts"><strong>Sub M：</strong><span class="muted">无</span></div>
+          <div class="coverage-counts"><strong>Requirement row：</strong> <span class="coverage-badge state-test_bound">测试边界</span><span class="count">2</span></div>
+          <h3>Evidence</h3><ul class="evidence-list"><li><span class="evidence-kind">document</span><span class="evidence-label">goal-5469426f4626.md</span><span class="evidence-ref">.kym-tco/dataease-quality-remediation/sources/snapshots/goal-5469426f4626.md</span></li><li><span class="evidence-kind">code</span><span class="evidence-label">canvasSaveActivation.ts</span><span class="evidence-ref">core/core-frontend/src/utils/canvasSaveActivation.ts</span></li><li><span class="evidence-kind">test</span><span class="evidence-label">check.mjs</span><span class="evidence-ref">core/core-frontend/tests/quality/s048-lifecycle-save/check.mjs</span></li><li><span class="evidence-kind">document</span><span class="evidence-label">result-r003-4e903f809588.json</span><span class="evidence-ref">.kym-tco/dataease-quality-remediation/sources/snapshots/result-r003-4e903f809588.json</span></li><li><span class="evidence-kind">document</span><span class="evidence-label">review-r002-7b2af701f17e.md</span><span class="evidence-ref">.kym-tco/dataease-quality-remediation/sources/snapshots/review-r002-7b2af701f17e.md</span></li></ul>
+          <h3>Requirement row states（Coverage 跟踪行状态）</h3><table class="coverage-table"><thead><tr><th>Requirement row</th><th>类型</th><th>状态</th><th>来源</th><th>说明</th></tr></thead><tbody><tr><td>save_input_contract</td><td>input</td><td><span class="coverage-badge state-test_bound">测试边界</span></td><td>coverage_requirement</td><td>ref=inputs.save_input; 历史独立报告支持对应函数/真实Store或SFC适配/声明seam边界；本次未重跑产品，未证明当前浏览器、服务器保存重开、真实权限或所有数据库。</td></tr><tr><td>save_output_contract</td><td>output</td><td><span class="coverage-badge state-test_bound">测试边界</span></td><td>coverage_requirement</td><td>ref=outputs.save_output; 历史独立报告支持对应函数/真实Store或SFC适配/声明seam边界；本次未重跑产品，未证明当前浏览器、服务器保存重开、真实权限或所有数据库。</td></tr></tbody></table>
+          <h3>Requirement row completeness by category（Coverage 跟踪行完整性）</h3><table class="coverage-table"><thead><tr><th>Category</th><th>Rows present / total</th><th>Unknown row IDs</th></tr></thead><tbody><tr><td>Overall row completeness</td><td>2/2</td><td>无</td></tr><tr><td>Input row completeness</td><td>1/1</td><td>无</td></tr><tr><td>Output row completeness</td><td>1/1</td><td>无</td></tr><tr><td>Outcome row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Failure row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Metadata row completeness</td><td>0/0</td><td>无</td></tr></tbody></table>
+          <h3>Target Gap（未达要求）</h3><ul><li>仪表盘编辑链路可靠性与代码质量：让界面反馈、内部状态与保存结果一致（当前 设计/合同，目标 有界 Runtime，lifecycle 不足: persistence:contract_defined，validation posture 不足: map_query:producer_checked, persistence:not_validated，mandatory Coverage 跟踪行 状态不足: async_input_contract, async_output_contract, config_input_contract, config_output_contract, history_input_contract, history_output_contract, map_query_input_contract, map_query_output_contract, paste_input_contract, paste_output_contract, persistence_input_contract, persistence_output_contract, query_input_contract, query_output_contract, save_input_contract, save_output_contract）</li></ul>
+          <h3>明确缺口 / Missing mandatory requirement row IDs</h3><p class="empty">无</p>
+          <h3>Breadth coverage（广度）</h3><p>未声明（旧 proposal 兼容视图）</p>
+          <h3>Unknown Requirement row（尚未确认）</h3><p class="empty">无</p>
+          <h3>Not-started Requirement row（已确认未开始）</h3><p class="empty">无</p>
+        </div></div></details>
+            <details class="tsp-branch"><summary>Execution observations（执行观察）</summary><div class="branch-body"><p class="empty">无绑定 execution result；模型本身不表达当前执行状态。</p></div></details>
+          </div>
+          
+        </details><details id="node-paste" class="tco-node" data-node-id="paste" data-depth="2" data-node-kind="capability" data-coverage-state="test_bound" data-requirement-completeness="complete" data-profile-ids="quality_bi_01" open>
+          <summary><span class="node-title">采用过滤配置</span><span class="summary-meta"><span class="coverage-badge state-test_bound">测试边界</span><span class="node-kind kind-capability">能力</span><span class="node-id">paste</span></span></summary>
+          <div class="tsp-grid">
+            <details class="tsp-branch" open><summary>Topic</summary><div class="branch-body"><p>仪表盘编辑用户将源过滤配置粘贴到目标时，需要目标完整采用或保持原状态。</p></div></details>
+            <details class="tsp-branch"><summary>Ref Info</summary><div class="branch-body"><ul><li>KYM statement: rule_paste</li><li>KYM statement: dev_boundary</li><li>KYM statement: no_resume</li><li>KYM statement: quality_consistency</li></ul></div></details>
+            <details class="tsp-branch" open><summary>Scope</summary><div class="branch-body"><h3>Boundary included</h3><ol><li>用户可以获得以下处理：准备完整数据，失败恢复原发布状态，采用后的清理错误单独反馈。</li></ol><h3>Boundary excluded</h3><ol><li>用户仍需在另行授权的任务中验证真实权限和未接线功能；完整产品和发布结果由其对应验收判断。</li></ol></div></details>
+            <details class="tsp-branch" open><summary>Purpose</summary><div class="branch-body"><p>帮助用户避免部分配置已写入却提示未粘贴。</p></div></details>
+            <details class="tsp-branch"><summary>Capability definition（能力定义）</summary><div class="branch-body"><dl class="semantic-kv">
+          <dt>Capability type</dt><dd>用户能力</dd>
+          <dt>Inputs</dt><dd><ul><li>paste_input；源过滤配置、目标组件与发布动作；artifact_type=业务输入；required=True</li></ul></dd>
+          <dt>Outputs</dt><dd><ul><li>paste_output；采用后的配置或恢复的原状态；artifact_type=业务结果；required=True</li></ul></dd>
+          <dt>Execution operation</dt><dd>execute</dd>
+          <dt>Materialized outputs</dt><dd><ul><li>paste_output</li></ul></dd>
+          <dt>Validated outputs</dt><dd><p class="empty">无</p></dd>
+          <dt>Metadata requirements</dt><dd><p class="empty">无</p></dd>
+          <dt>Coverage requirements</dt><dd><ul><li>paste_input_contract；category=input；ref=inputs.paste_input；mandatory=True</li><li>paste_output_contract；category=output；ref=outputs.paste_output；mandatory=True</li></ul></dd>
+          <dt>Mandatory coverage requirements</dt><dd><ul><li>paste_input_contract</li><li>paste_output_contract</li></ul></dd>
+          <dt>Claim exclusions / forbidden claims</dt><dd><ul><li>paste_authority_limit；category=coverage_acceptance；claim=候选能力模型不批准覆盖、产品验收或原Goal完成。；source_refs=no_resume, dev_boundary；rationale=用户要求先看覆盖与进度，原Goal暂停且原延期边界保留。</li></ul></dd>
+          <dt>Invariants</dt><dd><ul><li>准备完整数据，失败恢复原发布状态，采用后的清理错误单独反馈。</li></ul></dd>
+          <dt>Witness artifacts</dt><dd><ul><li>paste_witness</li></ul></dd>
+          <dt>Negative fixtures</dt><dd><ul><li>paste_negative</li></ul></dd>
+          <dt>Traceability refs</dt><dd><ul><li>rule_paste</li></ul></dd>
+          
+          <dt>Excluded outputs</dt><dd><p class="empty">无</p></dd>
+        </dl>
+        <h3>Decision semantics</h3><dl class="semantic-kv">
+          <dt>Type</dt><dd>业务处理</dd>
+          <dt>Decision input</dt><dd><ul><li>paste_input</li></ul></dd>
+          <dt>Decision output</dt><dd><p class="empty">无</p></dd>
+          <dt>Terminal outcomes</dt><dd><p class="empty">无</p></dd>
+          <dt>Failure outcomes</dt><dd><p class="empty">无</p></dd>
+          <dt>Decision rules</dt><dd><ul><li>准备完整数据，失败恢复原发布状态，采用后的清理错误单独反馈。</li></ul></dd>
+          <dt>Authority owner</dt><dd>DataEase编辑器</dd>
+        </dl></div></details>
+            <details class="tsp-branch"><summary>Coverage</summary><div class="branch-body"><div class="coverage-panel">
+          <dl class="coverage-kv">
+            <dt>Node kind</dt><dd>能力</dd>
+            <dt>Effective</dt><dd><span class="coverage-badge state-test_bound">测试边界</span></dd>
+            <dt>Direct</dt><dd>测试边界</dd>
+            <dt>Evidence peak</dt><dd><span class="coverage-badge state-test_bound">测试边界</span></dd>
+            <dt>Claim state</dt><dd><span class="coverage-badge state-test_bound">测试边界</span></dd>
+            <dt>Capability lifecycle</dt><dd>implemented</dd>
+            <dt>Validation posture</dt><dd>independently_validated</dd>
+            <dt>Resolution status</dt><dd>resolved</dd>
+            <dt>Node target</dt><dd>仪表盘编辑链路可靠性与代码质量：有界 Runtime</dd>
+            <dt>Target mapping</dt><dd>仪表盘编辑链路可靠性与代码质量：让界面反馈、内部状态与保存结果一致</dd>
+            <dt>Requirement row completeness</dt><dd>2/2</dd>
+            <dt>达到目标状态的 Requirement row</dt><dd>0/2（目标 有界 Runtime）</dd>
+            <dt>Profile requirement</dt><dd>仪表盘编辑链路可靠性与代码质量：让界面反馈、内部状态与保存结果一致（Gap）</dd>
+            <dt>Declared evidence</dt><dd>5</dd>
+            <dt>Verified gates</dt><dd>1</dd>
+            <dt>Candidate evidence</dt><dd>0</dd>
+          </dl>
+          <p class="claim-ceiling"><strong>Claim ceiling：</strong>历史独立报告支持对应函数/真实Store或SFC适配/声明seam边界；本次未重跑产品，未证明当前浏览器、服务器保存重开、真实权限或所有数据库。</p>
+          <div class="coverage-counts"><strong>Sub M：</strong><span class="muted">无</span></div>
+          <div class="coverage-counts"><strong>Requirement row：</strong> <span class="coverage-badge state-test_bound">测试边界</span><span class="count">2</span></div>
+          <h3>Evidence</h3><ul class="evidence-list"><li><span class="evidence-kind">document</span><span class="evidence-label">goal-5469426f4626.md</span><span class="evidence-ref">.kym-tco/dataease-quality-remediation/sources/snapshots/goal-5469426f4626.md</span></li><li><span class="evidence-kind">code</span><span class="evidence-label">mvp-filter-paste-coordinator.ts</span><span class="evidence-ref">core/core-frontend/src/custom-component/filter-copy/mvp-filter-paste-coordinator.ts</span></li><li><span class="evidence-kind">test</span><span class="evidence-label">check.mjs</span><span class="evidence-ref">core/core-frontend/tests/quality/s049-paste-reliability/check.mjs</span></li><li><span class="evidence-kind">document</span><span class="evidence-label">result-r002-417972aeec0d.json</span><span class="evidence-ref">.kym-tco/dataease-quality-remediation/sources/snapshots/result-r002-417972aeec0d.json</span></li><li><span class="evidence-kind">document</span><span class="evidence-label">review-r003-a3ef1353c67f.md</span><span class="evidence-ref">.kym-tco/dataease-quality-remediation/sources/snapshots/review-r003-a3ef1353c67f.md</span></li></ul>
+          <h3>Requirement row states（Coverage 跟踪行状态）</h3><table class="coverage-table"><thead><tr><th>Requirement row</th><th>类型</th><th>状态</th><th>来源</th><th>说明</th></tr></thead><tbody><tr><td>paste_input_contract</td><td>input</td><td><span class="coverage-badge state-test_bound">测试边界</span></td><td>coverage_requirement</td><td>ref=inputs.paste_input; 历史独立报告支持对应函数/真实Store或SFC适配/声明seam边界；本次未重跑产品，未证明当前浏览器、服务器保存重开、真实权限或所有数据库。</td></tr><tr><td>paste_output_contract</td><td>output</td><td><span class="coverage-badge state-test_bound">测试边界</span></td><td>coverage_requirement</td><td>ref=outputs.paste_output; 历史独立报告支持对应函数/真实Store或SFC适配/声明seam边界；本次未重跑产品，未证明当前浏览器、服务器保存重开、真实权限或所有数据库。</td></tr></tbody></table>
+          <h3>Requirement row completeness by category（Coverage 跟踪行完整性）</h3><table class="coverage-table"><thead><tr><th>Category</th><th>Rows present / total</th><th>Unknown row IDs</th></tr></thead><tbody><tr><td>Overall row completeness</td><td>2/2</td><td>无</td></tr><tr><td>Input row completeness</td><td>1/1</td><td>无</td></tr><tr><td>Output row completeness</td><td>1/1</td><td>无</td></tr><tr><td>Outcome row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Failure row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Metadata row completeness</td><td>0/0</td><td>无</td></tr></tbody></table>
+          <h3>Target Gap（未达要求）</h3><ul><li>仪表盘编辑链路可靠性与代码质量：让界面反馈、内部状态与保存结果一致（当前 设计/合同，目标 有界 Runtime，lifecycle 不足: persistence:contract_defined，validation posture 不足: map_query:producer_checked, persistence:not_validated，mandatory Coverage 跟踪行 状态不足: async_input_contract, async_output_contract, config_input_contract, config_output_contract, history_input_contract, history_output_contract, map_query_input_contract, map_query_output_contract, paste_input_contract, paste_output_contract, persistence_input_contract, persistence_output_contract, query_input_contract, query_output_contract, save_input_contract, save_output_contract）</li></ul>
+          <h3>明确缺口 / Missing mandatory requirement row IDs</h3><p class="empty">无</p>
+          <h3>Breadth coverage（广度）</h3><p>未声明（旧 proposal 兼容视图）</p>
+          <h3>Unknown Requirement row（尚未确认）</h3><p class="empty">无</p>
+          <h3>Not-started Requirement row（已确认未开始）</h3><p class="empty">无</p>
+        </div></div></details>
+            <details class="tsp-branch"><summary>Execution observations（执行观察）</summary><div class="branch-body"><p class="empty">无绑定 execution result；模型本身不表达当前执行状态。</p></div></details>
+          </div>
+          
+        </details><details id="node-dispose" class="tco-node" data-node-id="dispose" data-depth="2" data-node-kind="capability" data-coverage-state="test_bound" data-requirement-completeness="complete" data-profile-ids="quality_bi_01" open>
+          <summary><span class="node-title">释放组件与身份资源</span><span class="summary-meta"><span class="coverage-badge state-test_bound">测试边界</span><span class="node-kind kind-capability">能力</span><span class="node-id">dispose</span></span></summary>
+          <div class="tsp-grid">
+            <details class="tsp-branch" open><summary>Topic</summary><div class="branch-body"><p>仪表盘编辑用户替换图表、销毁组件或登出时，需要所有相关资源得到清理。</p></div></details>
+            <details class="tsp-branch"><summary>Ref Info</summary><div class="branch-body"><ul><li>KYM statement: rule_dispose</li><li>KYM statement: dev_boundary</li><li>KYM statement: no_resume</li><li>KYM statement: quality_maintenance</li></ul></div></details>
+            <details class="tsp-branch" open><summary>Scope</summary><div class="branch-body"><h3>Boundary included</h3><ol><li>用户可以获得以下处理：逐项隔离清理与通知异常，保护重复销毁和晚到资源的所有权。</li></ol><h3>Boundary excluded</h3><ol><li>用户仍需在另行授权的任务中验证真实权限和未接线功能；完整产品和发布结果由其对应验收判断。</li></ol></div></details>
+            <details class="tsp-branch" open><summary>Purpose</summary><div class="branch-body"><p>帮助用户避免一个回调失败留下定时器、监听或旧身份状态。</p></div></details>
+            <details class="tsp-branch"><summary>Capability definition（能力定义）</summary><div class="branch-body"><dl class="semantic-kv">
+          <dt>Capability type</dt><dd>用户能力</dd>
+          <dt>Inputs</dt><dd><ul><li>dispose_input；待销毁资源、订阅者和身份变更；artifact_type=业务输入；required=True</li></ul></dd>
+          <dt>Outputs</dt><dd><ul><li>dispose_output；逐项清理结果及失败信息；artifact_type=业务结果；required=True</li></ul></dd>
+          <dt>Execution operation</dt><dd>execute</dd>
+          <dt>Materialized outputs</dt><dd><ul><li>dispose_output</li></ul></dd>
+          <dt>Validated outputs</dt><dd><p class="empty">无</p></dd>
+          <dt>Metadata requirements</dt><dd><p class="empty">无</p></dd>
+          <dt>Coverage requirements</dt><dd><ul><li>dispose_input_contract；category=input；ref=inputs.dispose_input；mandatory=True</li><li>dispose_output_contract；category=output；ref=outputs.dispose_output；mandatory=True</li></ul></dd>
+          <dt>Mandatory coverage requirements</dt><dd><ul><li>dispose_input_contract</li><li>dispose_output_contract</li></ul></dd>
+          <dt>Claim exclusions / forbidden claims</dt><dd><ul><li>dispose_authority_limit；category=coverage_acceptance；claim=候选能力模型不批准覆盖、产品验收或原Goal完成。；source_refs=no_resume, dev_boundary；rationale=用户要求先看覆盖与进度，原Goal暂停且原延期边界保留。</li></ul></dd>
+          <dt>Invariants</dt><dd><ul><li>逐项隔离清理与通知异常，保护重复销毁和晚到资源的所有权。</li></ul></dd>
+          <dt>Witness artifacts</dt><dd><ul><li>dispose_witness</li></ul></dd>
+          <dt>Negative fixtures</dt><dd><ul><li>dispose_negative</li></ul></dd>
+          <dt>Traceability refs</dt><dd><ul><li>rule_dispose</li></ul></dd>
+          
+          <dt>Excluded outputs</dt><dd><p class="empty">无</p></dd>
+        </dl>
+        <h3>Decision semantics</h3><dl class="semantic-kv">
+          <dt>Type</dt><dd>业务处理</dd>
+          <dt>Decision input</dt><dd><ul><li>dispose_input</li></ul></dd>
+          <dt>Decision output</dt><dd><p class="empty">无</p></dd>
+          <dt>Terminal outcomes</dt><dd><p class="empty">无</p></dd>
+          <dt>Failure outcomes</dt><dd><p class="empty">无</p></dd>
+          <dt>Decision rules</dt><dd><ul><li>逐项隔离清理与通知异常，保护重复销毁和晚到资源的所有权。</li></ul></dd>
+          <dt>Authority owner</dt><dd>DataEase编辑器</dd>
+        </dl></div></details>
+            <details class="tsp-branch"><summary>Coverage</summary><div class="branch-body"><div class="coverage-panel">
+          <dl class="coverage-kv">
+            <dt>Node kind</dt><dd>能力</dd>
+            <dt>Effective</dt><dd><span class="coverage-badge state-test_bound">测试边界</span></dd>
+            <dt>Direct</dt><dd>测试边界</dd>
+            <dt>Evidence peak</dt><dd><span class="coverage-badge state-test_bound">测试边界</span></dd>
+            <dt>Claim state</dt><dd><span class="coverage-badge state-test_bound">测试边界</span></dd>
+            <dt>Capability lifecycle</dt><dd>implemented</dd>
+            <dt>Validation posture</dt><dd>independently_validated</dd>
+            <dt>Resolution status</dt><dd>resolved</dd>
+            <dt>Node target</dt><dd>仪表盘编辑链路可靠性与代码质量：有界 Runtime</dd>
+            <dt>Target mapping</dt><dd>仪表盘编辑链路可靠性与代码质量：降低后续修改漏修和测试误报的风险</dd>
+            <dt>Requirement row completeness</dt><dd>2/2</dd>
+            <dt>达到目标状态的 Requirement row</dt><dd>0/2（目标 有界 Runtime）</dd>
+            <dt>Profile requirement</dt><dd>仪表盘编辑链路可靠性与代码质量：降低后续修改漏修和测试误报的风险（Gap）</dd>
+            <dt>Declared evidence</dt><dd>5</dd>
+            <dt>Verified gates</dt><dd>1</dd>
+            <dt>Candidate evidence</dt><dd>0</dd>
+          </dl>
+          <p class="claim-ceiling"><strong>Claim ceiling：</strong>历史独立报告支持对应函数/真实Store或SFC适配/声明seam边界；本次未重跑产品，未证明当前浏览器、服务器保存重开、真实权限或所有数据库。</p>
+          <div class="coverage-counts"><strong>Sub M：</strong><span class="muted">无</span></div>
+          <div class="coverage-counts"><strong>Requirement row：</strong> <span class="coverage-badge state-test_bound">测试边界</span><span class="count">2</span></div>
+          <h3>Evidence</h3><ul class="evidence-list"><li><span class="evidence-kind">document</span><span class="evidence-label">goal-5469426f4626.md</span><span class="evidence-ref">.kym-tco/dataease-quality-remediation/sources/snapshots/goal-5469426f4626.md</span></li><li><span class="evidence-kind">code</span><span class="evidence-label">mvp-filter-paste-cleanup.ts</span><span class="evidence-ref">core/core-frontend/src/custom-component/filter-copy/mvp-filter-paste-cleanup.ts</span></li><li><span class="evidence-kind">test</span><span class="evidence-label">check.mjs</span><span class="evidence-ref">core/core-frontend/tests/quality/s049-paste-reliability/check.mjs</span></li><li><span class="evidence-kind">document</span><span class="evidence-label">result-r002-417972aeec0d.json</span><span class="evidence-ref">.kym-tco/dataease-quality-remediation/sources/snapshots/result-r002-417972aeec0d.json</span></li><li><span class="evidence-kind">document</span><span class="evidence-label">review-r003-a3ef1353c67f.md</span><span class="evidence-ref">.kym-tco/dataease-quality-remediation/sources/snapshots/review-r003-a3ef1353c67f.md</span></li></ul>
+          <h3>Requirement row states（Coverage 跟踪行状态）</h3><table class="coverage-table"><thead><tr><th>Requirement row</th><th>类型</th><th>状态</th><th>来源</th><th>说明</th></tr></thead><tbody><tr><td>dispose_input_contract</td><td>input</td><td><span class="coverage-badge state-test_bound">测试边界</span></td><td>coverage_requirement</td><td>ref=inputs.dispose_input; 历史独立报告支持对应函数/真实Store或SFC适配/声明seam边界；本次未重跑产品，未证明当前浏览器、服务器保存重开、真实权限或所有数据库。</td></tr><tr><td>dispose_output_contract</td><td>output</td><td><span class="coverage-badge state-test_bound">测试边界</span></td><td>coverage_requirement</td><td>ref=outputs.dispose_output; 历史独立报告支持对应函数/真实Store或SFC适配/声明seam边界；本次未重跑产品，未证明当前浏览器、服务器保存重开、真实权限或所有数据库。</td></tr></tbody></table>
+          <h3>Requirement row completeness by category（Coverage 跟踪行完整性）</h3><table class="coverage-table"><thead><tr><th>Category</th><th>Rows present / total</th><th>Unknown row IDs</th></tr></thead><tbody><tr><td>Overall row completeness</td><td>2/2</td><td>无</td></tr><tr><td>Input row completeness</td><td>1/1</td><td>无</td></tr><tr><td>Output row completeness</td><td>1/1</td><td>无</td></tr><tr><td>Outcome row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Failure row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Metadata row completeness</td><td>0/0</td><td>无</td></tr></tbody></table>
+          <h3>Target Gap（未达要求）</h3><ul><li>仪表盘编辑链路可靠性与代码质量：降低后续修改漏修和测试误报的风险（当前 设计/合同，目标 有界 Runtime，lifecycle 不足: evidence_check:contract_defined, image:contract_defined, observation:contract_defined, process:contract_defined，validation posture 不足: evidence_check:not_validated, image:not_validated, observation:not_validated, process:not_validated，mandatory Coverage 跟踪行 状态不足: diagnostic_input_contract, diagnostic_output_contract, dispose_input_contract, dispose_output_contract, evidence_check_input_contract, evidence_check_output_contract, image_input_contract, image_output_contract, observation_input_contract, observation_output_contract, process_input_contract, process_output_contract, query_input_contract, query_output_contract, regression_input_contract, regression_output_contract）</li></ul>
+          <h3>明确缺口 / Missing mandatory requirement row IDs</h3><p class="empty">无</p>
+          <h3>Breadth coverage（广度）</h3><p>未声明（旧 proposal 兼容视图）</p>
+          <h3>Unknown Requirement row（尚未确认）</h3><p class="empty">无</p>
+          <h3>Not-started Requirement row（已确认未开始）</h3><p class="empty">无</p>
+        </div></div></details>
+            <details class="tsp-branch"><summary>Execution observations（执行观察）</summary><div class="branch-body"><p class="empty">无绑定 execution result；模型本身不表达当前执行状态。</p></div></details>
+          </div>
+          
+        </details><details id="node-query" class="tco-node" data-node-id="query" data-depth="2" data-node-kind="capability" data-coverage-state="test_bound" data-requirement-completeness="complete" data-profile-ids="quality_bi_01" open>
+          <summary><span class="node-title">重建查询配置</span><span class="summary-meta"><span class="coverage-badge state-test_bound">测试边界</span><span class="node-kind kind-capability">能力</span><span class="node-id">query</span></span></summary>
+          <div class="tsp-grid">
+            <details class="tsp-branch" open><summary>Topic</summary><div class="branch-body"><p>仪表盘编辑用户复制查询配置时，需要字段重绑正确且配置副本彼此独立。</p></div></details>
+            <details class="tsp-branch"><summary>Ref Info</summary><div class="branch-body"><ul><li>KYM statement: rule_query</li><li>KYM statement: dev_boundary</li><li>KYM statement: no_resume</li><li>KYM statement: quality_consistency</li><li>KYM statement: quality_maintenance</li></ul></div></details>
+            <details class="tsp-branch" open><summary>Scope</summary><div class="branch-body"><h3>Boundary included</h3><ol><li>用户可以获得以下处理：遵守原空关联合同，按结构比较对象，保留特殊自有键与数组顺序。</li></ol><h3>Boundary excluded</h3><ol><li>用户仍需在另行授权的任务中验证真实权限和未接线功能；完整产品和发布结果由其对应验收判断。</li></ol></div></details>
+            <details class="tsp-branch" open><summary>Purpose</summary><div class="branch-body"><p>帮助用户避免空输入崩溃、误判不兼容和修改副本影响原件。</p></div></details>
+            <details class="tsp-branch"><summary>Capability definition（能力定义）</summary><div class="branch-body"><dl class="semantic-kv">
+          <dt>Capability type</dt><dd>用户能力</dd>
+          <dt>Inputs</dt><dd><ul><li>query_input；字段关联、查询配置与目标字段映射；artifact_type=业务输入；required=True</li></ul></dd>
+          <dt>Outputs</dt><dd><ul><li>query_output；独立重建配置或结构化拒绝；artifact_type=业务结果；required=True</li></ul></dd>
+          <dt>Execution operation</dt><dd>execute</dd>
+          <dt>Materialized outputs</dt><dd><ul><li>query_output</li></ul></dd>
+          <dt>Validated outputs</dt><dd><p class="empty">无</p></dd>
+          <dt>Metadata requirements</dt><dd><p class="empty">无</p></dd>
+          <dt>Coverage requirements</dt><dd><ul><li>query_input_contract；category=input；ref=inputs.query_input；mandatory=True</li><li>query_output_contract；category=output；ref=outputs.query_output；mandatory=True</li></ul></dd>
+          <dt>Mandatory coverage requirements</dt><dd><ul><li>query_input_contract</li><li>query_output_contract</li></ul></dd>
+          <dt>Claim exclusions / forbidden claims</dt><dd><ul><li>query_authority_limit；category=coverage_acceptance；claim=候选能力模型不批准覆盖、产品验收或原Goal完成。；source_refs=no_resume, dev_boundary；rationale=用户要求先看覆盖与进度，原Goal暂停且原延期边界保留。</li></ul></dd>
+          <dt>Invariants</dt><dd><ul><li>遵守原空关联合同，按结构比较对象，保留特殊自有键与数组顺序。</li></ul></dd>
+          <dt>Witness artifacts</dt><dd><ul><li>query_witness</li></ul></dd>
+          <dt>Negative fixtures</dt><dd><ul><li>query_negative</li></ul></dd>
+          <dt>Traceability refs</dt><dd><ul><li>rule_query</li></ul></dd>
+          
+          <dt>Excluded outputs</dt><dd><p class="empty">无</p></dd>
+        </dl>
+        <h3>Decision semantics</h3><dl class="semantic-kv">
+          <dt>Type</dt><dd>业务处理</dd>
+          <dt>Decision input</dt><dd><ul><li>query_input</li></ul></dd>
+          <dt>Decision output</dt><dd><p class="empty">无</p></dd>
+          <dt>Terminal outcomes</dt><dd><p class="empty">无</p></dd>
+          <dt>Failure outcomes</dt><dd><p class="empty">无</p></dd>
+          <dt>Decision rules</dt><dd><ul><li>遵守原空关联合同，按结构比较对象，保留特殊自有键与数组顺序。</li></ul></dd>
+          <dt>Authority owner</dt><dd>DataEase编辑器</dd>
+        </dl></div></details>
+            <details class="tsp-branch"><summary>Coverage</summary><div class="branch-body"><div class="coverage-panel">
+          <dl class="coverage-kv">
+            <dt>Node kind</dt><dd>能力</dd>
+            <dt>Effective</dt><dd><span class="coverage-badge state-test_bound">测试边界</span></dd>
+            <dt>Direct</dt><dd>测试边界</dd>
+            <dt>Evidence peak</dt><dd><span class="coverage-badge state-test_bound">测试边界</span></dd>
+            <dt>Claim state</dt><dd><span class="coverage-badge state-test_bound">测试边界</span></dd>
+            <dt>Capability lifecycle</dt><dd>implemented</dd>
+            <dt>Validation posture</dt><dd>independently_validated</dd>
+            <dt>Resolution status</dt><dd>unresolved</dd>
+            <dt>Node target</dt><dd>仪表盘编辑链路可靠性与代码质量：有界 Runtime；仪表盘编辑链路可靠性与代码质量：有界 Runtime</dd>
+            <dt>Target mapping</dt><dd>仪表盘编辑链路可靠性与代码质量：让界面反馈、内部状态与保存结果一致；仪表盘编辑链路可靠性与代码质量：降低后续修改漏修和测试误报的风险</dd>
+            <dt>Requirement row completeness</dt><dd>2/2</dd>
+            <dt>达到目标状态的 Requirement row</dt><dd>0/2（目标 有界 Runtime）</dd>
+            <dt>Profile requirement</dt><dd>仪表盘编辑链路可靠性与代码质量：让界面反馈、内部状态与保存结果一致（Gap）；仪表盘编辑链路可靠性与代码质量：降低后续修改漏修和测试误报的风险（Gap）</dd>
+            <dt>Declared evidence</dt><dd>5</dd>
+            <dt>Verified gates</dt><dd>1</dd>
+            <dt>Candidate evidence</dt><dd>0</dd>
+          </dl>
+          <p class="claim-ceiling"><strong>Claim ceiling：</strong>历史独立报告支持对应函数/真实Store或SFC适配/声明seam边界；本次未重跑产品，未证明当前浏览器、服务器保存重开、真实权限或所有数据库。</p>
+          <div class="coverage-counts"><strong>Sub M：</strong><span class="muted">无</span></div>
+          <div class="coverage-counts"><strong>Requirement row：</strong> <span class="coverage-badge state-test_bound">测试边界</span><span class="count">2</span></div>
+          <h3>Evidence</h3><ul class="evidence-list"><li><span class="evidence-kind">document</span><span class="evidence-label">goal-5469426f4626.md</span><span class="evidence-ref">.kym-tco/dataease-quality-remediation/sources/snapshots/goal-5469426f4626.md</span></li><li><span class="evidence-kind">code</span><span class="evidence-label">query-select-rebuild.ts</span><span class="evidence-ref">core/core-frontend/src/custom-component/filter-copy/query-select-rebuild.ts</span></li><li><span class="evidence-kind">test</span><span class="evidence-label">check.mjs</span><span class="evidence-ref">core/core-frontend/tests/quality/s050-query-rebuild/check.mjs</span></li><li><span class="evidence-kind">document</span><span class="evidence-label">result-r002-5ed7bc7bcc85.json</span><span class="evidence-ref">.kym-tco/dataease-quality-remediation/sources/snapshots/result-r002-5ed7bc7bcc85.json</span></li><li><span class="evidence-kind">document</span><span class="evidence-label">review-r002-b1e6937a9e6e.md</span><span class="evidence-ref">.kym-tco/dataease-quality-remediation/sources/snapshots/review-r002-b1e6937a9e6e.md</span></li></ul>
+          <h3>Requirement row states（Coverage 跟踪行状态）</h3><table class="coverage-table"><thead><tr><th>Requirement row</th><th>类型</th><th>状态</th><th>来源</th><th>说明</th></tr></thead><tbody><tr><td>query_input_contract</td><td>input</td><td><span class="coverage-badge state-test_bound">测试边界</span></td><td>coverage_requirement</td><td>ref=inputs.query_input; 历史独立报告支持对应函数/真实Store或SFC适配/声明seam边界；本次未重跑产品，未证明当前浏览器、服务器保存重开、真实权限或所有数据库。</td></tr><tr><td>query_output_contract</td><td>output</td><td><span class="coverage-badge state-test_bound">测试边界</span></td><td>coverage_requirement</td><td>ref=outputs.query_output; 历史独立报告支持对应函数/真实Store或SFC适配/声明seam边界；本次未重跑产品，未证明当前浏览器、服务器保存重开、真实权限或所有数据库。</td></tr></tbody></table>
+          <h3>Requirement row completeness by category（Coverage 跟踪行完整性）</h3><table class="coverage-table"><thead><tr><th>Category</th><th>Rows present / total</th><th>Unknown row IDs</th></tr></thead><tbody><tr><td>Overall row completeness</td><td>2/2</td><td>无</td></tr><tr><td>Input row completeness</td><td>1/1</td><td>无</td></tr><tr><td>Output row completeness</td><td>1/1</td><td>无</td></tr><tr><td>Outcome row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Failure row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Metadata row completeness</td><td>0/0</td><td>无</td></tr></tbody></table>
+          <h3>Target Gap（未达要求）</h3><ul><li>仪表盘编辑链路可靠性与代码质量：让界面反馈、内部状态与保存结果一致（当前 设计/合同，目标 有界 Runtime，lifecycle 不足: persistence:contract_defined，validation posture 不足: map_query:producer_checked, persistence:not_validated，mandatory Coverage 跟踪行 状态不足: async_input_contract, async_output_contract, config_input_contract, config_output_contract, history_input_contract, history_output_contract, map_query_input_contract, map_query_output_contract, paste_input_contract, paste_output_contract, persistence_input_contract, persistence_output_contract, query_input_contract, query_output_contract, save_input_contract, save_output_contract）</li><li>仪表盘编辑链路可靠性与代码质量：降低后续修改漏修和测试误报的风险（当前 设计/合同，目标 有界 Runtime，lifecycle 不足: evidence_check:contract_defined, image:contract_defined, observation:contract_defined, process:contract_defined，validation posture 不足: evidence_check:not_validated, image:not_validated, observation:not_validated, process:not_validated，mandatory Coverage 跟踪行 状态不足: diagnostic_input_contract, diagnostic_output_contract, dispose_input_contract, dispose_output_contract, evidence_check_input_contract, evidence_check_output_contract, image_input_contract, image_output_contract, observation_input_contract, observation_output_contract, process_input_contract, process_output_contract, query_input_contract, query_output_contract, regression_input_contract, regression_output_contract）</li></ul>
+          <h3>明确缺口 / Missing mandatory requirement row IDs</h3><p class="empty">无</p>
+          <h3>Breadth coverage（广度）</h3><p>未声明（旧 proposal 兼容视图）</p>
+          <h3>Unknown Requirement row（尚未确认）</h3><p class="empty">无</p>
+          <h3>Not-started Requirement row（已确认未开始）</h3><p class="empty">无</p>
+        </div></div></details>
+            <details class="tsp-branch"><summary>Execution observations（执行观察）</summary><div class="branch-body"><p class="empty">无绑定 execution result；模型本身不表达当前执行状态。</p></div></details>
+          </div>
+          
+        </details><details id="node-async" class="tco-node" data-node-id="async" data-depth="2" data-node-kind="capability" data-coverage-state="test_bound" data-requirement-completeness="complete" data-profile-ids="quality_bi_01" open>
+          <summary><span class="node-title">更新异步可选值</span><span class="summary-meta"><span class="coverage-badge state-test_bound">测试边界</span><span class="node-kind kind-capability">能力</span><span class="node-id">async</span></span></summary>
+          <div class="tsp-grid">
+            <details class="tsp-branch" open><summary>Topic</summary><div class="branch-body"><p>仪表盘编辑用户快速切换目标、取消或卸载查询组件时，需要新状态不被旧响应覆盖。</p></div></details>
+            <details class="tsp-branch"><summary>Ref Info</summary><div class="branch-body"><ul><li>KYM statement: rule_async</li><li>KYM statement: dev_boundary</li><li>KYM statement: no_resume</li><li>KYM statement: quality_consistency</li></ul></div></details>
+            <details class="tsp-branch" open><summary>Scope</summary><div class="branch-body"><h3>Boundary included</h3><ol><li>用户可以获得以下处理：组件适配与纯模型分别保留支持范围，用共同事件预期约束刷新、取消与晚到结果。</li></ol><h3>Boundary excluded</h3><ol><li>用户仍需在另行授权的任务中验证真实权限和未接线功能；完整产品和发布结果由其对应验收判断。</li></ol></div></details>
+            <details class="tsp-branch" open><summary>Purpose</summary><div class="branch-body"><p>帮助用户避免选项串用和两套状态规则维护后分化。</p></div></details>
+            <details class="tsp-branch"><summary>Capability definition（能力定义）</summary><div class="branch-body"><dl class="semantic-kv">
+          <dt>Capability type</dt><dd>用户能力</dd>
+          <dt>Inputs</dt><dd><ul><li>async_input；选择变化、加载结果、取消与卸载事件；artifact_type=业务输入；required=True</li></ul></dd>
+          <dt>Outputs</dt><dd><ul><li>async_output；与当前请求身份一致的选项状态；artifact_type=业务结果；required=True</li></ul></dd>
+          <dt>Execution operation</dt><dd>execute</dd>
+          <dt>Materialized outputs</dt><dd><ul><li>async_output</li></ul></dd>
+          <dt>Validated outputs</dt><dd><p class="empty">无</p></dd>
+          <dt>Metadata requirements</dt><dd><p class="empty">无</p></dd>
+          <dt>Coverage requirements</dt><dd><ul><li>async_input_contract；category=input；ref=inputs.async_input；mandatory=True</li><li>async_output_contract；category=output；ref=outputs.async_output；mandatory=True</li></ul></dd>
+          <dt>Mandatory coverage requirements</dt><dd><ul><li>async_input_contract</li><li>async_output_contract</li></ul></dd>
+          <dt>Claim exclusions / forbidden claims</dt><dd><ul><li>async_authority_limit；category=coverage_acceptance；claim=候选能力模型不批准覆盖、产品验收或原Goal完成。；source_refs=no_resume, dev_boundary；rationale=用户要求先看覆盖与进度，原Goal暂停且原延期边界保留。</li></ul></dd>
+          <dt>Invariants</dt><dd><ul><li>组件适配与纯模型分别保留支持范围，用共同事件预期约束刷新、取消与晚到结果。</li></ul></dd>
+          <dt>Witness artifacts</dt><dd><ul><li>async_witness</li></ul></dd>
+          <dt>Negative fixtures</dt><dd><ul><li>async_negative</li></ul></dd>
+          <dt>Traceability refs</dt><dd><ul><li>rule_async</li></ul></dd>
+          
+          <dt>Excluded outputs</dt><dd><p class="empty">无</p></dd>
+        </dl>
+        <h3>Decision semantics</h3><dl class="semantic-kv">
+          <dt>Type</dt><dd>业务处理</dd>
+          <dt>Decision input</dt><dd><ul><li>async_input</li></ul></dd>
+          <dt>Decision output</dt><dd><p class="empty">无</p></dd>
+          <dt>Terminal outcomes</dt><dd><p class="empty">无</p></dd>
+          <dt>Failure outcomes</dt><dd><p class="empty">无</p></dd>
+          <dt>Decision rules</dt><dd><ul><li>组件适配与纯模型分别保留支持范围，用共同事件预期约束刷新、取消与晚到结果。</li></ul></dd>
+          <dt>Authority owner</dt><dd>DataEase编辑器</dd>
+        </dl></div></details>
+            <details class="tsp-branch"><summary>Coverage</summary><div class="branch-body"><div class="coverage-panel">
+          <dl class="coverage-kv">
+            <dt>Node kind</dt><dd>能力</dd>
+            <dt>Effective</dt><dd><span class="coverage-badge state-test_bound">测试边界</span></dd>
+            <dt>Direct</dt><dd>测试边界</dd>
+            <dt>Evidence peak</dt><dd><span class="coverage-badge state-test_bound">测试边界</span></dd>
+            <dt>Claim state</dt><dd><span class="coverage-badge state-test_bound">测试边界</span></dd>
+            <dt>Capability lifecycle</dt><dd>implemented</dd>
+            <dt>Validation posture</dt><dd>independently_validated</dd>
+            <dt>Resolution status</dt><dd>resolved</dd>
+            <dt>Node target</dt><dd>仪表盘编辑链路可靠性与代码质量：有界 Runtime</dd>
+            <dt>Target mapping</dt><dd>仪表盘编辑链路可靠性与代码质量：让界面反馈、内部状态与保存结果一致</dd>
+            <dt>Requirement row completeness</dt><dd>2/2</dd>
+            <dt>达到目标状态的 Requirement row</dt><dd>0/2（目标 有界 Runtime）</dd>
+            <dt>Profile requirement</dt><dd>仪表盘编辑链路可靠性与代码质量：让界面反馈、内部状态与保存结果一致（Gap）</dd>
+            <dt>Declared evidence</dt><dd>5</dd>
+            <dt>Verified gates</dt><dd>1</dd>
+            <dt>Candidate evidence</dt><dd>0</dd>
+          </dl>
+          <p class="claim-ceiling"><strong>Claim ceiling：</strong>历史独立报告支持对应函数/真实Store或SFC适配/声明seam边界；本次未重跑产品，未证明当前浏览器、服务器保存重开、真实权限或所有数据库。</p>
+          <div class="coverage-counts"><strong>Sub M：</strong><span class="muted">无</span></div>
+          <div class="coverage-counts"><strong>Requirement row：</strong> <span class="coverage-badge state-test_bound">测试边界</span><span class="count">2</span></div>
+          <h3>Evidence</h3><ul class="evidence-list"><li><span class="evidence-kind">document</span><span class="evidence-label">goal-5469426f4626.md</span><span class="evidence-ref">.kym-tco/dataease-quality-remediation/sources/snapshots/goal-5469426f4626.md</span></li><li><span class="evidence-kind">code</span><span class="evidence-label">query-single-select-session.ts</span><span class="evidence-ref">core/core-frontend/src/custom-component/filter-copy/query-single-select-session.ts</span></li><li><span class="evidence-kind">test</span><span class="evidence-label">check.mjs</span><span class="evidence-ref">core/core-frontend/tests/quality/s050-query-observation/check.mjs</span></li><li><span class="evidence-kind">document</span><span class="evidence-label">result-r002-5ed7bc7bcc85.json</span><span class="evidence-ref">.kym-tco/dataease-quality-remediation/sources/snapshots/result-r002-5ed7bc7bcc85.json</span></li><li><span class="evidence-kind">document</span><span class="evidence-label">review-r002-b1e6937a9e6e.md</span><span class="evidence-ref">.kym-tco/dataease-quality-remediation/sources/snapshots/review-r002-b1e6937a9e6e.md</span></li></ul>
+          <h3>Requirement row states（Coverage 跟踪行状态）</h3><table class="coverage-table"><thead><tr><th>Requirement row</th><th>类型</th><th>状态</th><th>来源</th><th>说明</th></tr></thead><tbody><tr><td>async_input_contract</td><td>input</td><td><span class="coverage-badge state-test_bound">测试边界</span></td><td>coverage_requirement</td><td>ref=inputs.async_input; 历史独立报告支持对应函数/真实Store或SFC适配/声明seam边界；本次未重跑产品，未证明当前浏览器、服务器保存重开、真实权限或所有数据库。</td></tr><tr><td>async_output_contract</td><td>output</td><td><span class="coverage-badge state-test_bound">测试边界</span></td><td>coverage_requirement</td><td>ref=outputs.async_output; 历史独立报告支持对应函数/真实Store或SFC适配/声明seam边界；本次未重跑产品，未证明当前浏览器、服务器保存重开、真实权限或所有数据库。</td></tr></tbody></table>
+          <h3>Requirement row completeness by category（Coverage 跟踪行完整性）</h3><table class="coverage-table"><thead><tr><th>Category</th><th>Rows present / total</th><th>Unknown row IDs</th></tr></thead><tbody><tr><td>Overall row completeness</td><td>2/2</td><td>无</td></tr><tr><td>Input row completeness</td><td>1/1</td><td>无</td></tr><tr><td>Output row completeness</td><td>1/1</td><td>无</td></tr><tr><td>Outcome row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Failure row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Metadata row completeness</td><td>0/0</td><td>无</td></tr></tbody></table>
+          <h3>Target Gap（未达要求）</h3><ul><li>仪表盘编辑链路可靠性与代码质量：让界面反馈、内部状态与保存结果一致（当前 设计/合同，目标 有界 Runtime，lifecycle 不足: persistence:contract_defined，validation posture 不足: map_query:producer_checked, persistence:not_validated，mandatory Coverage 跟踪行 状态不足: async_input_contract, async_output_contract, config_input_contract, config_output_contract, history_input_contract, history_output_contract, map_query_input_contract, map_query_output_contract, paste_input_contract, paste_output_contract, persistence_input_contract, persistence_output_contract, query_input_contract, query_output_contract, save_input_contract, save_output_contract）</li></ul>
+          <h3>明确缺口 / Missing mandatory requirement row IDs</h3><p class="empty">无</p>
+          <h3>Breadth coverage（广度）</h3><p>未声明（旧 proposal 兼容视图）</p>
+          <h3>Unknown Requirement row（尚未确认）</h3><p class="empty">无</p>
+          <h3>Not-started Requirement row（已确认未开始）</h3><p class="empty">无</p>
+        </div></div></details>
+            <details class="tsp-branch"><summary>Execution observations（执行观察）</summary><div class="branch-body"><p class="empty">无绑定 execution result；模型本身不表达当前执行状态。</p></div></details>
+          </div>
+          
+        </details><details id="node-diagnostic" class="tco-node" data-node-id="diagnostic" data-depth="2" data-node-kind="capability" data-coverage-state="test_bound" data-requirement-completeness="complete" data-profile-ids="quality_bi_01" open>
+          <summary><span class="node-title">按需查看粘贴诊断</span><span class="summary-meta"><span class="coverage-badge state-test_bound">测试边界</span><span class="node-kind kind-capability">能力</span><span class="node-id">diagnostic</span></span></summary>
+          <div class="tsp-grid">
+            <details class="tsp-branch" open><summary>Topic</summary><div class="branch-body"><p>测试维护用户查看复制粘贴问题时，需要详情及时可用，同时避免关闭面板仍反复复制大响应。</p></div></details>
+            <details class="tsp-branch"><summary>Ref Info</summary><div class="branch-body"><ul><li>KYM statement: rule_diagnostic</li><li>KYM statement: dev_boundary</li><li>KYM statement: no_resume</li><li>KYM statement: quality_maintenance</li></ul></div></details>
+            <details class="tsp-branch" open><summary>Scope</summary><div class="branch-body"><h3>Boundary included</h3><ol><li>用户可以获得以下处理：按修订缓存重型内容，按截止时间显示有效期，展开才生成详情并清理监听。</li></ol><h3>Boundary excluded</h3><ol><li>用户仍需在另行授权的任务中验证真实权限和未接线功能；完整产品和发布结果由其对应验收判断。</li></ol></div></details>
+            <details class="tsp-branch" open><summary>Purpose</summary><div class="branch-body"><p>帮助用户减少诊断自身造成的开销，并保持诊断信息新鲜。</p></div></details>
+            <details class="tsp-branch"><summary>Capability definition（能力定义）</summary><div class="branch-body"><dl class="semantic-kv">
+          <dt>Capability type</dt><dd>用户能力</dd>
+          <dt>Inputs</dt><dd><ul><li>diagnostic_input；剪贴板修订、截止时间、详情展开事件；artifact_type=业务输入；required=True</li></ul></dd>
+          <dt>Outputs</dt><dd><ul><li>diagnostic_output；按需诊断详情和有效期状态；artifact_type=业务结果；required=True</li></ul></dd>
+          <dt>Execution operation</dt><dd>execute</dd>
+          <dt>Materialized outputs</dt><dd><ul><li>diagnostic_output</li></ul></dd>
+          <dt>Validated outputs</dt><dd><p class="empty">无</p></dd>
+          <dt>Metadata requirements</dt><dd><p class="empty">无</p></dd>
+          <dt>Coverage requirements</dt><dd><ul><li>diagnostic_input_contract；category=input；ref=inputs.diagnostic_input；mandatory=True</li><li>diagnostic_output_contract；category=output；ref=outputs.diagnostic_output；mandatory=True</li></ul></dd>
+          <dt>Mandatory coverage requirements</dt><dd><ul><li>diagnostic_input_contract</li><li>diagnostic_output_contract</li></ul></dd>
+          <dt>Claim exclusions / forbidden claims</dt><dd><ul><li>diagnostic_authority_limit；category=coverage_acceptance；claim=候选能力模型不批准覆盖、产品验收或原Goal完成。；source_refs=no_resume, dev_boundary；rationale=用户要求先看覆盖与进度，原Goal暂停且原延期边界保留。</li></ul></dd>
+          <dt>Invariants</dt><dd><ul><li>按修订缓存重型内容，按截止时间显示有效期，展开才生成详情并清理监听。</li></ul></dd>
+          <dt>Witness artifacts</dt><dd><ul><li>diagnostic_witness</li></ul></dd>
+          <dt>Negative fixtures</dt><dd><ul><li>diagnostic_negative</li></ul></dd>
+          <dt>Traceability refs</dt><dd><ul><li>rule_diagnostic</li></ul></dd>
+          
+          <dt>Excluded outputs</dt><dd><p class="empty">无</p></dd>
+        </dl>
+        <h3>Decision semantics</h3><dl class="semantic-kv">
+          <dt>Type</dt><dd>业务处理</dd>
+          <dt>Decision input</dt><dd><ul><li>diagnostic_input</li></ul></dd>
+          <dt>Decision output</dt><dd><p class="empty">无</p></dd>
+          <dt>Terminal outcomes</dt><dd><p class="empty">无</p></dd>
+          <dt>Failure outcomes</dt><dd><p class="empty">无</p></dd>
+          <dt>Decision rules</dt><dd><ul><li>按修订缓存重型内容，按截止时间显示有效期，展开才生成详情并清理监听。</li></ul></dd>
+          <dt>Authority owner</dt><dd>DataEase编辑器</dd>
+        </dl></div></details>
+            <details class="tsp-branch"><summary>Coverage</summary><div class="branch-body"><div class="coverage-panel">
+          <dl class="coverage-kv">
+            <dt>Node kind</dt><dd>能力</dd>
+            <dt>Effective</dt><dd><span class="coverage-badge state-test_bound">测试边界</span></dd>
+            <dt>Direct</dt><dd>测试边界</dd>
+            <dt>Evidence peak</dt><dd><span class="coverage-badge state-test_bound">测试边界</span></dd>
+            <dt>Claim state</dt><dd><span class="coverage-badge state-test_bound">测试边界</span></dd>
+            <dt>Capability lifecycle</dt><dd>implemented</dd>
+            <dt>Validation posture</dt><dd>independently_validated</dd>
+            <dt>Resolution status</dt><dd>resolved</dd>
+            <dt>Node target</dt><dd>仪表盘编辑链路可靠性与代码质量：有界 Runtime</dd>
+            <dt>Target mapping</dt><dd>仪表盘编辑链路可靠性与代码质量：降低后续修改漏修和测试误报的风险</dd>
+            <dt>Requirement row completeness</dt><dd>2/2</dd>
+            <dt>达到目标状态的 Requirement row</dt><dd>0/2（目标 有界 Runtime）</dd>
+            <dt>Profile requirement</dt><dd>仪表盘编辑链路可靠性与代码质量：降低后续修改漏修和测试误报的风险（Gap）</dd>
+            <dt>Declared evidence</dt><dd>5</dd>
+            <dt>Verified gates</dt><dd>1</dd>
+            <dt>Candidate evidence</dt><dd>0</dd>
+          </dl>
+          <p class="claim-ceiling"><strong>Claim ceiling：</strong>历史独立报告支持对应函数/真实Store或SFC适配/声明seam边界；本次未重跑产品，未证明当前浏览器、服务器保存重开、真实权限或所有数据库。</p>
+          <div class="coverage-counts"><strong>Sub M：</strong><span class="muted">无</span></div>
+          <div class="coverage-counts"><strong>Requirement row：</strong> <span class="coverage-badge state-test_bound">测试边界</span><span class="count">2</span></div>
+          <h3>Evidence</h3><ul class="evidence-list"><li><span class="evidence-kind">document</span><span class="evidence-label">goal-5469426f4626.md</span><span class="evidence-ref">.kym-tco/dataease-quality-remediation/sources/snapshots/goal-5469426f4626.md</span></li><li><span class="evidence-kind">code</span><span class="evidence-label">useChartFilterCopyMvp.ts</span><span class="evidence-ref">core/core-frontend/src/views/chart/components/editor/filter/useChartFilterCopyMvp.ts</span></li><li><span class="evidence-kind">test</span><span class="evidence-label">check.mjs</span><span class="evidence-ref">core/core-frontend/tests/quality/s051-diagnostic-cost/check.mjs</span></li><li><span class="evidence-kind">document</span><span class="evidence-label">result-r001-a2609db7306c.json</span><span class="evidence-ref">.kym-tco/dataease-quality-remediation/sources/snapshots/result-r001-a2609db7306c.json</span></li><li><span class="evidence-kind">document</span><span class="evidence-label">review-r002-210ff4b9dafa.md</span><span class="evidence-ref">.kym-tco/dataease-quality-remediation/sources/snapshots/review-r002-210ff4b9dafa.md</span></li></ul>
+          <h3>Requirement row states（Coverage 跟踪行状态）</h3><table class="coverage-table"><thead><tr><th>Requirement row</th><th>类型</th><th>状态</th><th>来源</th><th>说明</th></tr></thead><tbody><tr><td>diagnostic_input_contract</td><td>input</td><td><span class="coverage-badge state-test_bound">测试边界</span></td><td>coverage_requirement</td><td>ref=inputs.diagnostic_input; 历史独立报告支持对应函数/真实Store或SFC适配/声明seam边界；本次未重跑产品，未证明当前浏览器、服务器保存重开、真实权限或所有数据库。</td></tr><tr><td>diagnostic_output_contract</td><td>output</td><td><span class="coverage-badge state-test_bound">测试边界</span></td><td>coverage_requirement</td><td>ref=outputs.diagnostic_output; 历史独立报告支持对应函数/真实Store或SFC适配/声明seam边界；本次未重跑产品，未证明当前浏览器、服务器保存重开、真实权限或所有数据库。</td></tr></tbody></table>
+          <h3>Requirement row completeness by category（Coverage 跟踪行完整性）</h3><table class="coverage-table"><thead><tr><th>Category</th><th>Rows present / total</th><th>Unknown row IDs</th></tr></thead><tbody><tr><td>Overall row completeness</td><td>2/2</td><td>无</td></tr><tr><td>Input row completeness</td><td>1/1</td><td>无</td></tr><tr><td>Output row completeness</td><td>1/1</td><td>无</td></tr><tr><td>Outcome row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Failure row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Metadata row completeness</td><td>0/0</td><td>无</td></tr></tbody></table>
+          <h3>Target Gap（未达要求）</h3><ul><li>仪表盘编辑链路可靠性与代码质量：降低后续修改漏修和测试误报的风险（当前 设计/合同，目标 有界 Runtime，lifecycle 不足: evidence_check:contract_defined, image:contract_defined, observation:contract_defined, process:contract_defined，validation posture 不足: evidence_check:not_validated, image:not_validated, observation:not_validated, process:not_validated，mandatory Coverage 跟踪行 状态不足: diagnostic_input_contract, diagnostic_output_contract, dispose_input_contract, dispose_output_contract, evidence_check_input_contract, evidence_check_output_contract, image_input_contract, image_output_contract, observation_input_contract, observation_output_contract, process_input_contract, process_output_contract, query_input_contract, query_output_contract, regression_input_contract, regression_output_contract）</li></ul>
+          <h3>明确缺口 / Missing mandatory requirement row IDs</h3><p class="empty">无</p>
+          <h3>Breadth coverage（广度）</h3><p>未声明（旧 proposal 兼容视图）</p>
+          <h3>Unknown Requirement row（尚未确认）</h3><p class="empty">无</p>
+          <h3>Not-started Requirement row（已确认未开始）</h3><p class="empty">无</p>
+        </div></div></details>
+            <details class="tsp-branch"><summary>Execution observations（执行观察）</summary><div class="branch-body"><p class="empty">无绑定 execution result；模型本身不表达当前执行状态。</p></div></details>
+          </div>
+          
+        </details><details id="node-persistence" class="tco-node" data-node-id="persistence" data-depth="2" data-node-kind="capability" data-coverage-state="design_only" data-requirement-completeness="complete" data-profile-ids="quality_bi_01" open>
+          <summary><span class="node-title">重新打开已保存配置</span><span class="summary-meta"><span class="coverage-badge state-design_only">设计/合同</span><span class="node-kind kind-capability">能力</span><span class="node-id">persistence</span></span></summary>
+          <div class="tsp-grid">
+            <details class="tsp-branch" open><summary>Topic</summary><div class="branch-body"><p>仪表盘编辑用户保存并离开仪表盘后，需要重开仍得到先前保存的配置与结果。</p></div></details>
+            <details class="tsp-branch"><summary>Ref Info</summary><div class="branch-body"><ul><li>KYM statement: rule_persistence</li><li>KYM statement: dev_boundary</li><li>KYM statement: no_resume</li><li>KYM statement: quality_consistency</li></ul></div></details>
+            <details class="tsp-branch" open><summary>Scope</summary><div class="branch-body"><h3>Boundary included</h3><ol><li>用户可以获得以下处理：通过同一资源的保存和重新读取确认配置、过滤语义与结果一致。</li></ol><h3>Boundary excluded</h3><ol><li>用户仍需在另行授权的任务中验证真实权限和未接线功能；完整产品和发布结果由其对应验收判断。</li></ol></div></details>
+            <details class="tsp-branch" open><summary>Purpose</summary><div class="branch-body"><p>帮助用户避免界面提示成功但重新打开后配置丢失。</p></div></details>
+            <details class="tsp-branch"><summary>Capability definition（能力定义）</summary><div class="branch-body"><dl class="semantic-kv">
+          <dt>Capability type</dt><dd>用户能力</dd>
+          <dt>Inputs</dt><dd><ul><li>persistence_input；保存后的资源身份与再次加载动作；artifact_type=业务输入；required=True</li></ul></dd>
+          <dt>Outputs</dt><dd><ul><li>persistence_output；重开后的配置与查询结果；artifact_type=业务结果；required=True</li></ul></dd>
+          <dt>Execution operation</dt><dd>execute</dd>
+          <dt>Materialized outputs</dt><dd><ul><li>persistence_output</li></ul></dd>
+          <dt>Validated outputs</dt><dd><p class="empty">无</p></dd>
+          <dt>Metadata requirements</dt><dd><p class="empty">无</p></dd>
+          <dt>Coverage requirements</dt><dd><ul><li>persistence_input_contract；category=input；ref=inputs.persistence_input；mandatory=True</li><li>persistence_output_contract；category=output；ref=outputs.persistence_output；mandatory=True</li></ul></dd>
+          <dt>Mandatory coverage requirements</dt><dd><ul><li>persistence_input_contract</li><li>persistence_output_contract</li></ul></dd>
+          <dt>Claim exclusions / forbidden claims</dt><dd><ul><li>persistence_authority_limit；category=coverage_acceptance；claim=候选能力模型不批准覆盖、产品验收或原Goal完成。；source_refs=no_resume, dev_boundary；rationale=用户要求先看覆盖与进度，原Goal暂停且原延期边界保留。</li></ul></dd>
+          <dt>Invariants</dt><dd><ul><li>通过同一资源的保存和重新读取确认配置、过滤语义与结果一致。</li></ul></dd>
+          <dt>Witness artifacts</dt><dd><ul><li>persistence_witness</li></ul></dd>
+          <dt>Negative fixtures</dt><dd><ul><li>persistence_negative</li></ul></dd>
+          <dt>Traceability refs</dt><dd><ul><li>rule_persistence</li></ul></dd>
+          
+          <dt>Excluded outputs</dt><dd><p class="empty">无</p></dd>
+        </dl>
+        <h3>Decision semantics</h3><dl class="semantic-kv">
+          <dt>Type</dt><dd>业务处理</dd>
+          <dt>Decision input</dt><dd><ul><li>persistence_input</li></ul></dd>
+          <dt>Decision output</dt><dd><p class="empty">无</p></dd>
+          <dt>Terminal outcomes</dt><dd><p class="empty">无</p></dd>
+          <dt>Failure outcomes</dt><dd><p class="empty">无</p></dd>
+          <dt>Decision rules</dt><dd><ul><li>通过同一资源的保存和重新读取确认配置、过滤语义与结果一致。</li></ul></dd>
+          <dt>Authority owner</dt><dd>DataEase编辑器</dd>
+        </dl></div></details>
+            <details class="tsp-branch"><summary>Coverage</summary><div class="branch-body"><div class="coverage-panel">
+          <dl class="coverage-kv">
+            <dt>Node kind</dt><dd>能力</dd>
+            <dt>Effective</dt><dd><span class="coverage-badge state-design_only">设计/合同</span></dd>
+            <dt>Direct</dt><dd>设计/合同</dd>
+            <dt>Evidence peak</dt><dd><span class="coverage-badge state-design_only">设计/合同</span></dd>
+            <dt>Claim state</dt><dd><span class="coverage-badge state-design_only">设计/合同</span></dd>
+            <dt>Capability lifecycle</dt><dd>contract_defined</dd>
+            <dt>Validation posture</dt><dd>not_validated</dd>
+            <dt>Resolution status</dt><dd>unresolved</dd>
+            <dt>Node target</dt><dd>仪表盘编辑链路可靠性与代码质量：有界 Runtime</dd>
+            <dt>Target mapping</dt><dd>仪表盘编辑链路可靠性与代码质量：让界面反馈、内部状态与保存结果一致</dd>
+            <dt>Requirement row completeness</dt><dd>2/2</dd>
+            <dt>达到目标状态的 Requirement row</dt><dd>0/2（目标 有界 Runtime）</dd>
+            <dt>Profile requirement</dt><dd>仪表盘编辑链路可靠性与代码质量：让界面反馈、内部状态与保存结果一致（Gap）</dd>
+            <dt>Declared evidence</dt><dd>2</dd>
+            <dt>Verified gates</dt><dd>1</dd>
+            <dt>Candidate evidence</dt><dd>0</dd>
+          </dl>
+          <p class="claim-ceiling"><strong>Claim ceiling：</strong>目标行为已有合同/设计，不代表本轮缺陷已修复；旧工具仍可能有部分能力，修复效果和当前可复用覆盖尚未证实。</p>
+          <div class="coverage-counts"><strong>Sub M：</strong><span class="muted">无</span></div>
+          <div class="coverage-counts"><strong>Requirement row：</strong> <span class="coverage-badge state-design_only">设计/合同</span><span class="count">2</span></div>
+          <h3>Evidence</h3><ul class="evidence-list"><li><span class="evidence-kind">document</span><span class="evidence-label">goal-5469426f4626.md</span><span class="evidence-ref">.kym-tco/dataease-quality-remediation/sources/snapshots/goal-5469426f4626.md</span></li><li><span class="evidence-kind">document</span><span class="evidence-label">progress-803db60e9b2c.md</span><span class="evidence-ref">.kym-tco/dataease-quality-remediation/sources/snapshots/progress-803db60e9b2c.md</span></li></ul>
+          <h3>Requirement row states（Coverage 跟踪行状态）</h3><table class="coverage-table"><thead><tr><th>Requirement row</th><th>类型</th><th>状态</th><th>来源</th><th>说明</th></tr></thead><tbody><tr><td>persistence_input_contract</td><td>input</td><td><span class="coverage-badge state-design_only">设计/合同</span></td><td>coverage_requirement</td><td>ref=inputs.persistence_input; 目标行为已有合同/设计，不代表本轮缺陷已修复；旧工具仍可能有部分能力，修复效果和当前可复用覆盖尚未证实。</td></tr><tr><td>persistence_output_contract</td><td>output</td><td><span class="coverage-badge state-design_only">设计/合同</span></td><td>coverage_requirement</td><td>ref=outputs.persistence_output; 目标行为已有合同/设计，不代表本轮缺陷已修复；旧工具仍可能有部分能力，修复效果和当前可复用覆盖尚未证实。</td></tr></tbody></table>
+          <h3>Requirement row completeness by category（Coverage 跟踪行完整性）</h3><table class="coverage-table"><thead><tr><th>Category</th><th>Rows present / total</th><th>Unknown row IDs</th></tr></thead><tbody><tr><td>Overall row completeness</td><td>2/2</td><td>无</td></tr><tr><td>Input row completeness</td><td>1/1</td><td>无</td></tr><tr><td>Output row completeness</td><td>1/1</td><td>无</td></tr><tr><td>Outcome row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Failure row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Metadata row completeness</td><td>0/0</td><td>无</td></tr></tbody></table>
+          <h3>Target Gap（未达要求）</h3><ul><li>仪表盘编辑链路可靠性与代码质量：让界面反馈、内部状态与保存结果一致（当前 设计/合同，目标 有界 Runtime，lifecycle 不足: persistence:contract_defined，validation posture 不足: map_query:producer_checked, persistence:not_validated，mandatory Coverage 跟踪行 状态不足: async_input_contract, async_output_contract, config_input_contract, config_output_contract, history_input_contract, history_output_contract, map_query_input_contract, map_query_output_contract, paste_input_contract, paste_output_contract, persistence_input_contract, persistence_output_contract, query_input_contract, query_output_contract, save_input_contract, save_output_contract）</li></ul>
+          <h3>明确缺口 / Missing mandatory requirement row IDs</h3><p class="empty">无</p>
+          <h3>Breadth coverage（广度）</h3><p>未声明（旧 proposal 兼容视图）</p>
+          <h3>Unknown Requirement row（尚未确认）</h3><p class="empty">无</p>
+          <h3>Not-started Requirement row（已确认未开始）</h3><p class="empty">无</p>
+        </div></div></details>
+            <details class="tsp-branch"><summary>Execution observations（执行观察）</summary><div class="branch-body"><p class="empty">无绑定 execution result；模型本身不表达当前执行状态。</p></div></details>
+          </div>
+          
+        </details><details id="node-map_query" class="tco-node" data-node-id="map_query" data-depth="2" data-node-kind="capability" data-coverage-state="test_bound" data-requirement-completeness="complete" data-profile-ids="quality_bi_01" open>
+          <summary><span class="node-title">执行地图过滤查询</span><span class="summary-meta"><span class="coverage-badge state-test_bound">测试边界</span><span class="node-kind kind-capability">能力</span><span class="node-id">map_query</span></span></summary>
+          <div class="tsp-grid">
+            <details class="tsp-branch" open><summary>Topic</summary><div class="branch-body"><p>仪表盘编辑用户查看地图数据时，需要聚合和明细结果遵守相同过滤条件。</p></div></details>
+            <details class="tsp-branch"><summary>Ref Info</summary><div class="branch-body"><ul><li>KYM statement: rule_map_query</li><li>KYM statement: dev_boundary</li><li>KYM statement: no_resume</li><li>KYM statement: quality_consistency</li></ul></div></details>
+            <details class="tsp-branch" open><summary>Scope</summary><div class="branch-body"><h3>Boundary included</h3><ol><li>用户可以获得以下处理：地图真实查询处理保留筛选、聚合、明细与方言信息继承。</li></ol><h3>Boundary excluded</h3><ol><li>用户仍需在另行授权的任务中验证真实权限和未接线功能；完整产品和发布结果由其对应验收判断。</li></ol></div></details>
+            <details class="tsp-branch" open><summary>Purpose</summary><div class="branch-body"><p>帮助用户避免地图展示结果与过滤预期不一致。</p></div></details>
+            <details class="tsp-branch"><summary>Capability definition（能力定义）</summary><div class="branch-body"><dl class="semantic-kv">
+          <dt>Capability type</dt><dd>用户能力</dd>
+          <dt>Inputs</dt><dd><ul><li>map_query_input；地图字段、过滤条件、数据与方言上下文；artifact_type=业务输入；required=True</li></ul></dd>
+          <dt>Outputs</dt><dd><ul><li>map_query_output；过滤后的聚合与明细结果；artifact_type=业务结果；required=True</li></ul></dd>
+          <dt>Execution operation</dt><dd>execute</dd>
+          <dt>Materialized outputs</dt><dd><ul><li>map_query_output</li></ul></dd>
+          <dt>Validated outputs</dt><dd><p class="empty">无</p></dd>
+          <dt>Metadata requirements</dt><dd><p class="empty">无</p></dd>
+          <dt>Coverage requirements</dt><dd><ul><li>map_query_input_contract；category=input；ref=inputs.map_query_input；mandatory=True</li><li>map_query_output_contract；category=output；ref=outputs.map_query_output；mandatory=True</li></ul></dd>
+          <dt>Mandatory coverage requirements</dt><dd><ul><li>map_query_input_contract</li><li>map_query_output_contract</li></ul></dd>
+          <dt>Claim exclusions / forbidden claims</dt><dd><ul><li>map_query_authority_limit；category=coverage_acceptance；claim=候选能力模型不批准覆盖、产品验收或原Goal完成。；source_refs=no_resume, dev_boundary；rationale=用户要求先看覆盖与进度，原Goal暂停且原延期边界保留。</li></ul></dd>
+          <dt>Invariants</dt><dd><ul><li>地图真实查询处理保留筛选、聚合、明细与方言信息继承。</li></ul></dd>
+          <dt>Witness artifacts</dt><dd><ul><li>map_query_witness</li></ul></dd>
+          <dt>Negative fixtures</dt><dd><ul><li>map_query_negative</li></ul></dd>
+          <dt>Traceability refs</dt><dd><ul><li>rule_map_query</li></ul></dd>
+          
+          <dt>Excluded outputs</dt><dd><p class="empty">无</p></dd>
+        </dl>
+        <h3>Decision semantics</h3><dl class="semantic-kv">
+          <dt>Type</dt><dd>业务处理</dd>
+          <dt>Decision input</dt><dd><ul><li>map_query_input</li></ul></dd>
+          <dt>Decision output</dt><dd><p class="empty">无</p></dd>
+          <dt>Terminal outcomes</dt><dd><p class="empty">无</p></dd>
+          <dt>Failure outcomes</dt><dd><p class="empty">无</p></dd>
+          <dt>Decision rules</dt><dd><ul><li>地图真实查询处理保留筛选、聚合、明细与方言信息继承。</li></ul></dd>
+          <dt>Authority owner</dt><dd>DataEase编辑器</dd>
+        </dl></div></details>
+            <details class="tsp-branch"><summary>Coverage</summary><div class="branch-body"><div class="coverage-panel">
+          <dl class="coverage-kv">
+            <dt>Node kind</dt><dd>能力</dd>
+            <dt>Effective</dt><dd><span class="coverage-badge state-test_bound">测试边界</span></dd>
+            <dt>Direct</dt><dd>测试边界</dd>
+            <dt>Evidence peak</dt><dd><span class="coverage-badge state-test_bound">测试边界</span></dd>
+            <dt>Claim state</dt><dd><span class="coverage-badge state-test_bound">测试边界</span></dd>
+            <dt>Capability lifecycle</dt><dd>implemented</dd>
+            <dt>Validation posture</dt><dd>producer_checked</dd>
+            <dt>Resolution status</dt><dd>unresolved</dd>
+            <dt>Node target</dt><dd>仪表盘编辑链路可靠性与代码质量：有界 Runtime</dd>
+            <dt>Target mapping</dt><dd>仪表盘编辑链路可靠性与代码质量：让界面反馈、内部状态与保存结果一致</dd>
+            <dt>Requirement row completeness</dt><dd>2/2</dd>
+            <dt>达到目标状态的 Requirement row</dt><dd>0/2（目标 有界 Runtime）</dd>
+            <dt>Profile requirement</dt><dd>仪表盘编辑链路可靠性与代码质量：让界面反馈、内部状态与保存结果一致（Gap）</dd>
+            <dt>Declared evidence</dt><dd>3</dd>
+            <dt>Verified gates</dt><dd>1</dd>
+            <dt>Candidate evidence</dt><dd>0</dd>
+          </dl>
+          <p class="claim-ceiling"><strong>Claim ceiling：</strong>已有真实Handler+合成H2本地回归源码，静态读取支持该测试边界；本次未执行，历史真实库材料未逐列重核，干净检出可得性另核。</p>
+          <div class="coverage-counts"><strong>Sub M：</strong><span class="muted">无</span></div>
+          <div class="coverage-counts"><strong>Requirement row：</strong> <span class="coverage-badge state-test_bound">测试边界</span><span class="count">2</span></div>
+          <h3>Evidence</h3><ul class="evidence-list"><li><span class="evidence-kind">document</span><span class="evidence-label">goal-5469426f4626.md</span><span class="evidence-ref">.kym-tco/dataease-quality-remediation/sources/snapshots/goal-5469426f4626.md</span></li><li><span class="evidence-kind">code</span><span class="evidence-label">SymbolicMapHandler.java</span><span class="evidence-ref">core/core-backend/src/main/java/io/dataease/chart/charts/impl/map/SymbolicMapHandler.java</span></li><li><span class="evidence-kind">test</span><span class="evidence-label">SymbolicMapFilterRegression.java</span><span class="evidence-ref">core/core-backend/src/test/java/io/dataease/chart/charts/impl/map/SymbolicMapFilterRegression.java</span></li></ul>
+          <h3>Requirement row states（Coverage 跟踪行状态）</h3><table class="coverage-table"><thead><tr><th>Requirement row</th><th>类型</th><th>状态</th><th>来源</th><th>说明</th></tr></thead><tbody><tr><td>map_query_input_contract</td><td>input</td><td><span class="coverage-badge state-test_bound">测试边界</span></td><td>coverage_requirement</td><td>ref=inputs.map_query_input; 已有真实Handler+合成H2本地回归源码，静态读取支持该测试边界；本次未执行，历史真实库材料未逐列重核，干净检出可得性另核。</td></tr><tr><td>map_query_output_contract</td><td>output</td><td><span class="coverage-badge state-test_bound">测试边界</span></td><td>coverage_requirement</td><td>ref=outputs.map_query_output; 已有真实Handler+合成H2本地回归源码，静态读取支持该测试边界；本次未执行，历史真实库材料未逐列重核，干净检出可得性另核。</td></tr></tbody></table>
+          <h3>Requirement row completeness by category（Coverage 跟踪行完整性）</h3><table class="coverage-table"><thead><tr><th>Category</th><th>Rows present / total</th><th>Unknown row IDs</th></tr></thead><tbody><tr><td>Overall row completeness</td><td>2/2</td><td>无</td></tr><tr><td>Input row completeness</td><td>1/1</td><td>无</td></tr><tr><td>Output row completeness</td><td>1/1</td><td>无</td></tr><tr><td>Outcome row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Failure row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Metadata row completeness</td><td>0/0</td><td>无</td></tr></tbody></table>
+          <h3>Target Gap（未达要求）</h3><ul><li>仪表盘编辑链路可靠性与代码质量：让界面反馈、内部状态与保存结果一致（当前 设计/合同，目标 有界 Runtime，lifecycle 不足: persistence:contract_defined，validation posture 不足: map_query:producer_checked, persistence:not_validated，mandatory Coverage 跟踪行 状态不足: async_input_contract, async_output_contract, config_input_contract, config_output_contract, history_input_contract, history_output_contract, map_query_input_contract, map_query_output_contract, paste_input_contract, paste_output_contract, persistence_input_contract, persistence_output_contract, query_input_contract, query_output_contract, save_input_contract, save_output_contract）</li></ul>
+          <h3>明确缺口 / Missing mandatory requirement row IDs</h3><p class="empty">无</p>
+          <h3>Breadth coverage（广度）</h3><p>未声明（旧 proposal 兼容视图）</p>
+          <h3>Unknown Requirement row（尚未确认）</h3><p class="empty">无</p>
+          <h3>Not-started Requirement row（已确认未开始）</h3><p class="empty">无</p>
+        </div></div></details>
+            <details class="tsp-branch"><summary>Execution observations（执行观察）</summary><div class="branch-body"><p class="empty">无绑定 execution result；模型本身不表达当前执行状态。</p></div></details>
+          </div>
+          
+        </details></div></details>
+        </details><details id="node-tools" class="tco-node" data-node-id="tools" data-depth="1" data-node-kind="group" data-coverage-state="unknown" data-requirement-completeness="empty" data-profile-ids="" open>
+          <summary><span class="node-title">回归与观察工具</span><span class="summary-meta"><span class="coverage-badge state-unknown">聚合：未知</span><span class="node-kind kind-group">功能域</span><span class="node-id">tools</span></span></summary>
+          <div class="tsp-grid">
+            <details class="tsp-branch" open><summary>Topic</summary><div class="branch-body"><p>维护者需要复用既有场景，并可靠识别测试或工具失败。</p></div></details>
+            <details class="tsp-branch"><summary>Ref Info</summary><div class="branch-body"><ul><li>KYM statement: rule_regression</li></ul></div></details>
+            <details class="tsp-branch" open><summary>Scope</summary><div class="branch-body"><h3>Boundary included</h3><ol><li>提供回归入口、项目观察、退出结果、图片与证据检查。</li></ol><h3>Boundary excluded</h3><ol><li>通用浏览器、图片格式和调度平台由成熟工具提供。</li></ol></div></details>
+            <details class="tsp-branch" open><summary>Purpose</summary><div class="branch-body"><p>降低维护成本和错误绿灯风险。</p></div></details>
+            
+            <details class="tsp-branch"><summary>Coverage</summary><div class="branch-body"><div class="coverage-panel">
+          <dl class="coverage-kv">
+            <dt>Node kind</dt><dd>功能域</dd>
+            <dt>Effective</dt><dd><span class="coverage-badge state-unknown">聚合：未知</span></dd>
+            <dt>Direct</dt><dd>不适用（功能域不拥有直接实现状态）</dd>
+            <dt>Evidence peak</dt><dd><span class="coverage-badge state-unknown">未知</span></dd>
+            <dt>Claim state</dt><dd><span class="coverage-badge state-unknown">未知</span></dd>
+            <dt>Capability lifecycle</dt><dd>不适用（功能域）</dd>
+            <dt>Validation posture</dt><dd>不适用（功能域）</dd>
+            <dt>Resolution status</dt><dd>不适用（功能域）</dd>
+            <dt>Node target</dt><dd>不适用（按子 M 汇总）</dd>
+            <dt>Target mapping</dt><dd>无直接 Target requirement</dd>
+            <dt>Requirement row completeness</dt><dd>0/0</dd>
+            <dt>达到目标状态的 Requirement row</dt><dd>N/A（未评估或无直接 Target requirement）</dd>
+            <dt>Profile requirement</dt><dd>无直接 Target requirement</dd>
+            <dt>Declared evidence</dt><dd>0</dd>
+            <dt>Verified gates</dt><dd>0</dd>
+            <dt>Candidate evidence</dt><dd>0</dd>
+          </dl>
+          <p class="claim-ceiling"><strong>Claim ceiling：</strong>聚合节点只显示子 M 的保守汇总，不产生独立实现声明。</p>
+          <div class="coverage-counts"><strong>Sub M：</strong> <span class="coverage-badge state-design_only">设计/合同</span><span class="count">4</span> <span class="coverage-badge state-test_bound">测试边界</span><span class="count">1</span></div>
+          <div class="coverage-counts"><strong>Requirement row：</strong><span class="muted">无</span></div>
+          <h3>Evidence</h3><p class="empty">暂无人工确认的 repo evidence。</p>
+          <h3>Requirement row states（Coverage 跟踪行状态）</h3><p class="empty">无 Requirement row。</p>
+          <h3>Requirement row completeness by category（Coverage 跟踪行完整性）</h3><table class="coverage-table"><thead><tr><th>Category</th><th>Rows present / total</th><th>Unknown row IDs</th></tr></thead><tbody><tr><td>Overall row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Input row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Output row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Outcome row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Failure row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Metadata row completeness</td><td>0/0</td><td>无</td></tr></tbody></table>
+          <h3>Target Gap（未达要求）</h3><p class="empty">无</p>
+          <h3>明确缺口 / Missing mandatory requirement row IDs</h3><p class="empty">无</p>
+          <h3>Breadth coverage（广度）</h3><p>未声明（旧 proposal 兼容视图）</p>
+          <h3>Unknown Requirement row（尚未确认）</h3><p class="empty">无</p>
+          <h3>Not-started Requirement row（已确认未开始）</h3><p class="empty">无</p>
+        </div></div></details>
+            
+          </div>
+          <details class="subfeatures" open><summary>Sub M</summary><div class="children"><details id="node-regression" class="tco-node" data-node-id="regression" data-depth="2" data-node-kind="capability" data-coverage-state="test_bound" data-requirement-completeness="complete" data-profile-ids="quality_bi_01" open>
+          <summary><span class="node-title">执行可信回归检查</span><span class="summary-meta"><span class="coverage-badge state-test_bound">测试边界</span><span class="node-kind kind-capability">能力</span><span class="node-id">regression</span></span></summary>
+          <div class="tsp-grid">
+            <details class="tsp-branch" open><summary>Topic</summary><div class="branch-body"><p>回归维护用户修改代码后，需要失败真实传播且各次运行环境独立。</p></div></details>
+            <details class="tsp-branch"><summary>Ref Info</summary><div class="branch-body"><ul><li>KYM statement: rule_regression</li><li>KYM statement: dev_boundary</li><li>KYM statement: no_resume</li><li>KYM statement: quality_maintenance</li></ul></div></details>
+            <details class="tsp-branch" open><summary>Scope</summary><div class="branch-body"><h3>Boundary included</h3><ol><li>用户可以获得以下处理：实际观察副作用，检查类型正反例，隔离临时文件与全局对象，并给出维护入口。</li></ol><h3>Boundary excluded</h3><ol><li>用户仍需在另行授权的任务中验证真实权限和未接线功能；完整产品和发布结果由其对应验收判断。</li></ol></div></details>
+            <details class="tsp-branch" open><summary>Purpose</summary><div class="branch-body"><p>帮助用户避免测试只证明自己设定的预期或因无关错误假通过。</p></div></details>
+            <details class="tsp-branch"><summary>Capability definition（能力定义）</summary><div class="branch-body"><dl class="semantic-kv">
+          <dt>Capability type</dt><dd>维护能力</dd>
+          <dt>Inputs</dt><dd><ul><li>regression_input；用例、源码身份、类型样例与临时环境；artifact_type=业务输入；required=True</li></ul></dd>
+          <dt>Outputs</dt><dd><ul><li>regression_output；实际断言结果与非零失败退出；artifact_type=业务结果；required=True</li></ul></dd>
+          <dt>Execution operation</dt><dd>execute</dd>
+          <dt>Materialized outputs</dt><dd><ul><li>regression_output</li></ul></dd>
+          <dt>Validated outputs</dt><dd><p class="empty">无</p></dd>
+          <dt>Metadata requirements</dt><dd><p class="empty">无</p></dd>
+          <dt>Coverage requirements</dt><dd><ul><li>regression_input_contract；category=input；ref=inputs.regression_input；mandatory=True</li><li>regression_output_contract；category=output；ref=outputs.regression_output；mandatory=True</li></ul></dd>
+          <dt>Mandatory coverage requirements</dt><dd><ul><li>regression_input_contract</li><li>regression_output_contract</li></ul></dd>
+          <dt>Claim exclusions / forbidden claims</dt><dd><ul><li>regression_authority_limit；category=coverage_acceptance；claim=候选能力模型不批准覆盖、产品验收或原Goal完成。；source_refs=no_resume, dev_boundary；rationale=用户要求先看覆盖与进度，原Goal暂停且原延期边界保留。</li></ul></dd>
+          <dt>Invariants</dt><dd><ul><li>实际观察副作用，检查类型正反例，隔离临时文件与全局对象，并给出维护入口。</li></ul></dd>
+          <dt>Witness artifacts</dt><dd><ul><li>regression_witness</li></ul></dd>
+          <dt>Negative fixtures</dt><dd><ul><li>regression_negative</li></ul></dd>
+          <dt>Traceability refs</dt><dd><ul><li>rule_regression</li></ul></dd>
+          
+          <dt>Excluded outputs</dt><dd><p class="empty">无</p></dd>
+        </dl>
+        <h3>Decision semantics</h3><dl class="semantic-kv">
+          <dt>Type</dt><dd>业务处理</dd>
+          <dt>Decision input</dt><dd><ul><li>regression_input</li></ul></dd>
+          <dt>Decision output</dt><dd><p class="empty">无</p></dd>
+          <dt>Terminal outcomes</dt><dd><p class="empty">无</p></dd>
+          <dt>Failure outcomes</dt><dd><p class="empty">无</p></dd>
+          <dt>Decision rules</dt><dd><ul><li>实际观察副作用，检查类型正反例，隔离临时文件与全局对象，并给出维护入口。</li></ul></dd>
+          <dt>Authority owner</dt><dd>项目回归工具</dd>
+        </dl></div></details>
+            <details class="tsp-branch"><summary>Coverage</summary><div class="branch-body"><div class="coverage-panel">
+          <dl class="coverage-kv">
+            <dt>Node kind</dt><dd>能力</dd>
+            <dt>Effective</dt><dd><span class="coverage-badge state-test_bound">测试边界</span></dd>
+            <dt>Direct</dt><dd>测试边界</dd>
+            <dt>Evidence peak</dt><dd><span class="coverage-badge state-test_bound">测试边界</span></dd>
+            <dt>Claim state</dt><dd><span class="coverage-badge state-test_bound">测试边界</span></dd>
+            <dt>Capability lifecycle</dt><dd>implemented</dd>
+            <dt>Validation posture</dt><dd>independently_validated</dd>
+            <dt>Resolution status</dt><dd>resolved</dd>
+            <dt>Node target</dt><dd>仪表盘编辑链路可靠性与代码质量：有界 Runtime</dd>
+            <dt>Target mapping</dt><dd>仪表盘编辑链路可靠性与代码质量：降低后续修改漏修和测试误报的风险</dd>
+            <dt>Requirement row completeness</dt><dd>2/2</dd>
+            <dt>达到目标状态的 Requirement row</dt><dd>0/2（目标 有界 Runtime）</dd>
+            <dt>Profile requirement</dt><dd>仪表盘编辑链路可靠性与代码质量：降低后续修改漏修和测试误报的风险（Gap）</dd>
+            <dt>Declared evidence</dt><dd>5</dd>
+            <dt>Verified gates</dt><dd>1</dd>
+            <dt>Candidate evidence</dt><dd>0</dd>
+          </dl>
+          <p class="claim-ceiling"><strong>Claim ceiling：</strong>历史独立报告支持对应函数/真实Store或SFC适配/声明seam边界；本次未重跑产品，未证明当前浏览器、服务器保存重开、真实权限或所有数据库。</p>
+          <div class="coverage-counts"><strong>Sub M：</strong><span class="muted">无</span></div>
+          <div class="coverage-counts"><strong>Requirement row：</strong> <span class="coverage-badge state-test_bound">测试边界</span><span class="count">2</span></div>
+          <h3>Evidence</h3><ul class="evidence-list"><li><span class="evidence-kind">document</span><span class="evidence-label">goal-5469426f4626.md</span><span class="evidence-ref">.kym-tco/dataease-quality-remediation/sources/snapshots/goal-5469426f4626.md</span></li><li><span class="evidence-kind">code</span><span class="evidence-label">run.mjs</span><span class="evidence-ref">core/core-frontend/tests/quality/run.mjs</span></li><li><span class="evidence-kind">test</span><span class="evidence-label">check-runner.mjs</span><span class="evidence-ref">core/core-frontend/tests/quality/check-runner.mjs</span></li><li><span class="evidence-kind">document</span><span class="evidence-label">result-r001-b48709294272.json</span><span class="evidence-ref">.kym-tco/dataease-quality-remediation/sources/snapshots/result-r001-b48709294272.json</span></li><li><span class="evidence-kind">document</span><span class="evidence-label">review-r001-f1171f0896fa.md</span><span class="evidence-ref">.kym-tco/dataease-quality-remediation/sources/snapshots/review-r001-f1171f0896fa.md</span></li></ul>
+          <h3>Requirement row states（Coverage 跟踪行状态）</h3><table class="coverage-table"><thead><tr><th>Requirement row</th><th>类型</th><th>状态</th><th>来源</th><th>说明</th></tr></thead><tbody><tr><td>regression_input_contract</td><td>input</td><td><span class="coverage-badge state-test_bound">测试边界</span></td><td>coverage_requirement</td><td>ref=inputs.regression_input; 历史独立报告支持对应函数/真实Store或SFC适配/声明seam边界；本次未重跑产品，未证明当前浏览器、服务器保存重开、真实权限或所有数据库。</td></tr><tr><td>regression_output_contract</td><td>output</td><td><span class="coverage-badge state-test_bound">测试边界</span></td><td>coverage_requirement</td><td>ref=outputs.regression_output; 历史独立报告支持对应函数/真实Store或SFC适配/声明seam边界；本次未重跑产品，未证明当前浏览器、服务器保存重开、真实权限或所有数据库。</td></tr></tbody></table>
+          <h3>Requirement row completeness by category（Coverage 跟踪行完整性）</h3><table class="coverage-table"><thead><tr><th>Category</th><th>Rows present / total</th><th>Unknown row IDs</th></tr></thead><tbody><tr><td>Overall row completeness</td><td>2/2</td><td>无</td></tr><tr><td>Input row completeness</td><td>1/1</td><td>无</td></tr><tr><td>Output row completeness</td><td>1/1</td><td>无</td></tr><tr><td>Outcome row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Failure row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Metadata row completeness</td><td>0/0</td><td>无</td></tr></tbody></table>
+          <h3>Target Gap（未达要求）</h3><ul><li>仪表盘编辑链路可靠性与代码质量：降低后续修改漏修和测试误报的风险（当前 设计/合同，目标 有界 Runtime，lifecycle 不足: evidence_check:contract_defined, image:contract_defined, observation:contract_defined, process:contract_defined，validation posture 不足: evidence_check:not_validated, image:not_validated, observation:not_validated, process:not_validated，mandatory Coverage 跟踪行 状态不足: diagnostic_input_contract, diagnostic_output_contract, dispose_input_contract, dispose_output_contract, evidence_check_input_contract, evidence_check_output_contract, image_input_contract, image_output_contract, observation_input_contract, observation_output_contract, process_input_contract, process_output_contract, query_input_contract, query_output_contract, regression_input_contract, regression_output_contract）</li></ul>
+          <h3>明确缺口 / Missing mandatory requirement row IDs</h3><p class="empty">无</p>
+          <h3>Breadth coverage（广度）</h3><p>未声明（旧 proposal 兼容视图）</p>
+          <h3>Unknown Requirement row（尚未确认）</h3><p class="empty">无</p>
+          <h3>Not-started Requirement row（已确认未开始）</h3><p class="empty">无</p>
+        </div></div></details>
+            <details class="tsp-branch"><summary>Execution observations（执行观察）</summary><div class="branch-body"><p class="empty">无绑定 execution result；模型本身不表达当前执行状态。</p></div></details>
+          </div>
+          
+        </details><details id="node-observation" class="tco-node" data-node-id="observation" data-depth="2" data-node-kind="capability" data-coverage-state="design_only" data-requirement-completeness="complete" data-profile-ids="quality_bi_01" open>
+          <summary><span class="node-title">执行项目观察场景</span><span class="summary-meta"><span class="coverage-badge state-design_only">设计/合同</span><span class="node-kind kind-capability">能力</span><span class="node-id">observation</span></span></summary>
+          <div class="tsp-grid">
+            <details class="tsp-branch" open><summary>Topic</summary><div class="branch-body"><p>回归维护用户复用浏览器观察脚本时，需要清楚的业务步骤、数据和判断。</p></div></details>
+            <details class="tsp-branch"><summary>Ref Info</summary><div class="branch-body"><ul><li>KYM statement: rule_observation</li><li>KYM statement: dev_boundary</li><li>KYM statement: no_resume</li><li>KYM statement: quality_maintenance</li></ul></div></details>
+            <details class="tsp-branch" open><summary>Scope</summary><div class="branch-body"><h3>Boundary included</h3><ol><li>用户可以获得以下处理：把独有场景映射到少量项目操作与预期，通用浏览器能力优先复用成熟工具。</li></ol><h3>Boundary excluded</h3><ol><li>用户仍需在另行授权的任务中验证真实权限和未接线功能；完整产品和发布结果由其对应验收判断。</li></ol></div></details>
+            <details class="tsp-branch" open><summary>Purpose</summary><div class="branch-body"><p>帮助用户降低复制脚本漏改成本，并避免稳定运行错误的业务预期。</p></div></details>
+            <details class="tsp-branch"><summary>Capability definition（能力定义）</summary><div class="branch-body"><dl class="semantic-kv">
+          <dt>Capability type</dt><dd>维护能力</dd>
+          <dt>Inputs</dt><dd><ul><li>observation_input；旧观察场景、独立数据与操作步骤；artifact_type=业务输入；required=True</li></ul></dd>
+          <dt>Outputs</dt><dd><ul><li>observation_output；可追溯的业务观察及断言结果；artifact_type=业务结果；required=True</li></ul></dd>
+          <dt>Execution operation</dt><dd>execute</dd>
+          <dt>Materialized outputs</dt><dd><ul><li>observation_output</li></ul></dd>
+          <dt>Validated outputs</dt><dd><p class="empty">无</p></dd>
+          <dt>Metadata requirements</dt><dd><p class="empty">无</p></dd>
+          <dt>Coverage requirements</dt><dd><ul><li>observation_input_contract；category=input；ref=inputs.observation_input；mandatory=True</li><li>observation_output_contract；category=output；ref=outputs.observation_output；mandatory=True</li></ul></dd>
+          <dt>Mandatory coverage requirements</dt><dd><ul><li>observation_input_contract</li><li>observation_output_contract</li></ul></dd>
+          <dt>Claim exclusions / forbidden claims</dt><dd><ul><li>observation_authority_limit；category=coverage_acceptance；claim=候选能力模型不批准覆盖、产品验收或原Goal完成。；source_refs=no_resume, dev_boundary；rationale=用户要求先看覆盖与进度，原Goal暂停且原延期边界保留。</li></ul></dd>
+          <dt>Invariants</dt><dd><ul><li>把独有场景映射到少量项目操作与预期，通用浏览器能力优先复用成熟工具。</li></ul></dd>
+          <dt>Witness artifacts</dt><dd><ul><li>observation_witness</li></ul></dd>
+          <dt>Negative fixtures</dt><dd><ul><li>observation_negative</li></ul></dd>
+          <dt>Traceability refs</dt><dd><ul><li>rule_observation</li></ul></dd>
+          
+          <dt>Excluded outputs</dt><dd><p class="empty">无</p></dd>
+        </dl>
+        <h3>Decision semantics</h3><dl class="semantic-kv">
+          <dt>Type</dt><dd>业务处理</dd>
+          <dt>Decision input</dt><dd><ul><li>observation_input</li></ul></dd>
+          <dt>Decision output</dt><dd><p class="empty">无</p></dd>
+          <dt>Terminal outcomes</dt><dd><p class="empty">无</p></dd>
+          <dt>Failure outcomes</dt><dd><p class="empty">无</p></dd>
+          <dt>Decision rules</dt><dd><ul><li>把独有场景映射到少量项目操作与预期，通用浏览器能力优先复用成熟工具。</li></ul></dd>
+          <dt>Authority owner</dt><dd>项目回归工具</dd>
+        </dl></div></details>
+            <details class="tsp-branch"><summary>Coverage</summary><div class="branch-body"><div class="coverage-panel">
+          <dl class="coverage-kv">
+            <dt>Node kind</dt><dd>能力</dd>
+            <dt>Effective</dt><dd><span class="coverage-badge state-design_only">设计/合同</span></dd>
+            <dt>Direct</dt><dd>设计/合同</dd>
+            <dt>Evidence peak</dt><dd><span class="coverage-badge state-design_only">设计/合同</span></dd>
+            <dt>Claim state</dt><dd><span class="coverage-badge state-design_only">设计/合同</span></dd>
+            <dt>Capability lifecycle</dt><dd>contract_defined</dd>
+            <dt>Validation posture</dt><dd>not_validated</dd>
+            <dt>Resolution status</dt><dd>unresolved</dd>
+            <dt>Node target</dt><dd>仪表盘编辑链路可靠性与代码质量：有界 Runtime</dd>
+            <dt>Target mapping</dt><dd>仪表盘编辑链路可靠性与代码质量：降低后续修改漏修和测试误报的风险</dd>
+            <dt>Requirement row completeness</dt><dd>2/2</dd>
+            <dt>达到目标状态的 Requirement row</dt><dd>0/2（目标 有界 Runtime）</dd>
+            <dt>Profile requirement</dt><dd>仪表盘编辑链路可靠性与代码质量：降低后续修改漏修和测试误报的风险（Gap）</dd>
+            <dt>Declared evidence</dt><dd>2</dd>
+            <dt>Verified gates</dt><dd>1</dd>
+            <dt>Candidate evidence</dt><dd>0</dd>
+          </dl>
+          <p class="claim-ceiling"><strong>Claim ceiling：</strong>目标行为已有合同/设计，不代表本轮缺陷已修复；旧工具仍可能有部分能力，修复效果和当前可复用覆盖尚未证实。</p>
+          <div class="coverage-counts"><strong>Sub M：</strong><span class="muted">无</span></div>
+          <div class="coverage-counts"><strong>Requirement row：</strong> <span class="coverage-badge state-design_only">设计/合同</span><span class="count">2</span></div>
+          <h3>Evidence</h3><ul class="evidence-list"><li><span class="evidence-kind">document</span><span class="evidence-label">goal-5469426f4626.md</span><span class="evidence-ref">.kym-tco/dataease-quality-remediation/sources/snapshots/goal-5469426f4626.md</span></li><li><span class="evidence-kind">document</span><span class="evidence-label">pre-review-r002-257750b00184.md</span><span class="evidence-ref">.kym-tco/dataease-quality-remediation/sources/snapshots/pre-review-r002-257750b00184.md</span></li></ul>
+          <h3>Requirement row states（Coverage 跟踪行状态）</h3><table class="coverage-table"><thead><tr><th>Requirement row</th><th>类型</th><th>状态</th><th>来源</th><th>说明</th></tr></thead><tbody><tr><td>observation_input_contract</td><td>input</td><td><span class="coverage-badge state-design_only">设计/合同</span></td><td>coverage_requirement</td><td>ref=inputs.observation_input; 目标行为已有合同/设计，不代表本轮缺陷已修复；旧工具仍可能有部分能力，修复效果和当前可复用覆盖尚未证实。</td></tr><tr><td>observation_output_contract</td><td>output</td><td><span class="coverage-badge state-design_only">设计/合同</span></td><td>coverage_requirement</td><td>ref=outputs.observation_output; 目标行为已有合同/设计，不代表本轮缺陷已修复；旧工具仍可能有部分能力，修复效果和当前可复用覆盖尚未证实。</td></tr></tbody></table>
+          <h3>Requirement row completeness by category（Coverage 跟踪行完整性）</h3><table class="coverage-table"><thead><tr><th>Category</th><th>Rows present / total</th><th>Unknown row IDs</th></tr></thead><tbody><tr><td>Overall row completeness</td><td>2/2</td><td>无</td></tr><tr><td>Input row completeness</td><td>1/1</td><td>无</td></tr><tr><td>Output row completeness</td><td>1/1</td><td>无</td></tr><tr><td>Outcome row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Failure row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Metadata row completeness</td><td>0/0</td><td>无</td></tr></tbody></table>
+          <h3>Target Gap（未达要求）</h3><ul><li>仪表盘编辑链路可靠性与代码质量：降低后续修改漏修和测试误报的风险（当前 设计/合同，目标 有界 Runtime，lifecycle 不足: evidence_check:contract_defined, image:contract_defined, observation:contract_defined, process:contract_defined，validation posture 不足: evidence_check:not_validated, image:not_validated, observation:not_validated, process:not_validated，mandatory Coverage 跟踪行 状态不足: diagnostic_input_contract, diagnostic_output_contract, dispose_input_contract, dispose_output_contract, evidence_check_input_contract, evidence_check_output_contract, image_input_contract, image_output_contract, observation_input_contract, observation_output_contract, process_input_contract, process_output_contract, query_input_contract, query_output_contract, regression_input_contract, regression_output_contract）</li></ul>
+          <h3>明确缺口 / Missing mandatory requirement row IDs</h3><p class="empty">无</p>
+          <h3>Breadth coverage（广度）</h3><p>未声明（旧 proposal 兼容视图）</p>
+          <h3>Unknown Requirement row（尚未确认）</h3><p class="empty">无</p>
+          <h3>Not-started Requirement row（已确认未开始）</h3><p class="empty">无</p>
+        </div></div></details>
+            <details class="tsp-branch"><summary>Execution observations（执行观察）</summary><div class="branch-body"><p class="empty">无绑定 execution result；模型本身不表达当前执行状态。</p></div></details>
+          </div>
+          
+        </details><details id="node-process" class="tco-node" data-node-id="process" data-depth="2" data-node-kind="capability" data-coverage-state="design_only" data-requirement-completeness="complete" data-profile-ids="quality_bi_01" open>
+          <summary><span class="node-title">区分应用退出与主动停止</span><span class="summary-meta"><span class="coverage-badge state-design_only">设计/合同</span><span class="node-kind kind-capability">能力</span><span class="node-id">process</span></span></summary>
+          <div class="tsp-grid">
+            <details class="tsp-branch" open><summary>Topic</summary><div class="branch-body"><p>工具使用用户运行受控应用时，需要区分应用失败与主动停止。</p></div></details>
+            <details class="tsp-branch"><summary>Ref Info</summary><div class="branch-body"><ul><li>KYM statement: rule_process</li><li>KYM statement: dev_boundary</li><li>KYM statement: no_resume</li><li>KYM statement: quality_maintenance</li></ul></div></details>
+            <details class="tsp-branch" open><summary>Scope</summary><div class="branch-body"><h3>Boundary included</h3><ol><li>用户可以获得以下处理：自然非零退出向上传播，预期停止与清理结果分别记录，并只清理自有资源。</li></ol><h3>Boundary excluded</h3><ol><li>用户仍需在另行授权的任务中验证真实权限和未接线功能；完整产品和发布结果由其对应验收判断。</li></ol></div></details>
+            <details class="tsp-branch" open><summary>Purpose</summary><div class="branch-body"><p>帮助用户避免清理成功掩盖应用失败或干预他人的服务。</p></div></details>
+            <details class="tsp-branch"><summary>Capability definition（能力定义）</summary><div class="branch-body"><dl class="semantic-kv">
+          <dt>Capability type</dt><dd>维护能力</dd>
+          <dt>Inputs</dt><dd><ul><li>process_input；受控子进程、退出事件与停止原因；artifact_type=业务输入；required=True</li></ul></dd>
+          <dt>Outputs</dt><dd><ul><li>process_output；分开的应用退出和资源清理结果；artifact_type=业务结果；required=True</li></ul></dd>
+          <dt>Execution operation</dt><dd>execute</dd>
+          <dt>Materialized outputs</dt><dd><ul><li>process_output</li></ul></dd>
+          <dt>Validated outputs</dt><dd><p class="empty">无</p></dd>
+          <dt>Metadata requirements</dt><dd><p class="empty">无</p></dd>
+          <dt>Coverage requirements</dt><dd><ul><li>process_input_contract；category=input；ref=inputs.process_input；mandatory=True</li><li>process_output_contract；category=output；ref=outputs.process_output；mandatory=True</li></ul></dd>
+          <dt>Mandatory coverage requirements</dt><dd><ul><li>process_input_contract</li><li>process_output_contract</li></ul></dd>
+          <dt>Claim exclusions / forbidden claims</dt><dd><ul><li>process_authority_limit；category=coverage_acceptance；claim=候选能力模型不批准覆盖、产品验收或原Goal完成。；source_refs=no_resume, dev_boundary；rationale=用户要求先看覆盖与进度，原Goal暂停且原延期边界保留。</li></ul></dd>
+          <dt>Invariants</dt><dd><ul><li>自然非零退出向上传播，预期停止与清理结果分别记录，并只清理自有资源。</li></ul></dd>
+          <dt>Witness artifacts</dt><dd><ul><li>process_witness</li></ul></dd>
+          <dt>Negative fixtures</dt><dd><ul><li>process_negative</li></ul></dd>
+          <dt>Traceability refs</dt><dd><ul><li>rule_process</li></ul></dd>
+          
+          <dt>Excluded outputs</dt><dd><p class="empty">无</p></dd>
+        </dl>
+        <h3>Decision semantics</h3><dl class="semantic-kv">
+          <dt>Type</dt><dd>业务处理</dd>
+          <dt>Decision input</dt><dd><ul><li>process_input</li></ul></dd>
+          <dt>Decision output</dt><dd><p class="empty">无</p></dd>
+          <dt>Terminal outcomes</dt><dd><p class="empty">无</p></dd>
+          <dt>Failure outcomes</dt><dd><p class="empty">无</p></dd>
+          <dt>Decision rules</dt><dd><ul><li>自然非零退出向上传播，预期停止与清理结果分别记录，并只清理自有资源。</li></ul></dd>
+          <dt>Authority owner</dt><dd>项目回归工具</dd>
+        </dl></div></details>
+            <details class="tsp-branch"><summary>Coverage</summary><div class="branch-body"><div class="coverage-panel">
+          <dl class="coverage-kv">
+            <dt>Node kind</dt><dd>能力</dd>
+            <dt>Effective</dt><dd><span class="coverage-badge state-design_only">设计/合同</span></dd>
+            <dt>Direct</dt><dd>设计/合同</dd>
+            <dt>Evidence peak</dt><dd><span class="coverage-badge state-design_only">设计/合同</span></dd>
+            <dt>Claim state</dt><dd><span class="coverage-badge state-design_only">设计/合同</span></dd>
+            <dt>Capability lifecycle</dt><dd>contract_defined</dd>
+            <dt>Validation posture</dt><dd>not_validated</dd>
+            <dt>Resolution status</dt><dd>unresolved</dd>
+            <dt>Node target</dt><dd>仪表盘编辑链路可靠性与代码质量：有界 Runtime</dd>
+            <dt>Target mapping</dt><dd>仪表盘编辑链路可靠性与代码质量：降低后续修改漏修和测试误报的风险</dd>
+            <dt>Requirement row completeness</dt><dd>2/2</dd>
+            <dt>达到目标状态的 Requirement row</dt><dd>0/2（目标 有界 Runtime）</dd>
+            <dt>Profile requirement</dt><dd>仪表盘编辑链路可靠性与代码质量：降低后续修改漏修和测试误报的风险（Gap）</dd>
+            <dt>Declared evidence</dt><dd>2</dd>
+            <dt>Verified gates</dt><dd>1</dd>
+            <dt>Candidate evidence</dt><dd>0</dd>
+          </dl>
+          <p class="claim-ceiling"><strong>Claim ceiling：</strong>目标行为已有合同/设计，不代表本轮缺陷已修复；旧工具仍可能有部分能力，修复效果和当前可复用覆盖尚未证实。</p>
+          <div class="coverage-counts"><strong>Sub M：</strong><span class="muted">无</span></div>
+          <div class="coverage-counts"><strong>Requirement row：</strong> <span class="coverage-badge state-design_only">设计/合同</span><span class="count">2</span></div>
+          <h3>Evidence</h3><ul class="evidence-list"><li><span class="evidence-kind">document</span><span class="evidence-label">goal-5469426f4626.md</span><span class="evidence-ref">.kym-tco/dataease-quality-remediation/sources/snapshots/goal-5469426f4626.md</span></li><li><span class="evidence-kind">document</span><span class="evidence-label">pre-review-r002-257750b00184.md</span><span class="evidence-ref">.kym-tco/dataease-quality-remediation/sources/snapshots/pre-review-r002-257750b00184.md</span></li></ul>
+          <h3>Requirement row states（Coverage 跟踪行状态）</h3><table class="coverage-table"><thead><tr><th>Requirement row</th><th>类型</th><th>状态</th><th>来源</th><th>说明</th></tr></thead><tbody><tr><td>process_input_contract</td><td>input</td><td><span class="coverage-badge state-design_only">设计/合同</span></td><td>coverage_requirement</td><td>ref=inputs.process_input; 目标行为已有合同/设计，不代表本轮缺陷已修复；旧工具仍可能有部分能力，修复效果和当前可复用覆盖尚未证实。</td></tr><tr><td>process_output_contract</td><td>output</td><td><span class="coverage-badge state-design_only">设计/合同</span></td><td>coverage_requirement</td><td>ref=outputs.process_output; 目标行为已有合同/设计，不代表本轮缺陷已修复；旧工具仍可能有部分能力，修复效果和当前可复用覆盖尚未证实。</td></tr></tbody></table>
+          <h3>Requirement row completeness by category（Coverage 跟踪行完整性）</h3><table class="coverage-table"><thead><tr><th>Category</th><th>Rows present / total</th><th>Unknown row IDs</th></tr></thead><tbody><tr><td>Overall row completeness</td><td>2/2</td><td>无</td></tr><tr><td>Input row completeness</td><td>1/1</td><td>无</td></tr><tr><td>Output row completeness</td><td>1/1</td><td>无</td></tr><tr><td>Outcome row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Failure row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Metadata row completeness</td><td>0/0</td><td>无</td></tr></tbody></table>
+          <h3>Target Gap（未达要求）</h3><ul><li>仪表盘编辑链路可靠性与代码质量：降低后续修改漏修和测试误报的风险（当前 设计/合同，目标 有界 Runtime，lifecycle 不足: evidence_check:contract_defined, image:contract_defined, observation:contract_defined, process:contract_defined，validation posture 不足: evidence_check:not_validated, image:not_validated, observation:not_validated, process:not_validated，mandatory Coverage 跟踪行 状态不足: diagnostic_input_contract, diagnostic_output_contract, dispose_input_contract, dispose_output_contract, evidence_check_input_contract, evidence_check_output_contract, image_input_contract, image_output_contract, observation_input_contract, observation_output_contract, process_input_contract, process_output_contract, query_input_contract, query_output_contract, regression_input_contract, regression_output_contract）</li></ul>
+          <h3>明确缺口 / Missing mandatory requirement row IDs</h3><p class="empty">无</p>
+          <h3>Breadth coverage（广度）</h3><p>未声明（旧 proposal 兼容视图）</p>
+          <h3>Unknown Requirement row（尚未确认）</h3><p class="empty">无</p>
+          <h3>Not-started Requirement row（已确认未开始）</h3><p class="empty">无</p>
+        </div></div></details>
+            <details class="tsp-branch"><summary>Execution observations（执行观察）</summary><div class="branch-body"><p class="empty">无绑定 execution result；模型本身不表达当前执行状态。</p></div></details>
+          </div>
+          
+        </details><details id="node-image" class="tco-node" data-node-id="image" data-depth="2" data-node-kind="capability" data-coverage-state="design_only" data-requirement-completeness="complete" data-profile-ids="quality_bi_01" open>
+          <summary><span class="node-title">比较截图像素</span><span class="summary-meta"><span class="coverage-badge state-design_only">设计/合同</span><span class="node-kind kind-capability">能力</span><span class="node-id">image</span></span></summary>
+          <div class="tsp-grid">
+            <details class="tsp-branch" open><summary>Topic</summary><div class="branch-body"><p>测试维护用户比较两张截图时，需要尺寸与像素差异得到明确解释。</p></div></details>
+            <details class="tsp-branch"><summary>Ref Info</summary><div class="branch-body"><ul><li>KYM statement: rule_image</li><li>KYM statement: dev_boundary</li><li>KYM statement: no_resume</li><li>KYM statement: quality_maintenance</li></ul></div></details>
+            <details class="tsp-branch" open><summary>Scope</summary><div class="branch-body"><h3>Boundary included</h3><ol><li>用户可以获得以下处理：尺寸不等直接标明不相等；精确像素、视觉容差与字节比较分别定义。</li></ol><h3>Boundary excluded</h3><ol><li>用户仍需在另行授权的任务中验证真实权限和未接线功能；完整产品和发布结果由其对应验收判断。</li></ol></div></details>
+            <details class="tsp-branch" open><summary>Purpose</summary><div class="branch-body"><p>帮助用户避免尺寸变化却显示零差异，也避免换库悄悄放宽预期。</p></div></details>
+            <details class="tsp-branch"><summary>Capability definition（能力定义）</summary><div class="branch-body"><dl class="semantic-kv">
+          <dt>Capability type</dt><dd>维护能力</dd>
+          <dt>Inputs</dt><dd><ul><li>image_input；两张图片与明确比较语义；artifact_type=业务输入；required=True</li></ul></dd>
+          <dt>Outputs</dt><dd><ul><li>image_output；尺寸判定、差异结果及失败退出；artifact_type=业务结果；required=True</li></ul></dd>
+          <dt>Execution operation</dt><dd>execute</dd>
+          <dt>Materialized outputs</dt><dd><ul><li>image_output</li></ul></dd>
+          <dt>Validated outputs</dt><dd><p class="empty">无</p></dd>
+          <dt>Metadata requirements</dt><dd><p class="empty">无</p></dd>
+          <dt>Coverage requirements</dt><dd><ul><li>image_input_contract；category=input；ref=inputs.image_input；mandatory=True</li><li>image_output_contract；category=output；ref=outputs.image_output；mandatory=True</li></ul></dd>
+          <dt>Mandatory coverage requirements</dt><dd><ul><li>image_input_contract</li><li>image_output_contract</li></ul></dd>
+          <dt>Claim exclusions / forbidden claims</dt><dd><ul><li>image_authority_limit；category=coverage_acceptance；claim=候选能力模型不批准覆盖、产品验收或原Goal完成。；source_refs=no_resume, dev_boundary；rationale=用户要求先看覆盖与进度，原Goal暂停且原延期边界保留。</li></ul></dd>
+          <dt>Invariants</dt><dd><ul><li>尺寸不等直接标明不相等；精确像素、视觉容差与字节比较分别定义。</li></ul></dd>
+          <dt>Witness artifacts</dt><dd><ul><li>image_witness</li></ul></dd>
+          <dt>Negative fixtures</dt><dd><ul><li>image_negative</li></ul></dd>
+          <dt>Traceability refs</dt><dd><ul><li>rule_image</li></ul></dd>
+          
+          <dt>Excluded outputs</dt><dd><p class="empty">无</p></dd>
+        </dl>
+        <h3>Decision semantics</h3><dl class="semantic-kv">
+          <dt>Type</dt><dd>业务处理</dd>
+          <dt>Decision input</dt><dd><ul><li>image_input</li></ul></dd>
+          <dt>Decision output</dt><dd><p class="empty">无</p></dd>
+          <dt>Terminal outcomes</dt><dd><p class="empty">无</p></dd>
+          <dt>Failure outcomes</dt><dd><p class="empty">无</p></dd>
+          <dt>Decision rules</dt><dd><ul><li>尺寸不等直接标明不相等；精确像素、视觉容差与字节比较分别定义。</li></ul></dd>
+          <dt>Authority owner</dt><dd>项目回归工具</dd>
+        </dl></div></details>
+            <details class="tsp-branch"><summary>Coverage</summary><div class="branch-body"><div class="coverage-panel">
+          <dl class="coverage-kv">
+            <dt>Node kind</dt><dd>能力</dd>
+            <dt>Effective</dt><dd><span class="coverage-badge state-design_only">设计/合同</span></dd>
+            <dt>Direct</dt><dd>设计/合同</dd>
+            <dt>Evidence peak</dt><dd><span class="coverage-badge state-design_only">设计/合同</span></dd>
+            <dt>Claim state</dt><dd><span class="coverage-badge state-design_only">设计/合同</span></dd>
+            <dt>Capability lifecycle</dt><dd>contract_defined</dd>
+            <dt>Validation posture</dt><dd>not_validated</dd>
+            <dt>Resolution status</dt><dd>unresolved</dd>
+            <dt>Node target</dt><dd>仪表盘编辑链路可靠性与代码质量：有界 Runtime</dd>
+            <dt>Target mapping</dt><dd>仪表盘编辑链路可靠性与代码质量：降低后续修改漏修和测试误报的风险</dd>
+            <dt>Requirement row completeness</dt><dd>2/2</dd>
+            <dt>达到目标状态的 Requirement row</dt><dd>0/2（目标 有界 Runtime）</dd>
+            <dt>Profile requirement</dt><dd>仪表盘编辑链路可靠性与代码质量：降低后续修改漏修和测试误报的风险（Gap）</dd>
+            <dt>Declared evidence</dt><dd>2</dd>
+            <dt>Verified gates</dt><dd>1</dd>
+            <dt>Candidate evidence</dt><dd>0</dd>
+          </dl>
+          <p class="claim-ceiling"><strong>Claim ceiling：</strong>目标行为已有合同/设计，不代表本轮缺陷已修复；旧工具仍可能有部分能力，修复效果和当前可复用覆盖尚未证实。</p>
+          <div class="coverage-counts"><strong>Sub M：</strong><span class="muted">无</span></div>
+          <div class="coverage-counts"><strong>Requirement row：</strong> <span class="coverage-badge state-design_only">设计/合同</span><span class="count">2</span></div>
+          <h3>Evidence</h3><ul class="evidence-list"><li><span class="evidence-kind">document</span><span class="evidence-label">goal-5469426f4626.md</span><span class="evidence-ref">.kym-tco/dataease-quality-remediation/sources/snapshots/goal-5469426f4626.md</span></li><li><span class="evidence-kind">document</span><span class="evidence-label">pre-review-r002-257750b00184.md</span><span class="evidence-ref">.kym-tco/dataease-quality-remediation/sources/snapshots/pre-review-r002-257750b00184.md</span></li></ul>
+          <h3>Requirement row states（Coverage 跟踪行状态）</h3><table class="coverage-table"><thead><tr><th>Requirement row</th><th>类型</th><th>状态</th><th>来源</th><th>说明</th></tr></thead><tbody><tr><td>image_input_contract</td><td>input</td><td><span class="coverage-badge state-design_only">设计/合同</span></td><td>coverage_requirement</td><td>ref=inputs.image_input; 目标行为已有合同/设计，不代表本轮缺陷已修复；旧工具仍可能有部分能力，修复效果和当前可复用覆盖尚未证实。</td></tr><tr><td>image_output_contract</td><td>output</td><td><span class="coverage-badge state-design_only">设计/合同</span></td><td>coverage_requirement</td><td>ref=outputs.image_output; 目标行为已有合同/设计，不代表本轮缺陷已修复；旧工具仍可能有部分能力，修复效果和当前可复用覆盖尚未证实。</td></tr></tbody></table>
+          <h3>Requirement row completeness by category（Coverage 跟踪行完整性）</h3><table class="coverage-table"><thead><tr><th>Category</th><th>Rows present / total</th><th>Unknown row IDs</th></tr></thead><tbody><tr><td>Overall row completeness</td><td>2/2</td><td>无</td></tr><tr><td>Input row completeness</td><td>1/1</td><td>无</td></tr><tr><td>Output row completeness</td><td>1/1</td><td>无</td></tr><tr><td>Outcome row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Failure row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Metadata row completeness</td><td>0/0</td><td>无</td></tr></tbody></table>
+          <h3>Target Gap（未达要求）</h3><ul><li>仪表盘编辑链路可靠性与代码质量：降低后续修改漏修和测试误报的风险（当前 设计/合同，目标 有界 Runtime，lifecycle 不足: evidence_check:contract_defined, image:contract_defined, observation:contract_defined, process:contract_defined，validation posture 不足: evidence_check:not_validated, image:not_validated, observation:not_validated, process:not_validated，mandatory Coverage 跟踪行 状态不足: diagnostic_input_contract, diagnostic_output_contract, dispose_input_contract, dispose_output_contract, evidence_check_input_contract, evidence_check_output_contract, image_input_contract, image_output_contract, observation_input_contract, observation_output_contract, process_input_contract, process_output_contract, query_input_contract, query_output_contract, regression_input_contract, regression_output_contract）</li></ul>
+          <h3>明确缺口 / Missing mandatory requirement row IDs</h3><p class="empty">无</p>
+          <h3>Breadth coverage（广度）</h3><p>未声明（旧 proposal 兼容视图）</p>
+          <h3>Unknown Requirement row（尚未确认）</h3><p class="empty">无</p>
+          <h3>Not-started Requirement row（已确认未开始）</h3><p class="empty">无</p>
+        </div></div></details>
+            <details class="tsp-branch"><summary>Execution observations（执行观察）</summary><div class="branch-body"><p class="empty">无绑定 execution result；模型本身不表达当前执行状态。</p></div></details>
+          </div>
+          
+        </details><details id="node-evidence_check" class="tco-node" data-node-id="evidence_check" data-depth="2" data-node-kind="capability" data-coverage-state="design_only" data-requirement-completeness="complete" data-profile-ids="quality_bi_01" open>
+          <summary><span class="node-title">校验观察数据是否有效</span><span class="summary-meta"><span class="coverage-badge state-design_only">设计/合同</span><span class="node-kind kind-capability">能力</span><span class="node-id">evidence_check</span></span></summary>
+          <div class="tsp-grid">
+            <details class="tsp-branch" open><summary>Topic</summary><div class="branch-body"><p>测试维护用户检查结果文件时，需要运行方式不同也能识别同样的错误输入。</p></div></details>
+            <details class="tsp-branch"><summary>Ref Info</summary><div class="branch-body"><ul><li>KYM statement: rule_evidence_check</li><li>KYM statement: dev_boundary</li><li>KYM statement: no_resume</li><li>KYM statement: quality_maintenance</li></ul></div></details>
+            <details class="tsp-branch" open><summary>Scope</summary><div class="branch-body"><h3>Boundary included</h3><ol><li>用户可以获得以下处理：明确检查所需字段和业务结果，普通Python与优化模式均传播错误。</li></ol><h3>Boundary excluded</h3><ol><li>用户仍需在另行授权的任务中验证真实权限和未接线功能；完整产品和发布结果由其对应验收判断。</li></ol></div></details>
+            <details class="tsp-branch" open><summary>Purpose</summary><div class="branch-body"><p>帮助用户避免错误输入在Python优化模式下被误判为通过。</p></div></details>
+            <details class="tsp-branch"><summary>Capability definition（能力定义）</summary><div class="branch-body"><dl class="semantic-kv">
+          <dt>Capability type</dt><dd>维护能力</dd>
+          <dt>Inputs</dt><dd><ul><li>evidence_check_input；待检查证据及业务判定规则；artifact_type=业务输入；required=True</li></ul></dd>
+          <dt>Outputs</dt><dd><ul><li>evidence_check_output；有效性判断和失败退出；artifact_type=业务结果；required=True</li></ul></dd>
+          <dt>Execution operation</dt><dd>execute</dd>
+          <dt>Materialized outputs</dt><dd><ul><li>evidence_check_output</li></ul></dd>
+          <dt>Validated outputs</dt><dd><p class="empty">无</p></dd>
+          <dt>Metadata requirements</dt><dd><p class="empty">无</p></dd>
+          <dt>Coverage requirements</dt><dd><ul><li>evidence_check_input_contract；category=input；ref=inputs.evidence_check_input；mandatory=True</li><li>evidence_check_output_contract；category=output；ref=outputs.evidence_check_output；mandatory=True</li></ul></dd>
+          <dt>Mandatory coverage requirements</dt><dd><ul><li>evidence_check_input_contract</li><li>evidence_check_output_contract</li></ul></dd>
+          <dt>Claim exclusions / forbidden claims</dt><dd><ul><li>evidence_check_authority_limit；category=coverage_acceptance；claim=候选能力模型不批准覆盖、产品验收或原Goal完成。；source_refs=no_resume, dev_boundary；rationale=用户要求先看覆盖与进度，原Goal暂停且原延期边界保留。</li></ul></dd>
+          <dt>Invariants</dt><dd><ul><li>明确检查所需字段和业务结果，普通Python与优化模式均传播错误。</li></ul></dd>
+          <dt>Witness artifacts</dt><dd><ul><li>evidence_check_witness</li></ul></dd>
+          <dt>Negative fixtures</dt><dd><ul><li>evidence_check_negative</li></ul></dd>
+          <dt>Traceability refs</dt><dd><ul><li>rule_evidence_check</li></ul></dd>
+          
+          <dt>Excluded outputs</dt><dd><p class="empty">无</p></dd>
+        </dl>
+        <h3>Decision semantics</h3><dl class="semantic-kv">
+          <dt>Type</dt><dd>业务处理</dd>
+          <dt>Decision input</dt><dd><ul><li>evidence_check_input</li></ul></dd>
+          <dt>Decision output</dt><dd><p class="empty">无</p></dd>
+          <dt>Terminal outcomes</dt><dd><p class="empty">无</p></dd>
+          <dt>Failure outcomes</dt><dd><p class="empty">无</p></dd>
+          <dt>Decision rules</dt><dd><ul><li>明确检查所需字段和业务结果，普通Python与优化模式均传播错误。</li></ul></dd>
+          <dt>Authority owner</dt><dd>项目回归工具</dd>
+        </dl></div></details>
+            <details class="tsp-branch"><summary>Coverage</summary><div class="branch-body"><div class="coverage-panel">
+          <dl class="coverage-kv">
+            <dt>Node kind</dt><dd>能力</dd>
+            <dt>Effective</dt><dd><span class="coverage-badge state-design_only">设计/合同</span></dd>
+            <dt>Direct</dt><dd>设计/合同</dd>
+            <dt>Evidence peak</dt><dd><span class="coverage-badge state-design_only">设计/合同</span></dd>
+            <dt>Claim state</dt><dd><span class="coverage-badge state-design_only">设计/合同</span></dd>
+            <dt>Capability lifecycle</dt><dd>contract_defined</dd>
+            <dt>Validation posture</dt><dd>not_validated</dd>
+            <dt>Resolution status</dt><dd>unresolved</dd>
+            <dt>Node target</dt><dd>仪表盘编辑链路可靠性与代码质量：有界 Runtime</dd>
+            <dt>Target mapping</dt><dd>仪表盘编辑链路可靠性与代码质量：降低后续修改漏修和测试误报的风险</dd>
+            <dt>Requirement row completeness</dt><dd>2/2</dd>
+            <dt>达到目标状态的 Requirement row</dt><dd>0/2（目标 有界 Runtime）</dd>
+            <dt>Profile requirement</dt><dd>仪表盘编辑链路可靠性与代码质量：降低后续修改漏修和测试误报的风险（Gap）</dd>
+            <dt>Declared evidence</dt><dd>2</dd>
+            <dt>Verified gates</dt><dd>1</dd>
+            <dt>Candidate evidence</dt><dd>0</dd>
+          </dl>
+          <p class="claim-ceiling"><strong>Claim ceiling：</strong>目标行为已有合同/设计，不代表本轮缺陷已修复；旧工具仍可能有部分能力，修复效果和当前可复用覆盖尚未证实。</p>
+          <div class="coverage-counts"><strong>Sub M：</strong><span class="muted">无</span></div>
+          <div class="coverage-counts"><strong>Requirement row：</strong> <span class="coverage-badge state-design_only">设计/合同</span><span class="count">2</span></div>
+          <h3>Evidence</h3><ul class="evidence-list"><li><span class="evidence-kind">document</span><span class="evidence-label">goal-5469426f4626.md</span><span class="evidence-ref">.kym-tco/dataease-quality-remediation/sources/snapshots/goal-5469426f4626.md</span></li><li><span class="evidence-kind">document</span><span class="evidence-label">pre-review-r002-257750b00184.md</span><span class="evidence-ref">.kym-tco/dataease-quality-remediation/sources/snapshots/pre-review-r002-257750b00184.md</span></li></ul>
+          <h3>Requirement row states（Coverage 跟踪行状态）</h3><table class="coverage-table"><thead><tr><th>Requirement row</th><th>类型</th><th>状态</th><th>来源</th><th>说明</th></tr></thead><tbody><tr><td>evidence_check_input_contract</td><td>input</td><td><span class="coverage-badge state-design_only">设计/合同</span></td><td>coverage_requirement</td><td>ref=inputs.evidence_check_input; 目标行为已有合同/设计，不代表本轮缺陷已修复；旧工具仍可能有部分能力，修复效果和当前可复用覆盖尚未证实。</td></tr><tr><td>evidence_check_output_contract</td><td>output</td><td><span class="coverage-badge state-design_only">设计/合同</span></td><td>coverage_requirement</td><td>ref=outputs.evidence_check_output; 目标行为已有合同/设计，不代表本轮缺陷已修复；旧工具仍可能有部分能力，修复效果和当前可复用覆盖尚未证实。</td></tr></tbody></table>
+          <h3>Requirement row completeness by category（Coverage 跟踪行完整性）</h3><table class="coverage-table"><thead><tr><th>Category</th><th>Rows present / total</th><th>Unknown row IDs</th></tr></thead><tbody><tr><td>Overall row completeness</td><td>2/2</td><td>无</td></tr><tr><td>Input row completeness</td><td>1/1</td><td>无</td></tr><tr><td>Output row completeness</td><td>1/1</td><td>无</td></tr><tr><td>Outcome row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Failure row completeness</td><td>0/0</td><td>无</td></tr><tr><td>Metadata row completeness</td><td>0/0</td><td>无</td></tr></tbody></table>
+          <h3>Target Gap（未达要求）</h3><ul><li>仪表盘编辑链路可靠性与代码质量：降低后续修改漏修和测试误报的风险（当前 设计/合同，目标 有界 Runtime，lifecycle 不足: evidence_check:contract_defined, image:contract_defined, observation:contract_defined, process:contract_defined，validation posture 不足: evidence_check:not_validated, image:not_validated, observation:not_validated, process:not_validated，mandatory Coverage 跟踪行 状态不足: diagnostic_input_contract, diagnostic_output_contract, dispose_input_contract, dispose_output_contract, evidence_check_input_contract, evidence_check_output_contract, image_input_contract, image_output_contract, observation_input_contract, observation_output_contract, process_input_contract, process_output_contract, query_input_contract, query_output_contract, regression_input_contract, regression_output_contract）</li></ul>
+          <h3>明确缺口 / Missing mandatory requirement row IDs</h3><p class="empty">无</p>
+          <h3>Breadth coverage（广度）</h3><p>未声明（旧 proposal 兼容视图）</p>
+          <h3>Unknown Requirement row（尚未确认）</h3><p class="empty">无</p>
+          <h3>Not-started Requirement row（已确认未开始）</h3><p class="empty">无</p>
+        </div></div></details>
+            <details class="tsp-branch"><summary>Execution observations（执行观察）</summary><div class="branch-body"><p class="empty">无绑定 execution result；模型本身不表达当前执行状态。</p></div></details>
+          </div>
+          
+        </details></div></details>
+        </details></div></details>
+        </details></section></div></section></main></div>
+<script>
+function clearVisibleNodeDetails(){document.querySelectorAll('.tco-node.detail-visible').forEach(node=>node.classList.remove('detail-visible'));}
+function openVisibleMContainers(){document.querySelectorAll('.tco-node').forEach(node=>{if(!node.hidden)node.open=true;});document.querySelectorAll('.subfeatures').forEach(group=>{group.open=Array.from(group.querySelectorAll('.tco-node')).some(child=>!child.hidden);});}
+function collapseAll(){document.body.classList.remove('m-only');clearVisibleNodeDetails();document.querySelectorAll('details.tco-node,details.tsp-branch,details.subfeatures').forEach(detail=>detail.open=false);}
+function expandAll(){document.body.classList.remove('m-only');clearVisibleNodeDetails();document.querySelectorAll('details').forEach(detail=>detail.open=true);}
+function hideRefInfo(){document.body.classList.remove('m-only');clearVisibleNodeDetails();document.querySelectorAll('.tsp-branch').forEach(branch=>branch.open=branch.querySelector('summary').textContent!=='Ref Info');}
+function showOnlyM(){applyFilters();document.body.classList.add('m-only');clearVisibleNodeDetails();document.querySelectorAll('.tsp-branch').forEach(branch=>branch.open=false);openVisibleMContainers();}
+function currentFilters(){return{coverageState:document.getElementById('coverageFilter').value,nodeKind:document.getElementById('nodeKindFilter').value,denominatorCompleteness:document.getElementById('requirementCompletenessFilter').value,profileId:document.getElementById('profileFilter').value,keyword:document.getElementById('keywordSearch').value};}
+function searchTokens(keyword){return keyword.trim().toLowerCase().split(/\s+/).filter(Boolean);}
+function nodeSearchText(node){const summary=node.querySelector(':scope>summary');const grid=node.querySelector(':scope>.tsp-grid');return ((summary?summary.textContent:'')+' '+(grid?grid.textContent:'')).toLowerCase();}
+function keywordMatches(node,keyword){const tokens=searchTokens(keyword);if(!tokens.length)return true;if(node.dataset.nodeKind!=='capability')return false;const text=nodeSearchText(node);return tokens.every(token=>text.includes(token));}
+function matchesFilters(node,filters){const completeness=node.dataset.requirementCompleteness||node.dataset.scopeCompleteness||'';const structuralMatch=(!filters.coverageState||node.dataset.coverageState===filters.coverageState)&&(!filters.nodeKind||node.dataset.nodeKind===filters.nodeKind)&&(!filters.denominatorCompleteness||completeness===filters.denominatorCompleteness)&&(!filters.profileId||node.dataset.profileIds.split(' ').includes(filters.profileId));return structuralMatch&&keywordMatches(node,filters.keyword);}
+function updateFilterSummary(nodes){let mc=0;let m1=0;nodes.forEach(node=>{if(node.dataset.selfMatch!=='true')return;if(node.dataset.nodeKind==='group')mc+=1;if(node.dataset.nodeKind==='capability')m1+=1;});const summary=document.getElementById('filterResultSummary');if(summary)summary.textContent=`直接命中：MC ${mc} / M1 ${m1}`;}
+function applyFilters(){const filters=currentFilters();const active=Object.values(filters).some(value=>value.trim?value.trim():Boolean(value));const nodes=Array.from(document.querySelectorAll('.tco-node'));nodes.forEach(node=>{node.dataset.selfMatch=(!active||matchesFilters(node,filters))?'true':'false';node.dataset.visibleMatch=node.dataset.selfMatch;});nodes.slice().reverse().forEach(node=>{const descendantMatch=Array.from(node.querySelectorAll(':scope .tco-node')).some(child=>child.dataset.visibleMatch==='true');const visible=node.dataset.selfMatch==='true'||descendantMatch;node.dataset.visibleMatch=visible?'true':'false';node.hidden=!visible;if(visible&&active)node.open=true;});updateFilterSummary(nodes);if(active)openVisibleMContainers();document.querySelectorAll('.tco-node.detail-visible').forEach(node=>{if(node.hidden)node.classList.remove('detail-visible');});}
+document.querySelectorAll('.tco-node>summary').forEach(summary=>summary.addEventListener('click',event=>{if(!document.body.classList.contains('m-only'))return;event.preventDefault();event.stopPropagation();const node=summary.parentElement;const wasVisible=node.classList.contains('detail-visible');clearVisibleNodeDetails();if(!wasVisible){node.open=true;node.classList.add('detail-visible');node.querySelectorAll(':scope>.tsp-grid>.tsp-branch').forEach(branch=>branch.open=true);}}));
+applyFilters();
+</script></body></html>

@@ -1,3 +1,7 @@
+import {
+  createFilterPasteCleanupScope,
+  filterPasteCleanupCallback
+} from '@/custom-component/filter-copy/mvp-filter-paste-cleanup'
 /**
  * G2 左右侧图例分页与 Plot 动态布局之间的运行时适配器
  * - 定位显式开启 dataeaseSideLegendAutoLayout 的左右侧单列图例
@@ -159,7 +163,10 @@ export const installG2SideLegendPaginationAdapter = (
   chart: G2Chart,
   options: SideLegendPaginationAdapterOptions = {}
 ) => {
-  const adaptedNavigators = new Set<SideLegendNavigator>()
+  const adaptedNavigators = new Map<
+    SideLegendNavigator,
+    { originalGoTo: SideLegendNavigator['goTo']; patchedGoTo: SideLegendNavigator['goTo'] }
+  >()
   const legendSelections = new Map<string, LegendSelection>()
   let chartRendering = false
   let pageLayoutRendering = false
@@ -244,20 +251,18 @@ export const installG2SideLegendPaginationAdapter = (
     }
     navigator[SIDE_LEGEND_NAVIGATOR_STATE] = { originalGoTo, patchedGoTo }
     navigator.goTo = patchedGoTo
-    adaptedNavigators.add(navigator)
+    adaptedNavigators.set(navigator, { originalGoTo, patchedGoTo })
   }
 
   const adapt = () => {
     // 某些 G2 更新会替换组件实例，及时释放已脱离画布的旧 Navigator 引用
-    adaptedNavigators.forEach(navigator => {
+    adaptedNavigators.forEach((ownedState, navigator) => {
       if (navigator.parentNode) {
         return
       }
-      const state = navigator[SIDE_LEGEND_NAVIGATOR_STATE]
-      if (state && navigator.goTo === state.patchedGoTo) {
-        navigator.goTo = state.originalGoTo
-      }
-      delete navigator[SIDE_LEGEND_NAVIGATOR_STATE]
+      if (navigator.goTo === ownedState.patchedGoTo) navigator.goTo = ownedState.originalGoTo
+      if (navigator[SIDE_LEGEND_NAVIGATOR_STATE]?.patchedGoTo === ownedState.patchedGoTo)
+        delete navigator[SIDE_LEGEND_NAVIGATOR_STATE]
       adaptedNavigators.delete(navigator)
     })
     const document = chart.getContext()?.canvas?.document
@@ -288,20 +293,35 @@ export const installG2SideLegendPaginationAdapter = (
   chart.on(ChartEvent.AFTER_RENDER, afterRender)
   adapt()
 
-  return () => {
-    disposed = true
-    chart.off('legend:filter', rememberLegendFilter)
-    chart.off('legend:focus', rememberLegendFocus)
-    chart.off('legend:reset', rememberLegendReset)
+  const cleanup = createFilterPasteCleanupScope()
+  cleanup.add('pagination:filter-off', () => chart.off('legend:filter', rememberLegendFilter))
+  cleanup.add('pagination:focus-off', () => chart.off('legend:focus', rememberLegendFocus))
+  cleanup.add('pagination:reset-off', () => chart.off('legend:reset', rememberLegendReset))
+  cleanup.add('pagination:before-render-off', () =>
     chart.off(ChartEvent.BEFORE_RENDER, beforeRender)
-    chart.off(ChartEvent.AFTER_RENDER, afterRender)
-    adaptedNavigators.forEach(navigator => {
-      const state = navigator[SIDE_LEGEND_NAVIGATOR_STATE]
-      if (state && navigator.goTo === state.patchedGoTo) {
-        navigator.goTo = state.originalGoTo
+  )
+  cleanup.add('pagination:after-render-off', () => chart.off(ChartEvent.AFTER_RENDER, afterRender))
+  let captured = false
+  return Object.assign(
+    () => {
+      disposed = true
+      if (!captured) {
+        captured = true
+        let index = 0
+        adaptedNavigators.forEach((ownedState, navigator) => {
+          const id = ++index
+          cleanup.add(`pagination:navigator-restore:${id}`, () => {
+            if (navigator.goTo === ownedState.patchedGoTo) navigator.goTo = ownedState.originalGoTo
+          })
+          cleanup.add(`pagination:navigator-state:${id}`, () => {
+            if (navigator[SIDE_LEGEND_NAVIGATOR_STATE]?.patchedGoTo === ownedState.patchedGoTo)
+              delete navigator[SIDE_LEGEND_NAVIGATOR_STATE]
+          })
+        })
+        adaptedNavigators.clear()
       }
-      delete navigator[SIDE_LEGEND_NAVIGATOR_STATE]
-    })
-    adaptedNavigators.clear()
-  }
+      return cleanup.dispose()
+    },
+    { cleanupReport: () => cleanup.report() }
+  )
 }

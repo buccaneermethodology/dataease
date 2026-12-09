@@ -1,0 +1,44 @@
+{
+  "kind": "root read-only source/actual-log assessment, not independent review",
+  "source_refs": [
+    {
+      "path": "core/core-backend/src/main/java/io/dataease/datasource/manage/EngineManage.java",
+      "sha256": "3041b28c8343fb22d3452b75e00c33666a743f68e78ca6e36f569cb2efcc0e8f"
+    },
+    {
+      "path": "core/core-backend/src/main/java/io/dataease/datasource/type/H2.java",
+      "sha256": "e02174747931cae1c5db843a8747853b905215b50fb1e104a04a0891da8e9ccd"
+    },
+    {
+      "path": "core/core-backend/src/main/java/io/dataease/datasource/security/JdbcUrlSecurityPolicy.java",
+      "sha256": "04d31ff012216d8f7b441562658b2ae431fe081b7fbc9d5717d765c1b026a4a1"
+    },
+    {
+      "path": "core/core-backend/src/main/java/io/dataease/listener/DataSourceInitStartListener.java",
+      "sha256": "060695a52bf12878968899ee48ba039703a6bbfb89206361f296d76a2049b3bd"
+    },
+    {
+      "path": "sdk/common/src/main/java/io/dataease/utils/JsonUtil.java",
+      "sha256": "95d0c21439247071afacc56f612bef37847eefe8a15fa40ff47528c35a8dd6a0"
+    },
+    {
+      "path": "sdk/api/api-base/src/main/java/io/dataease/api/ds/EngineApi.java",
+      "sha256": "5ca4d2a54e3521f24e25265fbf7e17afba91905f034ae4a3f3c63cd8de602be8"
+    },
+    {
+      "path": "core/core-backend/src/main/java/io/dataease/datasource/server/EngineServer.java",
+      "sha256": "38700908b02acbfe4d7692596a20abd564d0514b1dee2024a683eb724ae726a4"
+    }
+  ],
+  "cause": [
+    "EngineManage把engineUrl写H2，JsonUtil序列化调用H2.getJdbc",
+    "既有JdbcUrlSecurityPolicy拒绝file:，当前设计用jdbc:h2:file:触发异常；序列化返回null后Listener捕NPE继续启动",
+    "H2原默认引擎URL用jdbc:h2:/绝对路径，无file:；本恢复仅采用既有合法形式，不改guard"
+  ],
+  "do_not_infer": [
+    "cold request1/1不是完整环境pass",
+    "engine目录空不是单独失败",
+    "metadata的file:直连Spring未走该guard，不顺带改它",
+    "不追加CR25或弱化安全策略"
+  ]
+}

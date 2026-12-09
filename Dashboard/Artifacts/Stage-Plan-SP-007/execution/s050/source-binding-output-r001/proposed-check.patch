@@ -1,0 +1,56 @@
+--- before/core/core-frontend/tests/quality/s049-paste-reliability/check.mjs
++++ candidate/core/core-frontend/tests/quality/s049-paste-reliability/check.mjs
+@@ -1,4 +1,5 @@
+ import assert from 'node:assert/strict'
++import { resolveS048SourceBinding } from './s048-source-binding.mjs'
+ import { isDirectExecution } from '../run.mjs'
+ import { randomUUID } from 'node:crypto'
+ import {
+@@ -38,6 +39,7 @@
+   return result
+ }
+ const checkChild = async (trace, registry) => {
++  let s048SourceBinding
+   const [command, ...args] = trace.child_argv
+   const child = spawnSync(command === 'node' ? process.execPath : command, args, {
+     cwd: frontend,
+@@ -135,11 +137,7 @@
+     if (trace.case_id === 'S049-REGRESSION-S048') {
+       check('case_count', childReport.results?.length, 39)
+       check('denominator', childReport.denominator, 39)
+-      assert.equal(
+-        sha(await readFile(path.join(root, registry.s048_regression.source.path))),
+-        registry.s048_regression.source.sha256,
+-        'S048_SOURCE_DRIFT'
+-      )
++      s048SourceBinding = await resolveS048SourceBinding(root, registry.s048_regression)
+       check('case_sha256', childReport.case_sha256, registry.s048_regression.case_sha256)
+       const actualLabels = childReport.results.map(row => ({
+         case_id: row.id,
+@@ -176,6 +174,7 @@
+   return {
+     observations: {
+       ...observedChecks,
++      ...(s048SourceBinding ? { s048_source_binding: s048SourceBinding.identity } : {}),
+       child_argv: trace.child_argv,
+       exit: child.status,
+       report: childReport,
+@@ -187,7 +186,7 @@
+     cleanup: { child_exited: true },
+     source_refs:
+       trace.case_id === 'S049-REGRESSION-S048'
+-        ? [registry.s048_regression.source, registry.s048_regression.readback]
++        ? s048SourceBinding.source_refs
+         : []
+   }
+ }
+@@ -581,6 +580,9 @@
+ export async function readTestSources(registry) {
+   const files = [
+     'registry.mjs',
++    's048-source-binding.mjs',
++    's048-source-evolution-r001.json',
++    'check-s048-source-binding.mjs',
+     'harness.mjs',
+     'wrapper-traces.mjs',
+     'notification-traces.mjs',

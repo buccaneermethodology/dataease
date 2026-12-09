@@ -52,6 +52,23 @@ import DeRichTextView from '@/custom-component/rich-text/DeRichTextView.vue'
 import DePictureGroup from '@/custom-component/picture-group/Component.vue'
 import eventBus from '@/utils/eventBus'
 import FilterPasteRenderer from './components/FilterPasteRenderer.vue'
+import {
+  filterPasteRendererFamily,
+  supportsMvpFilterPaste
+} from '@/custom-component/filter-copy/mvp-filter-paste-capability'
+import {
+  adoptPreparedFilterPaste,
+  withFilterPasteSnapshotQueue,
+  type PreparedPasteStep,
+  type PreparedPasteWrite
+} from '@/custom-component/filter-copy/mvp-filter-paste-coordinator'
+import {
+  createFilterPasteCleanupScope,
+  retireFilterPasteHandle,
+  runFilterPasteRetirement,
+  type CleanupScope
+} from '@/custom-component/filter-copy/mvp-filter-paste-cleanup'
+
 import { getData } from '@/api/chart'
 import {
   registerMvpPasteReceiver,
@@ -504,37 +521,88 @@ type PasteNode = {
   binding: PasteBinding
   renderer?: InstanceType<typeof FilterPasteRenderer>
   handle?: PreparedFilterPaste
+  retired?: boolean
 }
 const pasteNodes = shallowRef<PasteNode[]>([])
 const pasteActiveKey = ref('')
 let pasteSequence = 0
 let pasteGeneration = 0
 let pasteContextGeneration = 0
-let publishingOperationId: number | null = null
+let pasteAdoptionRunning = false
+let pasteAbortRequested = false
+let pasteWritePermit: { projection: unknown; consumed: Set<string> } | null = null
+const pasteProjection = () => ({
+  view: view.value,
+  element: element.value,
+  scale: scale.value,
+  fontFamily: props.fontFamily,
+  commonParams: props.commonParams,
+  disabled: props.disabled,
+  context: filter(false, false)
+})
+const acceptsPasteWrite = (watcher: string) => {
+  const permit = pasteWritePermit
+  if (
+    !permit ||
+    permit.consumed.has(watcher) ||
+    !sameMvpPasteInput(pasteProjection(), permit.projection)
+  )
+    return false
+  permit.consumed.add(watcher)
+  return true
+}
+const retirePasteNode = (node: PasteNode) => {
+  node.retired = true
+  const handle = node.handle
+  if (!handle) return
+  return runFilterPasteRetirement(
+    handle,
+    () => retireFilterPasteHandle(handle),
+    report => {
+      if (report.retirement?.terminal && node.handle === handle) node.handle = undefined
+    }
+  )
+}
 let pasteUnmounted = false
 let pasteOperation: {
   id: number
   request: FilterPasteRequest
   observation: number | null
   node?: PasteNode
+  previousNodes: PasteNode[]
+  candidateNodes?: PasteNode[]
 } | null = null
 const setLegacyChartComponent = instance => {
   if (!pasteActiveKey.value) chartComponent.value = instance
 }
 watch(
-  () => pasteNodes.value.find(node => node.key === pasteActiveKey.value)?.renderer?.component,
-  proxy => {
-    if (pasteActiveKey.value) chartComponent.value = proxy
+  () => {
+    const node = pasteNodes.value.find(node => node.key === pasteActiveKey.value)
+    return node ? { node, component: node.renderer?.component } : null
+  },
+  current => {
+    if (!pasteAdoptionRunning && current && !current.node.retired && pasteActiveKey.value)
+      chartComponent.value = current.component
   },
   { flush: 'sync' }
 )
+const removePasteCandidate = (operation: NonNullable<typeof pasteOperation>) => {
+  if (!operation.node) return
+  if (pasteNodes.value === operation.candidateNodes) pasteNodes.value = operation.previousNodes
+  else if (pasteNodes.value.includes(operation.node))
+    pasteNodes.value = pasteNodes.value.filter(node => node !== operation.node)
+}
 const invalidatePaste = () => {
+  if (pasteAdoptionRunning) {
+    pasteAbortRequested = true
+    return
+  }
   const current = pasteOperation
   if (!current) return
   pasteOperation = null
   if (current.node) {
-    current.node.handle?.dispose()
-    pasteNodes.value = pasteNodes.value.filter(node => node !== current.node)
+    retirePasteNode(current.node)
+    removePasteCandidate(current)
   }
   settleMvpPasteObservation(current.observation, { ok: false, reason: 'paste_stale' })
   current.request.resolve({ ok: false, reason: 'paste_stale' })
@@ -542,9 +610,10 @@ const invalidatePaste = () => {
 watch(
   [view, element, scale, () => props.fontFamily, () => props.commonParams, () => props.disabled],
   () => {
-    if (publishingOperationId !== null && publishingOperationId === pasteOperation?.id) return
+    if (acceptsPasteWrite('view')) return
     pasteGeneration++
     invalidatePaste()
+    if (pasteAdoptionRunning) return
     const adopted = pasteNodes.value.find(node => node.key === pasteActiveKey.value)
     if (
       adopted &&
@@ -559,16 +628,19 @@ watch(
 watch(
   () => filter(false, false),
   () => {
-    if (publishingOperationId !== null && publishingOperationId === pasteOperation?.id) return
+    if (acceptsPasteWrite('context')) return
     pasteContextGeneration++
     invalidatePaste()
   },
   { deep: true, flush: 'sync' }
 )
 
-const receiveFilterPaste = async (request: FilterPasteRequest) => {
+const receiveFilterPasteAttempt = async (request: FilterPasteRequest) => {
   const observation = beginMvpPasteObservation(request.targetId, request.operationId, true)
+  let settled = false
   const resolve = (result: Parameters<FilterPasteRequest['resolve']>[0]) => {
+    if (settled) return
+    settled = true
     settleMvpPasteObservation(observation, result)
     request.resolve(result)
   }
@@ -588,7 +660,7 @@ const receiveFilterPaste = async (request: FilterPasteRequest) => {
   }
   const library = chartViewManager.getChartView(view.value.render, view.value.type)?.library
   if (
-    !['g2', 's2', 'indicator', 'l7', 'l7plot', 'rich-text', 'picture-group'].includes(library) ||
+    !supportsMvpFilterPaste(library) ||
     view.value.isPlugin ||
     view.value.plugin?.isPlugin ||
     typeof chartComponent.value?.prepareFilterPaste !== 'function'
@@ -616,8 +688,11 @@ const receiveFilterPaste = async (request: FilterPasteRequest) => {
     id: ++pasteSequence,
     request,
     observation,
-    node: undefined as PasteNode | undefined
+    node: undefined as PasteNode | undefined,
+    previousNodes: pasteNodes.value,
+    candidateNodes: undefined as PasteNode[] | undefined
   }
+  let adopted = false
   pasteOperation = op
   const isCurrent = () =>
     !pasteUnmounted &&
@@ -702,6 +777,7 @@ const receiveFilterPaste = async (request: FilterPasteRequest) => {
     }
     const node: PasteNode = {
       key: `filter-paste-${candidate.id}-${op.id}`,
+      retired: false,
       binding: {
         current: shallowRef({
           phase: 'candidate',
@@ -711,16 +787,21 @@ const receiveFilterPaste = async (request: FilterPasteRequest) => {
       }
     }
     op.node = node
-    pasteNodes.value = [...pasteNodes.value, node]
+    op.candidateNodes = [...pasteNodes.value, node]
+    pasteNodes.value = op.candidateNodes
     await nextTick()
     if (!isCurrent() || !node.renderer) {
       resolve({ ok: false, reason: 'paste_stale' })
       return
     }
-    const ready = await node.renderer.prepareFilterPaste(prepared, node.binding, () =>
-      node.binding.current.value.phase === 'active'
-        ? !pasteUnmounted && pasteActiveKey.value === node.key
-        : isCurrent()
+    const ready = await node.renderer.prepareFilterPaste(
+      prepared,
+      node.binding,
+      () =>
+        !node.retired &&
+        (node.binding.current.value.phase === 'active'
+          ? !pasteUnmounted && pasteActiveKey.value === node.key
+          : isCurrent())
     )
     if (ready.ok !== true) {
       resolve({ ok: false, reason: ready.reason })
@@ -738,73 +819,289 @@ const receiveFilterPaste = async (request: FilterPasteRequest) => {
     }
     const metadata = ready.handle.metadata
     if (
-      (['g2', 'l7', 'l7plot'].includes(library) && metadata.kind !== 'g2') ||
-      (library === 's2' && metadata.kind !== 's2') ||
-      (library === 'indicator' && metadata.kind !== 'indicator') ||
-      (library === 'rich-text' && metadata.kind !== 'rich-text') ||
-      (library === 'picture-group' &&
-        (metadata.kind !== 'picture-group' || metadata.queried !== (prepared.kind === 'queried')))
+      metadata.kind !== filterPasteRendererFamily(library) ||
+      (metadata.kind === 'picture-group' && metadata.queried !== (prepared.kind === 'queried'))
     ) {
       resolve({ ok: false, reason: 'paste_response_invalid' })
       return
     }
     const oldNodes = pasteNodes.value.filter(item => item !== node)
-    // 唯一同步发布段。只有本次内部写入获豁免，不跨 await/timer。
-    publishingOperationId = op.id
-    try {
-      canonicalView.customFilter = cloneDeep(request.candidateTree)
-      node.binding.current.value = {
-        phase: 'active',
-        view: canonicalView,
-        element: canonicalElement
+    // 所有候选与每一步同步 watcher 投影都在采用前准备。
+    const nextTree = cloneDeep(request.candidateTree)
+    const nextBinding = { phase: 'active' as const, view: canonicalView, element: canonicalElement }
+    const nextRequest =
+      prepared.kind === 'queried' ? cloneDeep(prepared.request.chartExtRequest) : null
+    const nextLastRequest = cloneDeep(nextRequest)
+    const nextResponse = prepared.kind === 'queried' ? cloneDeep(prepared.response) : null
+    const nextDrill = cloneDeep(metadata.drillFilters)
+    const nextFields = 'fields' in metadata ? cloneDeep(metadata.fields || []) : []
+    const nextOrigin = metadata.kind === 'g2' ? cloneDeep(metadata.originData) : null
+    const nextPure = nextResponse ? cloneDeep(nextResponse) : null
+    const nextPage = metadata.kind === 's2' ? cloneDeep(metadata.pageInfo) : null
+    const nextCalcQueue = [...snapshotStore.cacheViewIdInfo.snapshotCacheViewCalc, canonicalView.id]
+    const nextNodes = [node]
+    const nextComponent = node.renderer.component
+    const steps: PreparedPasteStep[] = []
+    let projection = cloneDeep(pasteProjection())
+    const project = (base, write: PreparedPasteWrite, next: unknown, existed = true) => {
+      let target
+      if (write.target === canonicalView) target = base.view
+      if (write.target === canonicalElement) target = base.element
+      if (write.target === canonicalElement.propValue) target = base.element.propValue
+      if (target) {
+        if (existed) Reflect.set(target, write.key, cloneDeep(next))
+        else Reflect.deleteProperty(target, write.key)
       }
-      if (prepared.kind === 'queried') {
-        chartExtRequest.value = cloneDeep(prepared.request.chartExtRequest)
-        dvMainStore.setLastViewRequestInfo(
-          canonicalView.id,
-          cloneDeep(prepared.request.chartExtRequest)
-        )
-        dvMainStore.setViewDataDetails(canonicalView.id, cloneDeep(prepared.response))
-        state.drillFilters = cloneDeep(metadata.drillFilters)
-      }
-      if (metadata.kind === 'rich-text') {
-        canonicalView.curFields = cloneDeep(metadata.fields)
-        canonicalElement.propValue.innerType = metadata.innerType
-        canonicalElement.propValue.render = metadata.render
-      }
-      if (metadata.kind === 'picture-group' && metadata.queried)
-        canonicalView.curFields = cloneDeep(metadata.fields || [])
-      if (metadata.kind === 'g2' && metadata.publishOrigin)
-        dvMainStore.setViewOriginData(canonicalView.id, cloneDeep(metadata.originData))
-      if (metadata.kind === 's2' && prepared.kind === 'queried') {
-        if (metadata.publishPure)
-          dvMainStore.setPureCanvasViewDataInfo(canonicalView.id, cloneDeep(prepared.response))
-        dvMainStore.setViewPageInfo(canonicalView.id, cloneDeep(metadata.pageInfo))
-        dvMainStore.setViewInstanceInfo(canonicalView.id, ready.handle.instance)
-      }
-      pasteActiveKey.value = node.key
-      chartComponent.value = node.renderer.component
-      snapshotStore.recordSnapshotCache('calcData', canonicalView.id)
-      pasteOperation = null
-      pasteNodes.value = [node]
-    } finally {
-      publishingOperationId = null
     }
+    const step = (writes: PreparedPasteWrite[], apply: () => void) => {
+      projection = cloneDeep(projection)
+      writes.forEach(write => project(projection, write, write.next))
+      steps.push({ writes, apply, projection })
+    }
+    const write = (
+      id: string,
+      target: object,
+      key: PropertyKey,
+      next: unknown,
+      persistent = false,
+      canRestore?: () => boolean
+    ) => {
+      step([{ id, target, key, next, persistent, canRestore }], () =>
+        Reflect.set(target, key, next)
+      )
+    }
+    const ownsCandidate = () => op.node === node
+    const ownsRendererTransition = () => {
+      const current = pasteNodes.value.find(item => item.key === node.key)
+      return ownsCandidate() && (!current || current === node)
+    }
+    write('customFilter', canonicalView, 'customFilter', nextTree, true)
+    write('binding', node.binding.current, 'value', nextBinding, false, ownsCandidate)
+    if (nextResponse) {
+      write('chartExtRequest', chartExtRequest, 'value', nextRequest, false, ownsCandidate)
+      step(
+        [
+          {
+            id: 'lastRequest',
+            target: dvMainStore.lastViewRequestInfo,
+            key: canonicalView.id,
+            next: nextLastRequest
+          }
+        ],
+        () => dvMainStore.setLastViewRequestInfo(canonicalView.id, nextLastRequest)
+      )
+      step(
+        [
+          {
+            id: 'data',
+            target: dvMainStore.canvasViewDataInfo,
+            key: canonicalView.id,
+            next: nextResponse.data
+          },
+          {
+            id: 'calParams',
+            target: canonicalView,
+            key: 'calParams',
+            next: nextResponse.calParams || null,
+            persistent: true
+          }
+        ],
+        () => dvMainStore.setViewDataDetails(canonicalView.id, nextResponse)
+      )
+      write('drillFilters', state, 'drillFilters', nextDrill, false, ownsCandidate)
+    }
+    if (metadata.kind === 'rich-text') {
+      write('curFields', canonicalView, 'curFields', nextFields, true)
+      write('innerType', canonicalElement.propValue, 'innerType', metadata.innerType, true)
+      write('render', canonicalElement.propValue, 'render', metadata.render, true)
+    }
+    if (metadata.kind === 'picture-group' && metadata.queried)
+      write('curFields', canonicalView, 'curFields', nextFields, true)
+    if (metadata.kind === 'g2' && metadata.publishOrigin)
+      step(
+        [
+          {
+            id: 'origin',
+            target: dvMainStore.canvasViewOriginDataInfo,
+            key: canonicalView.id,
+            next: nextOrigin
+          }
+        ],
+        () => dvMainStore.setViewOriginData(canonicalView.id, nextOrigin)
+      )
+    if (metadata.kind === 's2' && nextResponse) {
+      if (metadata.publishPure)
+        step(
+          [
+            {
+              id: 'pure',
+              target: dvMainStore.pureCanvasViewDataInfo,
+              key: canonicalView.id,
+              next: nextPure.data
+            }
+          ],
+          () => dvMainStore.setPureCanvasViewDataInfo(canonicalView.id, nextPure)
+        )
+      step(
+        [
+          {
+            id: 'pageInfo',
+            target: canonicalView,
+            key: 'pageInfo',
+            next: nextPage,
+            persistent: true
+          }
+        ],
+        () => dvMainStore.setViewPageInfo(canonicalView.id, nextPage)
+      )
+      step(
+        [
+          {
+            id: 'instance',
+            target: dvMainStore.canvasViewInstanceInfo,
+            key: canonicalView.id,
+            next: ready.handle.instance
+          }
+        ],
+        () => dvMainStore.setViewInstanceInfo(canonicalView.id, ready.handle.instance)
+      )
+    }
+    write('activeKey', pasteActiveKey, 'value', node.key, false, ownsRendererTransition)
+    write('component', chartComponent, 'value', nextComponent, false, ownsRendererTransition)
+    // W18 的 owner 由私有 token 控制，W19/W20 仍执行真实 snapshot action。
+    let ownEditToken: object
+    step(
+      dvMainStore.dataPrepareState
+        ? [
+            {
+              id: 'snapshotCalc',
+              target: snapshotStore.cacheViewIdInfo,
+              key: 'snapshotCacheViewCalc',
+              next: nextCalcQueue
+            },
+            {
+              id: 'snapshotTimes',
+              target: snapshotStore,
+              key: 'snapshotCacheTimes',
+              next: snapshotStore.snapshotCacheTimes + 1
+            }
+          ]
+        : [],
+      () => snapshotStore.recordSnapshotCache('calcData', canonicalView.id, ownEditToken)
+    )
+    // 普通局部变量通过窄 accessor 进入 journal，不把 operation 放入 Store。
+    const operationSlot = {
+      get value() {
+        return pasteOperation
+      },
+      set value(value) {
+        pasteOperation = value
+      }
+    }
+    write('operation', operationSlot, 'value', null, false, ownsCandidate)
+    write(
+      'nodes',
+      pasteNodes,
+      'value',
+      nextNodes,
+      false,
+      () => ownsCandidate() && pasteNodes.value.length === 1 && pasteNodes.value[0] === node
+    )
+    if (!isCurrent()) {
+      resolve({ ok: false, reason: 'paste_stale' })
+      return
+    }
+    pasteAbortRequested = false
+    pasteAdoptionRunning = true
+    const adoption = dvMainStore.withFilterPasteDocumentEdit((token, isOwnerCurrent) => {
+      ownEditToken = token
+      return withFilterPasteSnapshotQueue(token, nextCalcQueue, () => {
+        const result = adoptPreparedFilterPaste(
+          {
+            steps,
+            isCurrentRoot: () =>
+              isOwnerCurrent() && canonicalView === view.value && canonicalElement === element.value
+          },
+          {
+            beginWrite: expected => {
+              pasteWritePermit = { projection: expected, consumed: new Set() }
+            },
+            endWrite: () => {
+              pasteWritePermit = null
+            },
+            aborted: () => pasteAbortRequested,
+            beginCompensation: () => undefined,
+            endCompensation: () => undefined,
+            beginRestore: (entry, before, existed) => {
+              const expected = cloneDeep(pasteProjection())
+              project(expected, entry, before, existed)
+              pasteWritePermit = { projection: expected, consumed: new Set() }
+            }
+          }
+        )
+        return { ...result, value: result.outcome }
+      })
+    })
+    pasteAdoptionRunning = false
+    pasteWritePermit = null
+    if (adoption.value.phase !== 'adopted') {
+      resolve({ ok: false, reason: 'paste_failed' })
+      return
+    }
+    adopted = true
     resolve({ ok: true })
-    oldNodes.forEach(old => old.handle?.dispose())
-    if (metadata.kind === 'g2' && metadata.publishOrigin) emitter.emit('chart-data-change')
-    if (metadata.kind === 'rich-text') eventBus.emit('initCurFields-' + canonicalElement.id)
+    adoption.value.cleanupReports = oldNodes.flatMap(old => {
+      const report = retirePasteNode(old)
+      return report ? [report] : []
+    })
+    const notify = (channel: string, run: () => void) => {
+      try {
+        run()
+      } catch {
+        try {
+          console.warn('filter_paste_notification_failed', {
+            channel,
+            code: 'notification_failed',
+            phase: 'post_adoption'
+          })
+        } catch {
+          // 已采用结果与脱敏报告分别结算。
+        }
+      }
+    }
+    if (metadata.kind === 'g2' && metadata.publishOrigin)
+      notify('chart-data-change', () => emitter.emit('chart-data-change'))
+    if (metadata.kind === 'rich-text')
+      notify('rich-fields', () => eventBus.emit('initCurFields-' + canonicalElement.id))
   } catch {
     resolve({ ok: false, reason: 'paste_failed' })
   } finally {
+    pasteAdoptionRunning = false
+    pasteWritePermit = null
     if (pasteOperation === op) pasteOperation = null
-    if (op.node && pasteActiveKey.value !== op.node.key) {
-      op.node.handle?.dispose()
-      pasteNodes.value = pasteNodes.value.filter(node => node !== op.node)
+    if (op.node && !adopted) {
+      retirePasteNode(op.node)
+      removePasteCandidate(op)
     }
   }
 }
+const receiveFilterPaste = async (request: FilterPasteRequest) => {
+  try {
+    await receiveFilterPasteAttempt(request)
+  } catch {
+    // 准备快照、filter、session 读取也在消费边界内。
+    request.resolve({ ok: false, reason: 'paste_failed' })
+  }
+}
 let unregisterPaste: (() => void) | null = null
+let pasteReceiverCleanup: CleanupScope | null = null
+let pasteReceiverGeneration = 0
+const retirePasteReceiver = () => {
+  const cleanup = pasteReceiverCleanup
+  unregisterPaste = null
+  pasteReceiverCleanup = null
+  return cleanup?.dispose()
+}
 watch(
   () => [
     view.value.id,
@@ -817,21 +1114,19 @@ watch(
     curComponent.value?.id
   ],
   () => {
-    unregisterPaste?.()
-    unregisterPaste = null
+    const generation = ++pasteReceiverGeneration
+    const previous = retirePasteReceiver()
     invalidatePaste()
     const library = chartViewManager.getChartView(view.value.render, view.value.type)?.library
     const supported =
-      ['g2', 's2', 'indicator', 'l7', 'l7plot', 'rich-text', 'picture-group'].includes(library) &&
-      !view.value.isPlugin &&
-      !view.value.plugin?.isPlugin
+      supportsMvpFilterPaste(library) && !view.value.isPlugin && !view.value.plugin?.isPlugin
     if (pasteActiveKey.value && !supported) {
       // 后续普通换类型继续走既有原生分派，不让尚未接入的 C2–C4 成为空白图。
       const old = pasteNodes.value
       pasteActiveKey.value = ''
       pasteNodes.value = []
       chartComponent.value = undefined
-      old.forEach(node => node.handle?.dispose())
+      old.forEach(retirePasteNode)
     }
     if (
       import.meta.env.DEV &&
@@ -840,18 +1135,33 @@ watch(
       supported &&
       ['canvas', 'canvasDataV', 'edit'].includes(showPosition.value)
     ) {
-      unregisterPaste = registerMvpPasteReceiver(view.value.id, request => {
-        void receiveFilterPaste(request)
-      })
+      const register = () => {
+        if (pasteUnmounted || generation !== pasteReceiverGeneration) return
+        const unregister = registerMvpPasteReceiver(view.value.id, request => {
+          void receiveFilterPaste(request)
+        })
+        if (!unregister) return
+        const cleanup = createFilterPasteCleanupScope()
+        cleanup.add('wrapper:receiver', () => unregister())
+        if (pasteUnmounted || generation !== pasteReceiverGeneration) {
+          cleanup.dispose()
+          return
+        }
+        unregisterPaste = unregister
+        pasteReceiverCleanup = cleanup
+      }
+      if (previous && !previous.terminal) queueMicrotask(register)
+      else register()
     }
   },
   { immediate: true, flush: 'sync' }
 )
 onBeforeUnmount(() => {
   pasteUnmounted = true
-  unregisterPaste?.()
+  pasteReceiverGeneration++
+  retirePasteReceiver()
   invalidatePaste()
-  pasteNodes.value.forEach(node => node.handle?.dispose())
+  pasteNodes.value.forEach(retirePasteNode)
 })
 
 const onDrillFilters = param => {
@@ -1104,6 +1414,21 @@ const showChartView = (...libs: ChartLibraryType[]) => {
 }
 
 let registeredQueryEvent = ''
+const queryLifecycleCleanup = createFilterPasteCleanupScope()
+let queryLifecycleCaptured = false
+const disposeQueryLifecycle = () => {
+  if (!queryLifecycleCaptured) {
+    queryLifecycleCaptured = true
+    const cancel = queryDataDebounced.cancel
+    const channel = registeredQueryEvent
+    const listener = queryDataFromSelect
+    registeredQueryEvent = ''
+    queryLifecycleCleanup.add('wrapper:query-debounce', () => cancel())
+    if (channel)
+      queryLifecycleCleanup.add('wrapper:query-event', () => emitter.off(channel, listener))
+  }
+  return queryLifecycleCleanup.dispose()
+}
 onBeforeMount(() => {
   if (!showPosition.value.includes('viewDialog')) {
     nextTick(() => {
@@ -1206,10 +1531,7 @@ const changeDataset = () => {
   checkFieldIsAllowEmpty()
 }
 
-onBeforeUnmount(() => {
-  queryDataDebounced.cancel()
-  if (registeredQueryEvent) emitter.off(registeredQueryEvent, queryDataFromSelect)
-})
+onBeforeUnmount(disposeQueryLifecycle)
 
 const loadPlugin = ref(false)
 

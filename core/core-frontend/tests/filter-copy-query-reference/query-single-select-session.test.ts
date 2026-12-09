@@ -733,12 +733,13 @@ const navigationSave = createOwner.captureSaveIntent({
 })
 assert.equal(createOwner.markSaveSent(navigationSave.token), true)
 createOwner.invalidate()
-assert.equal(
-  createOwner.settleSave(navigationSave.token, { status: 'success' }).reason,
-  'INVALID_TOKEN',
-  'a response after same-session navigation cannot update the new page'
-)
-assert.deepEqual(createOwner.getState().outcomeUnknown, [3])
+const navigationSettled = createOwner.settleSave(navigationSave.token, { status: 'success' })
+assert.equal(navigationSettled.ok, true)
+assert.equal(navigationSettled.application, 'none', 'old ACK cannot apply to an inactive page')
+assert.deepEqual(createOwner.getState().pending, [])
+assert.deepEqual(createOwner.getState().outcomeUnknown, [])
+assert.ok(createOwner.getState().archivedAckSeqs.includes(navigationSave.token.seq))
+assert.equal(createOwner.getState().targetId, 'saved-1')
 assert.equal(createOwner.getState().dirty, true)
 assert.equal(
   createOwner.beginSession({
@@ -746,8 +747,9 @@ assert.equal(
     isTemplate: false,
     createInitCompleted: true,
     rootEmpty: true
-  }).reason,
-  'OUTCOME_UNKNOWN_PRESERVED'
+  }).ok,
+  true,
+  'a settled known old ACK does not invent an unknown outcome'
 )
 
 const overlapOwner = createQuerySingleSelectLifecycleOwner()

@@ -1,0 +1,131 @@
+--- baseline/core/core-frontend/tests/g2-render-ownership/check.mjs
++++ candidate/core/core-frontend/tests/g2-render-ownership/check.mjs
+@@ -3,7 +3,9 @@
+ import { readFile } from 'node:fs/promises'
+ import { fileURLToPath } from 'node:url'
+ import path from 'node:path'
+-import { build } from 'esbuild'
++import { loadObservedG2 } from '../quality/s049-legacy-policy/observer.mjs'
++let policyAdapter
++const labelCleanup = (callback, family) => policyAdapter ? policyAdapter.label(callback, family) : callback
+ 
+ const frontendRoot = fileURLToPath(new URL('../../', import.meta.url))
+ const repoRoot = path.resolve(frontendRoot, '../..')
+@@ -123,14 +125,14 @@
+       assert.equal(errors[index], errorFor(id), `${channel}: error reference/order differs at ${index}`)
+     })
+   }
+-  const cleanup = (id, key = id) => () => {
++  const cleanup = (id, key = id) => labelCleanup(() => {
+     state.events.push(`cleanup:${id}`)
+     if (id === 'reentrant') {
+       const errors = state.scope.removeCleanup(key)
+       assert.deepEqual(errors, [], 'Removed cleanup must not run again on reentry')
+     }
+     if (arrange.throw_cleanup?.includes(id)) throw errorFor(id)
+-  }
++  }, id)
+   const instance = {
+     destroy() {
+       state.destroyCount++
+@@ -197,6 +199,7 @@
+       if (arrange.throw_notify) throw errorFor('notify')
+     }
+   }
++  policyAdapter?.setErrors(error => state.errorIds.get(error))
+   return state
+ }
+ 
+@@ -285,8 +288,11 @@
+   for (const [index, operation] of operations.entries()) {
+     const [action, key, label] = operation.split(':')
+     let errors
++    policyAdapter?.phase(action === 'dispose' ? 'final_dispose_closed' : 'replace_open')
+     if (action === 'add' || action === 'replace') {
+-      errors = result.scope.replaceCleanup(key, state.cleanup(label ?? key, key))
++      errors = policyAdapter
++        ? policyAdapter.withLabel(action === 'add' ? null : `original ${operation}`, () => result.scope.replaceCleanup(key, state.cleanup(label ?? key, key)))
++        : result.scope.replaceCleanup(key, state.cleanup(label ?? key, key))
+     } else if (action === 'remove') {
+       errors = result.scope.removeCleanup(key)
+     } else if (action === 'dispose') {
+@@ -298,6 +304,7 @@
+     }
+     state.assertErrors(errors, operationErrorIds(state.item, index), `operation[${index}] ${operation}`)
+     state.operationReturns.push({ operation, errors: [...errors] })
++    policyAdapter?.channel(`operation:${operation}`, errors)
+     if (action === 'dispose' && disposeCalls > 1) {
+       assert.deepEqual(errors, [], 'Repeated dispose must return no errors or perform work')
+     }
+@@ -320,7 +327,7 @@
+   const events = oracle.event_projection
+     ? state.events.filter(event => oracle.event_projection.some(prefix => event.startsWith(prefix)))
+     : state.events
+-  assert.deepEqual(events, oracle.events, 'Frozen event oracle differs')
++  assert.deepEqual(policyAdapter?.policy(item.id) ? policyAdapter.projection(true) : events, oracle.events, 'Frozen event oracle differs')
+   assert.equal(state.destroyCount, oracle.destroy_count, 'destroy count differs')
+   assertOperationChannels(item, state)
+   assertNotificationChannel(item, state)
+@@ -335,6 +342,7 @@
+ }
+ 
+ async function runCase(item, createAttempt) {
++  policyAdapter?.begin(item.id, item)
+   if (item.scenario === 'scope_isolation') {
+     assert.deepEqual(item.arrange.attempts, ['A:deferred', 'B:ready'])
+     assert.deepEqual(item.arrange.stale, ['A'])
+@@ -378,11 +386,27 @@
+     deferredReached = await driveDeferred(state, settled, item.arrange.stale_at.replace('_deferred', ''))
+   }
+   const captured = await bounded(settled, item.id)
++  policyAdapter?.ready()
+   requireExpectedFailure(captured, item, state)
+   assertResultChannel(item, state, captured)
+   if (deferredReached !== null) assert.equal(deferredReached, true, 'Required deferred phase was not reached')
+   if (item.arrange.operation) applyOperations(state, captured.result, item.arrange.operation)
+   assertOracle(item, state, captured)
++  if (policyAdapter?.policy(item.id)) {
++    policyAdapter.channel('result', captured.ok ? captured.result.cleanupErrors : captured.error.cleanupErrors)
++    const actualEvents = state.events.filter(event => item.oracle.event_projection.some(prefix => event.startsWith(prefix)))
++    assert.deepEqual(actualEvents, policyAdapter.policy().fixed_callback_events_under_original_steps, 'full F03 callback events')
++    await policyAdapter.drain()
++    const rawOracle = policyAdapter.policy().raw_notifications
++    assert.equal(state.notificationBatches.length, rawOracle.length, 'full actual notification callbacks')
++    rawOracle.forEach((batch, index) => state.assertErrors(state.notificationBatches[index], batch.raw_sentinel_ids, `actual raw notification[${index}]`))
++    policyAdapter.phase('post_terminal')
++    const post = state.scope.dispose()
++    state.assertErrors(post, [], 'post-terminal dispose')
++    policyAdapter.channel('post_terminal', post)
++    const observation = policyAdapter.verify()
++    console.log(JSON.stringify({ legacy_policy_observation: observation }))
++  }
+ }
+ 
+ function propagateInvocationErrors(captures) {
+@@ -600,22 +624,15 @@
+   if (process.argv.includes('--self-test-oracle')) {
+     await runOracleSelfTests(contract)
+   } else {
+-  const bundled = await build({
+-    entryPoints: [sourcePath],
+-    bundle: true,
+-    write: false,
+-    platform: 'node',
+-    format: 'esm',
+-    target: 'node18',
+-    logLevel: 'silent'
+-  })
+-  const module = await import(`data:text/javascript;base64,${Buffer.from(bundled.outputFiles[0].text).toString('base64')}`)
++  const module = await loadObservedG2({ sourcePath, frontendRoot })
++  policyAdapter = module.observer
+   assert.equal(typeof module.createG2RenderAttempt, 'function')
+   summary.production_module_imported = true
+   summary.cases_sha256 = hash(bytes)
+   summary.source_sha256 = hash(await readFile(sourcePath))
+   summary.runner_sha256 = hash(await readFile(fileURLToPath(import.meta.url)))
+-  summary.bundle_sha256 = hash(bundled.outputFiles[0].text)
++  summary.bundle_sha256 = module.bundle_sha256
++  summary.observer_source_refs = module.sources
+   for (const item of contract.cases) {
+     summary.helper_cases_executed++
+     const record = { id: item.id, scenario: item.scenario, case_sha256: hash(canonical(item)) }

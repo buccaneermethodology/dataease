@@ -1,0 +1,7 @@
+# 首片私有后端冷启动：实际绑定设计
+
+沿用已独立审过的PRIVATE-H2设计，只固化当前新Jar候选、Java/Node/Playwright摘要、端口18347和固定私有根；不重新开发框架或改变业务oracle。当前backend包仍待实际独立核验，通过并绑定报告后才签发Builder准入。
+
+Builder仅四个小文件和一次标准request smoke；无浏览器、CSV和业务save。配置同时覆盖Spring和ConfigUtils、H2元库与引擎分开，所有副作用限新空目录；标准webServer负责启动和停止。实际Java停止不可见就Unknown，不套Node toy结果。
+
+sqlTemplate.stg不在新包，但当前核心SQLProvider使用Java内嵌SqlTemplate.PREVIEW_SQL；只保留事实和动态/扩展未核上限，不据此先修POM。

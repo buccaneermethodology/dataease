@@ -1,0 +1,195 @@
+--- /dev/null
++++ core/core-frontend/tests/quality/s052-tooling/private-runtime/prepare-owned-config.mjs
+@@ -0,0 +1,86 @@
++import { createHash, randomBytes } from 'node:crypto'
++import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
++import { dirname, join, resolve } from 'node:path'
++import { fileURLToPath } from 'node:url'
++
++const here = dirname(fileURLToPath(import.meta.url))
++export const repo = resolve(here, '../../../../../..')
++const bindingPath = join(repo,
++  'Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-private-binding-r003/completion-contract.json')
++const expectedBinding = '6f129424f07eb7b3f0979db657ba3e8f55b1b2678f422ddfad3b31b7e96e7649'
++const sha = bytes => createHash('sha256').update(bytes).digest('hex')
++if (sha(readFileSync(bindingPath)) !== expectedBinding) throw new Error('S052_PRIVATE_BINDING_DRIFT')
++export const binding = JSON.parse(readFileSync(bindingPath, 'utf8'))
++export const root = binding.bound_private_root
++export const evidence = join(root, 'evidence')
++
++export function verifyBoundInputs() {
++  for (const key of ['bound_jar_candidate', 'bound_java', 'bound_node', 'bound_playwright_cli']) {
++    const item = binding[key]
++    const path = resolve(repo, item.path)
++    if (!lstatSync(path).isFile() || lstatSync(path).isSymbolicLink() ||
++      sha(readFileSync(path)) !== item.sha256) throw new Error(`S052_PRIVATE_BOUND_INPUT_DRIFT:${key}`)
++  }
++}
++
++export function verifyPrepared() {
++  if (realpathSync(root) !== root || !lstatSync(root).isDirectory() ||
++    (lstatSync(root).mode & 0o777) !== 0o700) throw new Error('S052_PRIVATE_ROOT_REQUIRED')
++  const config = join(root, 'config/application.yml')
++  const fixed = join(root, 'home/opt/dataease3.0/config/application.yml')
++  if (!readFileSync(config).equals(readFileSync(fixed))) throw new Error('S052_PRIVATE_DUAL_CONFIG_MISMATCH')
++  for (const path of [config, fixed, join(root, 'credentials/substitule.json'),
++    join(root, 'credentials/share-secret.json')]) {
++    if (!lstatSync(path).isFile() || lstatSync(path).isSymbolicLink() ||
++      (lstatSync(path).mode & 0o777) !== 0o600) throw new Error('S052_PRIVATE_FILE_MODE_REQUIRED')
++  }
++}
++
++function prepare() {
++  process.umask(0o077)
++  verifyBoundInputs()
++  if (existsSync(root)) throw new Error('S052_PRIVATE_ROOT_MUST_BE_NEW')
++  for (let path = dirname(root); path !== dirname(path); path = dirname(path)) {
++    if (existsSync(path) && lstatSync(path).isSymbolicLink()) throw new Error('S052_PRIVATE_SYMLINK_PARENT')
++  }
++  const basePath = resolve(repo, binding.base_contract_ref.path)
++  if (sha(readFileSync(basePath)) !== binding.base_contract_ref.sha256) throw new Error('S052_PRIVATE_BASE_CONTRACT_DRIFT')
++  const base = JSON.parse(readFileSync(basePath, 'utf8'))
++  if (base.config_key_map.length !== 28) throw new Error('S052_PRIVATE_CONFIG_MAP_DRIFT')
++  const config = {}
++  for (const item of base.config_key_map) {
++    if (item.key === 'dataease.default-pwd' || item.key === 'dataease.default-link-pwd') continue
++    config[item.key] = item.planned_value_or_policy
++  }
++  config['server.port'] = binding.bound_port
++  config['spring.datasource.username'] = `s052_${randomBytes(8).toString('hex')}`
++  config['spring.datasource.password'] = randomBytes(32).toString('hex')
++  mkdirSync(root, { mode: 0o700 })
++  const directories = [
++    'home/opt/dataease3.0/config', 'config', 'credentials', 'metadata', 'engine', 'cache',
++    'logs', 'work/null', 'drivers', 'custom-drivers', 'data/excel', 'data/report',
++    'data/font', 'data/static-resource', 'data/exportData', 'data/i18n', 'evidence'
++  ]
++  for (const path of directories) mkdirSync(join(root, path), { recursive: true, mode: 0o700 })
++  // JSON是合法YAML；由Spring既有YamlPropertiesFactoryBean解析，不新增YAML解析器。
++  const bytes = `${JSON.stringify(config, null, 2)}\n`
++  for (const path of ['config/application.yml', 'home/opt/dataease3.0/config/application.yml']) {
++    writeFileSync(join(root, path), bytes, { flag: 'wx', mode: 0o600 })
++  }
++  for (const path of ['credentials/substitule.json', 'credentials/share-secret.json']) {
++    writeFileSync(join(root, path), '{}\n', { flag: 'wx', mode: 0o600 })
++  }
++  verifyPrepared()
++  writeFileSync(join(evidence, 'preparation.json'), `${JSON.stringify({
++    preparedAt: new Date().toISOString(), rootWasAbsent: true, port: binding.bound_port,
++    mappedPolicies: 28, configuredKeys: Object.keys(config).sort(),
++    omittedGeneratedSecretPolicies: ['dataease.default-pwd', 'dataease.default-link-pwd'],
++    dualConfigBytesEqual: true, generatedH2PrincipalAndPassword: true,
++    secretFilesInitiallyEmptyObjects: true, configCredentialMode: '0600', umask: '0077',
++    metadataInitiallyEmpty: true, engineInitiallyEmpty: true,
++    claim: '仅准备，不证明应用启动或端口归属'
++  }, null, 2)}\n`, { flag: 'wx', mode: 0o600 })
++  console.log('S052_PRIVATE_PREPARED: 双配置和新任务目录已生成，秘密未输出')
++}
++
++if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) prepare()
+--- /dev/null
++++ core/core-frontend/tests/quality/s052-tooling/private-runtime/playwright.config.mjs
+@@ -0,0 +1,32 @@
++import { defineConfig } from '@playwright/test'
++import { join } from 'node:path'
++import { dirname } from 'node:path'
++import { fileURLToPath } from 'node:url'
++import { binding, evidence, verifyBoundInputs, verifyPrepared } from './prepare-owned-config.mjs'
++
++// 设置发生在真正的Playwright CLI进程，标准webServer创建的Java继承0077。
++process.umask(0o077)
++for (const key of ['PW_TEST_CONNECT_WS_ENDPOINT', 'PW_TEST_REUSE_CONTEXT', 'SELENIUM_REMOTE_URL']) {
++  if (Object.hasOwn(process.env, key)) throw new Error(`S052_PRIVATE_REMOTE_CONTROL_PRESENT:${key}`)
++}
++verifyBoundInputs()
++verifyPrepared()
++
++export default defineConfig({
++  testDir: dirname(fileURLToPath(import.meta.url)),
++  testMatch: 'private-startup.spec.mjs',
++  workers: 1,
++  retries: 0,
++  forbidOnly: true,
++  timeout: 60000,
++  globalTimeout: 250000,
++  reporter: [['list'], ['json', { outputFile: join(evidence, 'playwright-report.json') }]],
++  outputDir: join(evidence, 'test-results'),
++  use: {
++    baseURL: `http://127.0.0.1:${binding.bound_port}`,
++    trace: 'off',
++    screenshot: 'off',
++    video: 'off'
++  },
++  webServer: { ...binding.webServer }
++})
+--- /dev/null
++++ core/core-frontend/tests/quality/s052-tooling/private-runtime/private-startup.spec.mjs
+@@ -0,0 +1,42 @@
++import { test, expect } from '@playwright/test'
++import { writeFileSync } from 'node:fs'
++import { join } from 'node:path'
++import { evidence } from './prepare-owned-config.mjs'
++
++test('PRIVATE-COLD-START 新空私有环境request观察', async ({ request }) => {
++  const observed = {
++    startedAt: new Date().toISOString(),
++    browserUsed: false, csvImported: false, businessSaveRequests: 0,
++    umaskIs0077: process.umask() === 0o077,
++    model: null, userInfo: null,
++    claim: '社区desktop响应观察，不证明真实权限或独立任务身份'
++  }
++  try {
++    const model = await request.get('/de2api/model')
++    const modelBody = await model.json()
++    const desktop = modelBody && typeof modelBody === 'object' && Object.hasOwn(modelBody, 'data')
++      ? modelBody.data : modelBody
++    observed.model = { httpStatus: model.status(), desktopIsTrue: desktop === true }
++    expect(observed.model.httpStatus).toBe(200)
++    expect(observed.model.desktopIsTrue).toBe(true)
++
++    const user = await request.get('/de2api/user/info')
++    const userBody = await user.json()
++    const info = userBody && typeof userBody === 'object' && Object.hasOwn(userBody, 'data')
++      ? userBody.data : userBody
++    observed.userInfo = {
++      httpStatus: user.status(),
++      idPresent: typeof info?.id === 'string' && info.id.length > 0,
++      oidPresent: typeof info?.oid === 'string' && info.oid.length > 0,
++      matchesCurrentCommunityStub: info?.id === '1' && info?.oid === '1'
++    }
++    expect(observed.userInfo.httpStatus).toBe(200)
++    expect(observed.userInfo.matchesCurrentCommunityStub).toBe(true)
++    expect(observed.umaskIs0077).toBe(true)
++  } finally {
++    observed.finishedAt = new Date().toISOString()
++    // 只白名单状态/布尔；不保存完整body、header、token或密码。
++    writeFileSync(join(evidence, 'request-observations.json'),
++      `${JSON.stringify(observed, null, 2)}\n`, { flag: 'wx', mode: 0o600 })
++  }
++})
+--- /dev/null
++++ core/core-frontend/tests/quality/s052-tooling/private-runtime/README.md
+@@ -0,0 +1,23 @@
++# S052 私有后端首片冷启动
++
++本目录只提供固定双配置准备、标准 Playwright `webServer` 配置和单个 request-only 案例。
++实际 Jar、Java、Node、CLI、端口18347、私有根和启动argv绑定在
++`runtime-private-binding-r003/completion-contract.json`，摘要漂移立即拒绝。
++
++先用绑定Node执行 `prepare-owned-config.mjs`，仅允许尚不存在的新任务根。
++准备器生成新随机H2用户名及密码、两个字节相同的私有配置，并预建两个空秘密JSON。
++JSON作为合法YAML交给现有Spring解析。28项策略中两个默认秘密键省略，由应用正常生成；
++不复制模板凭据。配置与秘密文件0600，目录0700，失败目录和新库保留。
++
++唯一运行入口是合同中的标准Playwright CLI命令。配置在真正CLI进程设置umask0077，
++Java通过标准webServer继承；Java环境由合同的`env -i`重建。
++标准webServer是唯一启动及停止owner，禁止复用已有监听。
++
++案例只GET `/de2api/model` 与 `/de2api/user/info`，无浏览器、CSV、fixture或业务保存。
++不记录完整响应、请求头或凭据，不录trace/HAR/视频/截图；标准报告及应用日志只留私有根。
++应用启动会对新空库执行正常初始化和迁移，因此request-only不等于无副作用读取。
++
++HTTP200和社区用户响应不单独证明私有进程身份或真实权限。
++Jar/本次PID/端口/profile/文件/迁移必须关联核对；准备文件不证明运行成功。
++标准停止意图、Java实际code/signal、shutdown和监听消失分别记录；不可见时保留null/Unknown，
++不得由Playwright CLI0或旧Node toy填补。本片失败不自动重试或修产品，后续auth/CSV/UI另卡。

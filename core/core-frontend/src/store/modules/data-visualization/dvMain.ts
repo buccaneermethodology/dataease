@@ -36,6 +36,11 @@ import {
 import { formatterItem } from '@/views/chart/components/js/formatter'
 import { checkFilterRemove } from '@/custom-component/v-query/QueryUtils'
 import { toRaw } from 'vue'
+import {
+  readCanvasSaveActivation,
+  invalidateCanvasSaveActivation,
+  adoptCreatedResourceIdentity
+} from '@/utils/canvasSaveActivation'
 import { createQuerySingleSelectLifecycleOwner } from '@/custom-component/filter-copy/query-single-select-session'
 const { t } = useI18n()
 
@@ -528,7 +533,11 @@ export const dvMainStore = defineStore('dataVisualization', {
     },
 
     beginQuerySingleSelectSession(context) {
-      return querySingleSelectLifecycle.beginSession(context)
+      return querySingleSelectLifecycle.beginSession(
+        context,
+        readCanvasSaveActivation(),
+        this.dvInfo
+      )
     },
     registerPendingQuerySingleSelect(component) {
       const queryCount = this.componentData.filter(
@@ -537,7 +546,7 @@ export const dvMainStore = defineStore('dataVisualization', {
       return querySingleSelectLifecycle.registerPending(toRaw(component), queryCount)
     },
     querySingleSelectLifecycleState() {
-      return querySingleSelectLifecycle.getState()
+      return querySingleSelectLifecycle.getState(readCanvasSaveActivation(), this.dvInfo)
     },
     querySingleSelectAllows(component) {
       return querySingleSelectLifecycle.allowsQuery(toRaw(component))
@@ -554,31 +563,49 @@ export const dvMainStore = defineStore('dataVisualization', {
     readQuerySingleSelectDesign(component) {
       return querySingleSelectLifecycle.readDesign(toRaw(component))
     },
-    markQuerySingleSelectDocumentEdited() {
-      return querySingleSelectLifecycle.markDocumentEdited()
+    markQuerySingleSelectDocumentEdited(ownEditToken?: object) {
+      return querySingleSelectLifecycle.markDocumentEdited(ownEditToken)
+    },
+    withFilterPasteDocumentEdit<T>(
+      run: Parameters<typeof querySingleSelectLifecycle.withFilterPasteDocumentEdit<T>>[0]
+    ) {
+      return querySingleSelectLifecycle.withFilterPasteDocumentEdit(run)
     },
     captureQuerySingleSelectSave(input) {
-      return querySingleSelectLifecycle.captureSaveIntent(input)
+      return querySingleSelectLifecycle.captureSaveIntent(input, readCanvasSaveActivation())
     },
     validateQuerySingleSelectSaveTarget(token, dvInfo) {
-      return querySingleSelectLifecycle.validateSaveTarget(token, dvInfo)
+      return querySingleSelectLifecycle.validateSaveTarget(
+        token,
+        dvInfo,
+        readCanvasSaveActivation()
+      )
     },
     markQuerySingleSelectSaveSent(token) {
-      return querySingleSelectLifecycle.markSaveSent(token)
+      return querySingleSelectLifecycle.markSaveSent(token, readCanvasSaveActivation())
     },
     settleQuerySingleSelectSave(token, result, currentIntentDigest) {
-      return querySingleSelectLifecycle.settleSave(token, result, currentIntentDigest)
+      return querySingleSelectLifecycle.settleSave(
+        token,
+        result,
+        currentIntentDigest,
+        readCanvasSaveActivation()
+      )
     },
     recordQuerySingleSelectManifest(snapshot, actuallyAppended) {
-      return querySingleSelectLifecycle.recordManifest(snapshot, actuallyAppended)
+      return querySingleSelectLifecycle.recordManifest(toRaw(snapshot), actuallyAppended)
     },
     prepareQuerySingleSelectHistory(snapshot, currentDvInfo) {
-      return querySingleSelectLifecycle.prepareHistory(snapshot, currentDvInfo)
+      return querySingleSelectLifecycle.prepareHistory(toRaw(snapshot), currentDvInfo)
     },
     commitQuerySingleSelectHistory(prepared, callbacks) {
       return querySingleSelectLifecycle.commitHistory(prepared, callbacks)
     },
+    exitQuerySingleSelectCapability() {
+      return querySingleSelectLifecycle.exitQueryCapability()
+    },
     invalidateQuerySingleSelectSession() {
+      invalidateCanvasSaveActivation('unmount_or_explicit_invalidation')
       return querySingleSelectLifecycle.invalidate()
     },
 
@@ -1900,6 +1927,13 @@ export const dvMainStore = defineStore('dataVisualization', {
     getViewDetails(viewId) {
       return this.canvasViewInfo[viewId]
     },
+    bindCreatedResourceIdentity(token, id: string) {
+      return adoptCreatedResourceIdentity(token, id, () => {
+        this.dvInfo.id = id
+        this.dvInfo.optType = null
+        this.dvInfo.dataState = 'ready'
+      })
+    },
     updateDvInfoCall(status = 1, newId?, contentId?) {
       if (this.dvInfo) {
         this.dvInfo.dataState = 'ready'
@@ -1926,6 +1960,8 @@ export const dvMainStore = defineStore('dataVisualization', {
       }
     },
     createInit(dvType, resourceId?, pid?, watermarkInfo?, preName) {
+      invalidateCanvasSaveActivation('create_init')
+      querySingleSelectLifecycle.invalidate()
       const optName =
         dvType === 'dashboard' ? t('visualization.new_dashboard') : t('visualization.new_screen')
       const name = preName ? preName : optName

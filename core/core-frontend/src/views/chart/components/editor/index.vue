@@ -213,7 +213,9 @@ const {
   copyReason: filterCopyReason,
   pasteReason: filterPasteReason,
   status: filterCopyStatus,
-  diagnostic: filterCopyDiagnostic
+  diagnostic: filterCopyDiagnostic,
+  diagnosticOpen: filterCopyDiagnosticOpen,
+  setDiagnosticOpen: setFilterCopyDiagnosticOpen
 } = filterCopyMvp
 
 const normalizeRichTextTitle = () => {
@@ -3502,11 +3504,14 @@ const chartStyleScroll = (val: any) => {
                             <details
                               v-if="filterCopyEnabled"
                               data-testid="chart-filter-copy-diagnostic"
+                              @toggle="setFilterCopyDiagnosticOpen"
                             >
                               <summary>{{ t('chart.filter_copy_mvp.diagnostic') }}</summary>
-                              <pre style="white-space: pre-wrap; overflow-wrap: anywhere">{{
-                                filterCopyDiagnostic
-                              }}</pre>
+                              <pre
+                                v-if="filterCopyDiagnosticOpen"
+                                style="white-space: pre-wrap; overflow-wrap: anywhere"
+                                >{{ filterCopyDiagnostic }}</pre
+                              >
                             </details>
                           </div>
                         </el-row>

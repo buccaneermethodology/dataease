@@ -1,0 +1,90 @@
+{
+  "captured_at": "2026-11-17T07:04:05.203306+00:00",
+  "original_assertions_unchanged": true,
+  "source": "original-g2-diagnostics-r002/results.json",
+  "old_policy": "历史first-party清理故障只执行一次，exact transcript不含最终轮",
+  "current_policy": "design-r002 F03同一资源最多两次，首失败保留并进入有界最终轮，各重入新登记保持自身资源身份",
+  "helper": {
+    "executed": 23,
+    "passed": 19,
+    "remaining": [
+      {
+        "id": "G2OWN-020",
+        "scenario": "stale_cleanup_error",
+        "case_sha256": "93235b0a0718c43fe0ff68836469d7f436a6497ed619fcff96b1bcfb1a529527",
+        "status": "ASSERTION_FAILURE",
+        "fingerprint": "G2OWN-020: ORACLE_MISMATCH",
+        "error_code": "ERR_ASSERTION",
+        "message": "Frozen event oracle differs\n+ actual - expected\n\n  [\n    'cleanup:setup',\n    'destroy',\n    'notify:setup',\n+   'cleanup:setup'\n  ]\n"
+      },
+      {
+        "id": "G2OWN-021",
+        "scenario": "failure_cleanup_error",
+        "case_sha256": "0690f01c2d39df9cf6427e91ba1b9240c8c64bcbd351d6334a0f99b71079f6fd",
+        "status": "ASSERTION_FAILURE",
+        "fingerprint": "G2OWN-021: ORACLE_MISMATCH",
+        "error_code": "ERR_ASSERTION",
+        "message": "Frozen event oracle differs\n+ actual - expected\n\n  [\n    'cleanup:setup',\n    'destroy',\n    'notify:setup',\n+   'cleanup:setup'\n  ]\n"
+      },
+      {
+        "id": "G2OWN-022",
+        "scenario": "replace_cleanup_error",
+        "case_sha256": "261dae830a650c3ac2023cde8d8739b61d126ba5fed0a6ef16a3e651d5c0d797",
+        "status": "ASSERTION_FAILURE",
+        "fingerprint": "G2OWN-022: ORACLE_MISMATCH",
+        "error_code": "ERR_ASSERTION",
+        "message": "Frozen event oracle differs\n+ actual - expected\n\n  [\n    'cleanup:bad',\n    'notify:bad',\n+   'cleanup:bad',\n    'cleanup:new',\n    'destroy'\n  ]\n"
+      },
+      {
+        "id": "G2OWN-023",
+        "scenario": "notify_throws",
+        "case_sha256": "4188d9ec61d979640fa1ddd3047cc2b5e159ec2d8fe7ebd2c7e4e5470ae8e45b",
+        "status": "ASSERTION_FAILURE",
+        "fingerprint": "G2OWN-023: ORACLE_MISMATCH",
+        "error_code": "ERR_ASSERTION",
+        "message": "Frozen event oracle differs\n+ actual - expected\n\n  [\n    'cleanup:setup',\n    'destroy',\n    'notify:setup',\n+   'cleanup:setup'\n  ]\n"
+      }
+    ],
+    "remaining_reason": "G2OWN020-023都只在旧exact事件序列见到新增最终轮cleanup执行，公共instance断言恢复"
+  },
+  "reentrant": {
+    "executed": 10,
+    "passed": 6,
+    "remaining": [
+      {
+        "id": "HV001-002",
+        "scenario": "inner_throws",
+        "fixture_sha256": "b11d1da6fa7d4b9c182b6e21da9ea8b205d1b15b3e076994bb8d9ea1cf66dfe9",
+        "status": "ASSERTION_FAILURE",
+        "fingerprint": "HV001-002: REENTRANT_CLEANUP_CONTRACT",
+        "message": "no registered cleanup may be silently overwritten\n+ actual - expected\n\n  [\n    'old',\n    'inner',\n+   'inner',\n    'outer',\n    'destroy'\n  ]\n"
+      },
+      {
+        "id": "HV001-003",
+        "scenario": "two_levels_and_errors",
+        "fixture_sha256": "7805599496ebbcd00a8f84500dd08b33a66bb5d6cf45aa1592526129c073b52e",
+        "status": "ASSERTION_FAILURE",
+        "fingerprint": "HV001-003: REENTRANT_CLEANUP_CONTRACT",
+        "message": "no registered cleanup may be silently overwritten\n+ actual - expected\n\n  [\n    'old',\n    'inner',\n    'deep',\n+   'old',\n+   'inner',\n+   'deep',\n+   'inner',\n+   'deep',\n+   'deep',\n    'outer',\n    'destroy',\n+   'inner',\n+   'deep',\n+   'deep',\n+   'deep'\n  ]\n"
+      },
+      {
+        "id": "HV001-008",
+        "scenario": "inner_and_notify_throw",
+        "fixture_sha256": "ece658f4d6115f5d3011219bf2399b671f8c32010939a180b9929a9a114e626b",
+        "status": "ASSERTION_FAILURE",
+        "fingerprint": "HV001-008: REENTRANT_CLEANUP_CONTRACT",
+        "message": "no registered cleanup may be silently overwritten\n+ actual - expected\n\n  [\n    'old',\n    'inner',\n+   'inner',\n    'outer',\n    'destroy'\n  ]\n"
+      },
+      {
+        "id": "HV001-010",
+        "scenario": "setup_nested_replace",
+        "fixture_sha256": "52dc19bd368633fff1793b01bb7e4cffba20ef4f3ab2f3a97c208f112a36af34",
+        "status": "ASSERTION_FAILURE",
+        "fingerprint": "HV001-010: REENTRANT_CLEANUP_CONTRACT",
+        "message": "no registered cleanup may be silently overwritten\n+ actual - expected\n\n  [\n    'old',\n    'inner',\n+   'inner',\n    'outer',\n    'destroy'\n  ]\n"
+      }
+    ],
+    "remaining_reason": "HV002/003/008/010当前通过原Error[]身份/顺序、一次通知、setup attempt错误断言，随后在历史exact事件序列失败。HV003重试回调又创建独立新登记，所以新增事件逐真实注册分列，不能当同一scope无限重试。HV009同函数新登记恢复。"
+  },
+  "interpretation_boundary": "原23/10分母保持。历史事件政策演进需由root/测试lane与原F03显式对账，当前不能把两个入口exit1写成通过。"
+}

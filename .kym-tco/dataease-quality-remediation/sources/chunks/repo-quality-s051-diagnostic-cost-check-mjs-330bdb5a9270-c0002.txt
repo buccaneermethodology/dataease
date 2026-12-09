@@ -1,0 +1,508 @@
+        await transition('S051-C05-U15-' + label, () => api.observeMvpPasteResponse(t, value), 1, 1)
+        assert.equal(h.delta(b).response_capture_clone, 1)
+        assert.deepEqual(api.getMvpPasteObservation('target'), before)
+      }
+      t = api.beginMvpPasteObservation('target', 13)
+      const warn = console.warn
+      const failing = api.subscribeMvpFilterClipboard(() => {
+        throw Error('CONTROLLED_LISTENER')
+      })
+      console.warn = () => {
+        throw Error('CONTROLLED_REPORTER')
+      }
+      try {
+        await transition(
+          'S051-C05-U08',
+          () => api.observeMvpPasteQuery(t, 'queried', h.view.value),
+          1,
+          1
+        )
+        await transition('S051-C05-U16', () => api.observeMvpPasteResponse(t, null), 1, 1)
+      } finally {
+        console.warn = warn
+        failing()
+      }
+      for (const old of [null, t - 1])
+        for (const fn of [
+          () => api.observeMvpPasteQuery(old, 'queried', h.view.value),
+          () => api.observeMvpPasteResponse(old, {}),
+          () => api.settleMvpPasteObservation(old, { ok: true })
+        ])
+          await transition('S051-C05-U09-' + String(old) + '-' + report.results.length, fn, 0, 0)
+      for (const [label, result, outcome, reason] of [
+        ['cancelled', { ok: false, reason: 'paste_cancelled' }, 'cancelled', 'paste_cancelled'],
+        ['success', { ok: true }, 'success', null],
+        ['failure', { ok: false, reason: 'controlled' }, 'failure', 'controlled']
+      ]) {
+        t = api.beginMvpPasteObservation('target', 14)
+        await transition(
+          'S051-C05-' + (label === 'cancelled' ? 'U11' : 'U12') + '-' + label,
+          () => api.settleMvpPasteObservation(t, result),
+          1,
+          1,
+          () => {
+            assert.equal(parsed(h).queryObservation.outcome, outcome)
+            assert.equal(parsed(h).queryObservation.reason, reason)
+          }
+        )
+        for (const fn of [
+          () => api.observeMvpPasteQuery(t, 'queried', h.view.value),
+          () => api.observeMvpPasteResponse(t, {}),
+          () => api.settleMvpPasteObservation(t, { ok: true })
+        ])
+          await transition('S051-C05-U10-' + label + '-' + report.results.length, fn, 0, 0)
+      }
+      t = api.beginMvpPasteObservation('target', 15)
+      await transition(
+        'S051-C05-static-partial-first',
+        () => api.observeMvpPasteQuery(t, 'static-picture', bad),
+        1,
+        1
+      )
+      await transition(
+        'S051-C05-static-partial-repeat',
+        () => api.observeMvpPasteQuery(t, 'static-picture', bad),
+        0,
+        0
+      )
+      await transition(
+        'S051-C05-U13',
+        () => api.invalidateMvpFilterSession(),
+        1,
+        1,
+        () => assert.equal(parsed(h).queryObservation, null)
+      )
+      await transition('S051-C05-U14', () => api.syncMvpFilterSession(null, false, null), 0, 0)
+      off()
+    })
+    await withHarness(async h => {
+      await seed(h)
+      const { api } = h
+      const fail = api.subscribeMvpFilterClipboard(() => {
+        throw Error('CONTROLLED_FIRST_LISTENER')
+      })
+      const downstream = h.mount()
+      await drain(api)
+      downstream.hook.permission.value = 'allow'
+      await downstream.toggle(true)
+      const warn = console.warn
+      console.warn = () => {
+        throw Error('CONTROLLED_REPORTER')
+      }
+      let healthy = 0,
+        seenVersion
+      const stop = api.subscribeMvpFilterClipboard(() => {
+        healthy++
+        seenVersion = api.getMvpFilterDiagnosticMeta().observationRevision
+      })
+      try {
+        const t = api.beginMvpPasteObservation('target', 101)
+        for (const mutate of [
+          () => api.observeMvpPasteQuery(t, 'queried', h.view.value),
+          () => api.observeMvpPasteResponse(t, null),
+          () => api.observeMvpPasteResponse(t, null),
+          () => api.settleMvpPasteObservation(t, { ok: true })
+        ]) {
+          const v = api.getMvpFilterDiagnosticMeta().observationRevision,
+            n = healthy
+          mutate()
+          assert.equal(healthy - n, 1)
+          assert.equal(seenVersion, v + 1)
+          await drain(api)
+          assert.deepEqual(
+            JSON.parse(downstream.hook.diagnostic.value).queryObservation,
+            api.getMvpPasteObservation('target')
+          )
+        }
+        record('S051-C05-U08-U16-listener-before-downstream-hook', {
+          downstream_current: true,
+          reporter_throw_isolated: true
+        })
+      } finally {
+        console.warn = warn
+        stop()
+        fail()
+      }
+    })
+    // C03 独立单调deadline：不推进整个30分钟的interval循环。
+    await withHarness(async h => {
+      await seed(h)
+      const { api } = h
+      const initial = api.getMvpFilterClipboard()
+      const deadline = initial.createdAt + 1800000
+      const timeouts = () => [...h.timers.values()].filter(x => !x.repeat)
+      assert.equal(timeouts().length, 1)
+      const old = timeouts()[0].fn
+      for (const value of [-1, NaN, Infinity]) assert.equal(api.getMvpFilterClipboard(value), null)
+      h.setNow(deadline - 1)
+      assert.ok(api.getMvpFilterClipboard())
+      assert.equal(h.hook.pasteReason.value, 'preparation_unavailable')
+      const created = api.getMvpFilterClipboard().createdAt
+      h.setNow(deadline)
+      assert.equal(api.getMvpFilterClipboard(), null)
+      const timeout = [...h.timers].find(([, t]) => !t.repeat)
+      h.timers.delete(timeout[0])
+      timeout[1].fn()
+      await drain(api)
+      assert.equal(h.hook.pasteReason.value, 'clipboard_expired')
+      h.setNow(deadline + 1)
+      assert.equal(api.getMvpFilterClipboard(), null)
+      assert.equal(created, initial.createdAt)
+      api.copyMvpChartFilter(source(), true, 'allow', h.now)
+      await drain(api)
+      old()
+      const deadlineA = api.getMvpFilterDiagnosticMeta().expiresAt
+      const callbackA = timeouts()[0].fn
+      h.setNow(h.now + 1)
+      api.copyMvpChartFilter(source(), true, 'allow', h.now)
+      h.setNow(deadlineA)
+      callbackA()
+      assert.ok(api.getMvpFilterClipboard())
+      assert.equal(timeouts().length, 1)
+      record('S051-C03', {
+        deadline_before_at_after: true,
+        invalid_time_rejected: true,
+        old_callback_does_not_expire_new_copy: true,
+        maximum_live_timeout: 1
+      })
+    })
+    // C04 所有冻结身份行 + 必需项两侧变动、资源/route/edit同步和主动sync。
+    await withHarness(async h => {
+      const { api, user, port, dv } = h
+      const defaults = spec.identity_contract.required_default_cache_and_store
+      const setRequired = (cache, store) => {
+        for (const k of Object.keys(defaults)) {
+          if (Object.hasOwn(cache, k)) port.cache.set('user.' + k, cache[k])
+          else port.cache.delete('user.' + k)
+          user[k] = store[k]
+        }
+      }
+      const reset = async proxy => {
+        setRequired(defaults, defaults)
+        port.cache.set('user.proxyInfo', proxy)
+        user.proxyInfo = proxy
+        dv.dvInfo.id = 'resource'
+        dv.editMode = 'edit'
+        port.route.path = '/dashboard'
+        await h.advance(h.now + 250)
+        await seed(h)
+      }
+      for (const row of spec.identity_contract.cases) {
+        const norm = row.initial_tuple === '同本行三元组已建立' ? row.cache_proxy : undefined
+        await reset(norm)
+        const before = api.getMvpFilterSessionToken()
+        const build = side => {
+          if (!row[side + '_proxy_present']) return undefined
+          const p = { ...(row[side + '_proxy'] || {}) }
+          for (const key of row[side + '_own_undefined_keys'] || []) p[key] = undefined
+          return p
+        }
+        setRequired(row.cache_required || defaults, row.store_required || defaults)
+        port.cache.set('user.proxyInfo', build('cache'))
+        user.proxyInfo = build('store')
+        await h.advance(h.now + 250)
+        if (row.expected.startsWith('allow_')) {
+          assert.ok(api.getMvpFilterClipboard(), row.id)
+          assert.deepEqual(api.getMvpFilterSessionToken(), before, row.id)
+          assert.ok(api.getMvpPasteObservation('target'))
+        } else {
+          assert.equal(api.getMvpFilterClipboard(), null, row.id)
+          assert.notDeepEqual(api.getMvpFilterSessionToken(), before, row.id)
+          assert.equal(api.getMvpPasteObservation('target'), null)
+        }
+        record(row.id)
+      }
+      for (const key of Object.keys(defaults))
+        for (const side of ['cache', 'store'])
+          for (const invalid of [undefined, null, '', false, key === 'time' ? 0 : 'changed']) {
+            await reset()
+            if (side === 'cache') port.cache.set('user.' + key, invalid)
+            else user[key] = invalid
+            if (side === 'store')
+              assert.equal(api.getMvpFilterClipboard(), null, 'STORE_SYNC:' + key)
+            await h.advance(h.now + 250)
+            assert.equal(api.getMvpFilterClipboard(), null)
+            record('S051-C04-' + side + '-' + key + '-' + String(invalid))
+          }
+      for (const key of ['proxy', 'proxyOid', 'proxySecret'])
+        for (const side of ['cache', 'store'])
+          for (const missing of ['missing', 'undefined', 'null']) {
+            const proxy = { proxy: true, proxyOid: 'proxy-org-a', proxySecret: 'synthetic-proxy-a' }
+            await reset(proxy)
+            const next = { ...proxy }
+            if (missing === 'missing') delete next[key]
+            else next[key] = missing === 'undefined' ? undefined : null
+            if (side === 'cache') port.cache.set('user.proxyInfo', next)
+            else user.proxyInfo = next
+            if (side === 'store') assert.equal(api.getMvpFilterClipboard(), null)
+            await h.advance(h.now + 250)
+            assert.equal(api.getMvpFilterClipboard(), null)
+            record('S051-C04-' + side + '-' + key + '-' + missing)
+          }
+      for (const key of ['proxy', 'proxyOid', 'proxySecret'])
+        for (const side of ['cache', 'store']) {
+          await reset()
+          const next = {
+            proxy: false,
+            proxyOid: null,
+            proxySecret: null,
+            [key]: key === 'proxy' ? true : 'changed'
+          }
+          if (side === 'cache') port.cache.set('user.proxyInfo', next)
+          else user.proxyInfo = next
+          await h.advance(h.now + 250)
+          assert.equal(api.getMvpFilterClipboard(), null)
+          record('S051-C04-' + side + '-' + key)
+        }
+      for (const [name, fn] of [
+        ['resource', () => (dv.dvInfo.id = 'other')],
+        ['editMode', () => (dv.editMode = 'view')],
+        ['route', () => (port.route.path = '/other')]
+      ]) {
+        await reset()
+        fn()
+        assert.equal(api.getMvpFilterClipboard(), null)
+        record('S051-C04-sync-' + name)
+      }
+      for (const action of ['copy', 'paste']) {
+        await reset()
+        port.cache.set('user.token', 'drift')
+        await h.hook[action]()
+        assert.equal(api.getMvpFilterClipboard(), null)
+        record('S051-C04-active-' + action)
+      }
+    })
+    // C08 metadata完整政策，含closed失效、恢复及同步重入边界。
+    await withHarness(async h => {
+      await seed(h)
+      await h.toggle(true)
+      const { api } = h
+      for (const [id, fault] of [
+        ['null', () => null],
+        ['undefined', () => undefined],
+        ['shape', () => ({})],
+        ['version', x => ({ ...x, observationRevision: NaN })],
+        [
+          'throw',
+          () => {
+            throw Error('META_FAILURE')
+          }
+        ]
+      ]) {
+        h.probe.meta = fault
+        h.hook.retryDiagnostic()
+        const value = parsed(h)
+        assert.deepEqual(value.queryObservation, api.getMvpPasteObservation('target'))
+        record('S051-C08-M04-' + id)
+        h.probe.meta = x => x
+        h.hook.retryDiagnostic()
+        await drain(api)
+        assert.equal(parsed(h).queryObservation.targetId, 'target')
+      }
+      for (const key of [
+        'identityEpoch',
+        'editSessionId',
+        'revision',
+        'observationRevision',
+        'clipRevision'
+      ])
+        for (const bad of [-1, NaN, Infinity, 0.5, Number.MAX_SAFE_INTEGER + 1, '1', undefined]) {
+          h.probe.meta = x => ({ ...x, [key]: bad })
+          h.hook.retryDiagnostic()
+          const b = h.snap()
+          assert.equal(parsed(h).queryObservation.targetId, 'target')
+          assert.equal(h.delta(b).observation_read_clone, 1)
+          record('S051-C08-M04-' + key + '-' + String(bad))
+          h.probe.meta = x => x
+          h.hook.retryDiagnostic()
+          await drain(api)
+        }
+      let reads = 0
+      h.probe.meta = x => ({ ...x, observationRevision: x.observationRevision + (reads++ % 2) })
+      h.hook.retryDiagnostic()
+      assert.equal(h.hook.diagnostic.value, '')
+      h.probe.meta = x => x
+      h.hook.retryDiagnostic()
+      assert.equal(parsed(h).queryObservation.targetId, 'target')
+      record('S051-C08-M05-M06', { bounded_resample: true })
+      const live = api.beginMvpPasteObservation('target', 31)
+      api.observeMvpPasteResponse(live, { current: 'before-reentry' })
+      let changed = false
+      h.probe.readObservation = value => {
+        if (!changed) {
+          changed = true
+          api.observeMvpPasteResponse(live, { current: 'after-reentry' })
+        }
+        return value
+      }
+      h.hook.retryDiagnostic()
+      assert.equal(parsed(h).queryObservation.responseData.current, 'after-reentry')
+      api.observeMvpPasteResponse(live, { current: 'invalidate-before-reentry' })
+      h.probe.readObservation = value => {
+        api.observeMvpPasteResponse(live, { current: 'continually-changing' })
+        return value
+      }
+      h.hook.retryDiagnostic()
+      const retryBefore = h.snap()
+      assert.equal(h.hook.diagnostic.value, '')
+      assert.equal(h.delta(retryBefore).observation_read_clone, 2)
+      h.probe.readObservation = value => value
+      h.hook.retryDiagnostic()
+      assert.equal(parsed(h).queryObservation.responseData.current, 'continually-changing')
+      record('S051-C08-M05-actual-payload-notification-reentry', {
+        maximum_samples: 2,
+        stale_candidate_discarded: true
+      })
+      await h.toggle(false)
+      h.probe.meta = () => null
+      const t = api.beginMvpPasteObservation('target', 22)
+      const b = h.snap()
+      api.observeMvpPasteResponse(t, fixture())
+      await drain(api)
+      zero(h, b)
+      h.probe.meta = x => x
+      const reopened = h.snap()
+      await h.toggle(true)
+      counts(h, reopened, 1, 1)
+      record('S051-C08-closed-metadata-recovery')
+      h.view.value.id = 'missing'
+      await drain(api)
+      assert.equal(parsed(h).queryObservation, null)
+      record('S051-C08-M02')
+      h.view.value.id = 'target'
+      await drain(api)
+      h.setNow(h.now + 1800000)
+      h.hook.retryDiagnostic()
+      assert.equal(parsed(h).clipboard, null)
+      assert.equal(parsed(h).queryObservation.targetId, 'target')
+      record('S051-C08-M03-expired-observation-retained')
+      api.invalidateMvpFilterSession()
+      const failure = api.beginMvpPasteObservation('target', 23)
+      api.settleMvpPasteObservation(failure, { ok: false, reason: 'identity_unknown' })
+      await drain(api)
+      assert.equal(parsed(h).queryObservation.reason, 'identity_unknown')
+      record('S051-C08-M03-session-unavailable-observation-retained')
+      api.invalidateMvpFilterSession()
+      await drain(api)
+      assert.equal(parsed(h).queryObservation, null)
+      record('S051-C08-M01')
+      const big = api.beginMvpPasteObservation('target', 24)
+      api.observeMvpPasteResponse(big, 1n)
+      await drain(api)
+      assert.equal(h.hook.diagnostic.value, '')
+      assert.doesNotThrow(() => api.settleMvpPasteObservation(big, { ok: true }))
+      record('S051-C08-serialization-isolated')
+    })
+    for (const environment of [
+      { DEV: true, flag: 'false' },
+      { DEV: false, flag: 'true' },
+      { DEV: false, flag: 'false' },
+      { DEV: true, flag: true },
+      { DEV: true, flag: 'true' }
+    ])
+      await withHarness(
+        async h => {
+          const enabled = environment.DEV && environment.flag === 'true'
+          assert.equal(h.hook.enabled, enabled)
+          const token = h.api.beginMvpPasteObservation('target', 1)
+          assert.equal(token === null, !enabled)
+          if (!enabled) assert.equal(h.hook.diagnostic.value, '')
+          if (!environment.DEV) assert.equal(h.timers.size, 0)
+          record('S051-C08-env-' + JSON.stringify(environment))
+        },
+        { environment }
+      )
+    await withHarness(async h => {
+      await seed(h)
+      const session = h.api.getMvpFilterSessionToken()
+      await h.toggle(true)
+      const oldCallback = [...h.timers.values()].find(x => !x.repeat).fn
+      h.app.unmount()
+      assert.equal(h.timers.size, 0)
+      assert.ok(h.api.getMvpFilterClipboard())
+      assert.deepEqual(h.api.getMvpFilterSessionToken(), session)
+      oldCallback()
+      assert.equal(h.timers.size, 0)
+      const again = h.mount()
+      await drain(h.api)
+      again.hook.permission.value = 'allow'
+      const b = h.snap()
+      await again.toggle(true)
+      counts(h, b, 1, 1)
+      h.port.route.path = '/exit'
+      assert.equal(h.api.getMvpFilterClipboard(), null)
+      again.app.unmount()
+      again.app.unmount()
+      assert.equal(h.timers.size, 0)
+      record('S051-C09', {
+        same_session_clip_preserved: true,
+        new_hook_epoch: true,
+        route_scope_preserved: true
+      })
+    })
+    for (const c of ['observation_read_clone', 'response_capture_clone', 'diagnostic_serialize'])
+      await withHarness(h => positive(h, c))
+    for (const control of [
+      'disconnect-observation_read_clone',
+      'disconnect-response_capture_clone',
+      'disconnect-diagnostic_serialize',
+      'unknown-import',
+      'load',
+      'anchor',
+      'cleanup'
+    ]) {
+      const child = spawnSync(
+        process.execPath,
+        [fileURLToPath(import.meta.url), '--control=' + control],
+        {
+          encoding: 'utf8',
+          cwd: path.join(root, 'core/core-frontend'),
+          timeout: 120000,
+          maxBuffer: 16 * 1024 * 1024
+        }
+      )
+      assert.equal(child.status, 2, control + ':must fail closed')
+      const result = JSON.parse(child.stdout.trim().split('\n').at(-1))
+      assert.equal(result.execution_ok, false)
+      assert.equal(result.classification, 'execution_failure')
+      assert.match(
+        result.error,
+        control.startsWith('disconnect-')
+          ? /COUNTER_POSITIVE/
+          : control === 'unknown-import'
+          ? /UNKNOWN_IMPORT/
+          : control === 'load'
+          ? /CONTROLLED_LOAD_FAILURE/
+          : control === 'anchor'
+          ? /INSTRUMENT_ANCHOR/
+          : /HARNESS_CLEANUP_FAILURE/
+      )
+      record('S051-C10-' + control, {
+        argv: [process.execPath, fileURLToPath(import.meta.url), '--control=' + control],
+        exit: child.status,
+        classification: result.classification,
+        error: result.error,
+        cleanup: result.cleanups
+      })
+    }
+    await withHarness(h => positive(h, 'diagnostic_serialize'))
+    record('S051-C10-recovery')
+    const { loadRegistry } = await import('../s049-paste-reliability/registry.mjs')
+    const { executeTrace } = await import('../s049-paste-reliability/check.mjs')
+    const registry = await loadRegistry()
+    const affected = registry.traces.filter(
+      trace =>
+        trace.case_id.startsWith('S049-NOTIFY-') ||
+        trace.case_id.startsWith('S049-POSITIVE-') ||
+        trace.case_id.startsWith('S049-LIFECYCLE-') ||
+        ['S049-PREP-QUERY', 'S049-POST-ADOPT-ERRORS'].includes(trace.case_id)
+    )
+    const actual = []
+    for (const trace of affected) {
+      const row = await executeTrace(
+        trace,
+        registry.materialized_fixtures[trace.fixture_id],
+        registry
+      )
+      actual.push(row)
+      assert.equal(row.execution_verdict, 'ok', trace.id + ':' + JSON.stringify(row.error))

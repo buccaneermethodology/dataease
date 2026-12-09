@@ -1,0 +1,19 @@
+--- independent-audit-r003.py
++++ independent-audit-r004.py
+@@ -8,7 +8,7 @@
+ script_path = base / 'design-repair-output-r002/materialize-r003.py'
+ namespace = {'__name__': 'review_import', '__file__': str(script_path)}
+ exec(compile(script_path.read_text(), str(script_path), 'exec'), namespace)
+-data, parent = namespace['read_package'](base / 'cases-r003.json')
++data, parent = namespace['read_package'](base / 'cases-r004.json')
+ materialized = namespace['materialize'](data, parent)
+ summary = namespace['validate'](data, parent, materialized)
+ 
+@@ -125,6 +125,6 @@
+     'policy_trace_ids': [t['id'] for t in compensation_traces],
+     'formal_traces_executed': 0, 'candidate_coordinator_executed': False
+ }
+-output_path = Path(__file__).with_name('independent-audit-result-r003.json')
++output_path = Path(__file__).with_name('independent-audit-result-r004.json')
+ output_path.write_text(json.dumps(output, ensure_ascii=False, indent=2) + '\n')
+ print(json.dumps({'summary': summary, 'resolved': len(resolved), 'semantic_negative_controls': len(controls), 'parent_tables_unchanged': True, 'minor_argv_mismatches': len(argv_mismatches)}, ensure_ascii=False))

@@ -1,0 +1,9 @@
+# TinyMCE清理顺序与调用来源勘误
+
+原design-r002第65行遗漏Editor.remove在removed=true之前的save前缀。真实6.8.6方法先读取body/element并save，再置removed，之后解绑、事件、Manager、DOM和destroy。save内部异常可留下removed=false，原文与旧失败保留。独立证据见validation-vendor-boundary-r001。
+
+原每个slot/scope预算继续约束本item，当前rich:sdk attempts1/partial_unknown真实成立。全Editor API次数还包含正常depth2递归及独立Tiny Vue卸载入口。不能把全API2直接当同scope重试，也不能静默把冻结expected0改成owned-only以求绿。正式失败保留，当前优先改第一方使用公开Manager入口，使登记门控与Tiny Vue一致，然后重放原预期并并列全部phase/depth事实。
+
+Manager先查登记、去登记并发RemoveEditor，再进入Editor.remove。事件异常、save异常或后续SDK内部异常均保留partial_unknown。无登记返回null及正常返回仅api_returned，登记移除/removed/destroyed标志均不单独证明内部全部释放。Manager.get按id，移除列表按对象，旧新同ID的兼容性须有真实对象身份对照，不能据方法正常返回宣称永不重用ID。
+
+该修复属于原CR07资源生命周期可靠性范围，没有新增CR25、改变原24/11或关闭状态。真实完整Tiny Vue/浏览器及厂商内部资源图仍按原证据层验证。

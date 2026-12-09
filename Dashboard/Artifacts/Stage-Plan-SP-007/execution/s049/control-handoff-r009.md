@@ -1,0 +1,49 @@
+# S049当前owner窄修复与完整资源观测接续
+
+## 先做什么
+
+DE-QUALITY-001仍active无预算，24CR/11QAC/七Session固定顺序保持。S047/S048累计10/24及唯一QAC02关闭。S049生产r001完整候选已冻结，root已派原Builder修一项真实owner额外mark；另一Builder继续完整资源observer适配。接续先收这两lane结果，绑定完整生产与稳定测试后做同身份GREEN/原回归、独立Validation，再收尾并按序S050–S053。不要最终partial收口。
+
+## 当前两个lane
+
+/root/s049_builder的原r001已结束，五件齐且停写。现在新任务SP007-S049-PRODUCTION-REPAIR-r001，唯一prompt production-repair-package-r001/prompt.md，canonical card SHA077b9f0a50a4745219e7147bc50ac5547072c27e02239d37089bc8968921332f。准入builder target repo://dataease/SP-007/S049/production，prepare/check/admission已通过并派发。只写owner/coordinator/wrapper三路径与production-repair-output-r001，测试及其它生产均只读。修style额外mark时区分补偿过程中改变字段与终态真正残余本次持久编辑，保留ACK新编辑、残余dirty和外部代次。原r001归档/五件/失败不可覆写。
+
+/root/s049_runner_builder继续SP007-S049-PRODUCTION-OBSERVER-r001，prompt production-observer-package-r001/prompt.md，卡ee71475d8b17b29f08c65810c80faffacf3b5178c35bd91c1523b79f73f96fd4，target repo://dataease/SP-007/S049/test-production-adapter。14个列明测试路径可写，生产/ERBE/fixtures/registry/Runner/旧证据只读。完整resource/U02/item/report/legacy/slider仍在适配，尚未完整运行。某family稳定时需给准确测试依赖闭包与SHA，root配完整2334源隔离定向，不能默认覆盖在途文件。
+
+## 完整生产候选r001
+
+production-output-r001/handoff/results/baseline-bindings/candidate-files/finding-dispositions五件全冻结。归档production-candidate-source-r001.tar.gz SHA ddac9fa8f4d8bb89dc69f6f888c2188d8ba1fd699f6f0c09e5f32a6d3c1a2053，2334源码（2331+3新增），指纹ea61e7468811a2a277570f68e74e1973ae22778b792c2d33f13dc5f29fc9ff07。22实际变化（19既有+3新增）/28候选上界，六路径保持，完整diff2935行，28 index保持。root逐2334归档与主源字节、最终五件摘要已核匹配。
+
+handoff SHA300fc824d08117318bf94da4afed752fe2a36db038866667c69ad4e6c7990581，results fb10cbc10de19e212e974664b979f072e1e667d835b6b4657f8be64c2ba427c4，dispositions756a7e40f71a5df63d99646d076ae293db1b633e98b90c3b825b8cd467c92acd。实际14核心模块/真实Vue/Pinia/保存自验通过，22路径syntax/lint exit0，四TS入口strict exit0。连owner仅CryptoJS dts和既有delete operand两错，原冻结owner纯依赖同样复现。全项目Vue检查TS6504，补充全图OOM保留。无完整SFC类型新通过声明。
+
+排版发生一次可避免错误，子进程未结束即消费旧tmp，覆盖晚近改动。已按固定slice-r003和精确保全补丁恢复，并重新自验/语法/lint/全源绑定。证据format-recovery-r001/record.json。用户已获进度说明，最终回复须重复该相关瑕疵与恢复结果。
+
+## 核心实现与有界选择
+
+采用局部descriptor记录同步赋值，解决较早watcher ABA合并问题。同步adopting内安装，finally恢复原descriptor/own-key/最终值。Pinia公开$state/Ref.value原prototype setter保留，缺键临近step才安装。短时缺键hasOwn可见性和non-configurable writable退回浅watch的ABA边界在handoff明示，独立Validation须核实际支持范围，不能泛称所有JS descriptor等价。通知快照语义保持已冻结规则，当前真实两处订阅仅增加局部ref。
+
+coordinator浅watch用于逐键，原deep watch会因component对象图引用canonical而误判外写，已修。previousNodes/candidateNodes保存根身份，失败只恢复本次持有的候选数组，finally按adopted布尔退役。G-OWNER/saveFacts/token/snapshot三参等API见handoff。当前已知真实S049-PROD-r001-F01在75/76 style事件，ownDelta0/save未变/自有字段恢复而尾部多mark从1到2，仍待新repair候选。
+
+## 已完成的root固定诊断
+
+production-focused-execution-r001最初六条为1pass/3fail/2执行错误，保留原件。修observer前向故障重复施补偿、生产deep误判/nodes身份后，r002四条pass，两G2私有anchor执行错误。后者来自root将在途新版resource-harness和11核心外旧G2组合，已明确归为root依赖组合错误，不当生产缺陷、不削弱anchor。最终r003用固定production-slice-r003的11核心加稳定observer六文件及observation-evidence共7文件，其余保留003bba旧renderer/资源测试同版本，六条全execution ok/runtime pass/exit0。
+
+随后production-core-matrix-r001在同一固定11核心+observer7+旧renderer基底运行59原case/187trace，逐CLI身份和source保留。187全部execution ok，驱动overall110pass/54fail/23not_observed，source_drift=[]，tmp已删，handle36892已完成。不是54独立生产缺陷，也不是完整新资源候选GREEN。全部逐项见diagnosis-index-r001.json。ADOPT W01–W22 before/after44条、normal八型、准备保护、通知/身份大量路径已获该层支持。
+
+测试缺口包括PREPARE-OFF settlement数组被当次数，PENDING unrelated scope复合未接，W18私有owner撤代被当普通journal Reflect补偿，owner替换时误要求恢复旧字段，undefined expected的max比较，NOTIFY unregister重复同handle不产生第二次真实事件，及大量future复合观察。测试Builder已在core快照r003处理部分并继续。own-mark-bridge实际ownDelta1+external1共generation2应保留当前事实，不能因派生oracle过严要求倒回；style ownDelta0额外mark则真实待修。
+
+## 最新测试过程快照与ACK澄清
+
+observer-core-snapshot-r003.tar.gz SHA ebd9ce3a6d55280f251b06f836d9a918b61ac9033952dcbba42d330d00cf69be，同名json有14源SHA，resource仍在途。r002旧快照2397ac64...及r001 eb0b6baa...保留。适配源码与生产各自继续演进，任何运行必须取固定源与真实测试依赖闭包。
+
+ack-document-application-clarification-r001.md已登记。矩阵181真实saveCanvas/targetId null，ACK返回identity_only且dirty=true，符合S048原案例185/199/213及API。原S049 design-r003行54 application=none对create场景不准确，原文/expected=none保持追溯，新增document_application轴并保留原API实际值，须联合验证create/update状态、真实ID回填、dirty/generation和文档不被旧ACK覆盖。不能仅字符串别名求绿。最终独立Validation必须核该解释。这是内部oracle纠错，原用户义务和24/11/fixture/ID/argv不变，未重置架构预算。
+
+## 控制状态与边界
+
+最新receipt-r045.json为valid/CONTINUE/final_allowed=false，next为生产repair。authority root SHA42cd0d50c56bb46e5674f8f7d1e9b2a9da05e767d554790a1527d2477fbdc088。Dashboard七面已同步，D018登记真实矩阵分类、窄修复和ACK解释。未修改发现关闭集合。没有Session registry工具，不声称注册表程序校验。
+
+原独立source-form验证pass_with_findings及003bba测试基线仍为前置。原完整733归d41e93/run241dfb5b，94/421/218；最终003bba仅DEV5/query8共13新运行，六新primary+727旧primary映射，不拼新完整733。源约束deferred_modules_wired保持独立pending，生产diff和S053需重绑定。
+
+HEAD b7edf94903f4b26d5124294ee51febb5ca1135a5，分支pr@dev-v3@update_sge_governance_skill。不安装升级/Git写动作/擅自启服务/业务库，保护其它任务.codex/skills。SymbolicMap已有真实Handler+H2及历史真实库证据，S053评估具体DB/Provider/权限缺口，S041–S046延期保持。所有当前root长handle已结束，worker是否新有handle应在恢复时核查。
+
+个人memory仅registry只读。最终唯一末尾citation用MEMORY.md226–236与rollout/thread01a1b02f-dfe1-7b72-b738-2ca0b44692df。CONTINUE时继续工作，不最终收口。

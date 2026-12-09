@@ -1,0 +1,67 @@
+{
+  "schema_version": "s049_production_repair_dispositions_v1",
+  "candidate_id": "SP007-S049-production-repair-r001",
+  "items": [
+    {
+      "id": "S049-PROD-r001-F01",
+      "state": "candidate_fix_self_checked_pending_matched_runtime_and_independent_review",
+      "cause": "owner把补偿实际变化documentChanged与本次终态残余编辑合并判断，外部style ownDelta0而自有字段已恢复时多mark一次",
+      "change": "coordinator新增独立残余终态字段，owner分开保存补偿新编辑与未登记自有残余两个条件",
+      "before_evidence": [
+        "production-core-matrix-r001/75.stdout.json",
+        "production-core-matrix-r001/76.stdout.json",
+        "selfcheck-before-r002.stderr.log"
+      ],
+      "candidate_evidence": [
+        "selfcheck-after-r002.stdout.log",
+        "selfcheck-before-after-r002.json",
+        "type-check-r001.json"
+      ],
+      "boundary": "29项为模块检查，当前候选的实际wrapper/资源执行由root独立固定树取得"
+    },
+    {
+      "id": "R003-SAVE-COMPENSATION",
+      "state": "preserved_in_candidate_with_module_witnesses",
+      "evidence": [
+        "update/create两种ACK顺序各自恰一次补偿mark",
+        "create迟到ACK identity_only与更新none实际API分支",
+        "确认ID、lastAckSeq、pending、unknown、dirty和editGeneration逐项观察"
+      ],
+      "report": "selfcheck-after-r002.stdout.log"
+    },
+    {
+      "id": "RESIDUAL-UNKNOWN",
+      "state": "explicit_unknown_preserved",
+      "change": "同root且无该键外写记录下，getter真实抛错保留Error identity/slot，state unobservable、restored false、ownDelta0时保守dirty一次",
+      "report": "selfcheck-after-r002.stdout.log"
+    },
+    {
+      "id": "EXTERNAL-OWNER-ROOT",
+      "state": "preserved_in_candidate_with_module_witnesses",
+      "evidence": [
+        "style external-first/last保持generation1",
+        "external+own已有mark保持实际generation2",
+        "同键foreign值及外部mark保持",
+        "新owner/root的值与generation保持"
+      ],
+      "report": "selfcheck-after-r002.stdout.log"
+    },
+    {
+      "id": "CR-05/QAC-04",
+      "state": "open_pending_full_verification",
+      "reason": "最小候选已自验，完整范围验收由root继续"
+    },
+    {
+      "id": "CR-07/CR-11/CR-13/QAC-06/QAC-08",
+      "state": "original_scope_continues",
+      "reason": "本次repair只改F01的owner残余判断，其他原义务继续通过完整集成核对"
+    }
+  ],
+  "driver_matrix_boundary": "原187矩阵110pass/54fail/23not_observed全部execution ok，54驱动fail没有直接扩为54生产发现",
+  "original_scope": {
+    "CR": 24,
+    "QAC": 11,
+    "sessions": 7
+  },
+  "approved_scope_delta": null
+}

@@ -148,8 +148,16 @@ globalThis.window = {
     timers.set(id, callback)
     return id
   },
-  clearInterval: id => timers.delete(id)
+  clearInterval: id => timers.delete(id),
+  setTimeout: callback => {
+    const id = ++timerSequence
+    timers.set(id, callback)
+    return id
+  },
+  clearTimeout: id => timers.delete(id)
 }
+const results = []
+try {
 const renderer = m.createRenderer({
   createElement: type => ({ type, children: [] }),
   createText: text => ({ text }),
@@ -175,7 +183,6 @@ const renderer = m.createRenderer({
     node.props[key] = next
   }
 })
-const results = []
 for (const item of cases.cases) {
   try {
     if (item.method === 'component_category') {
@@ -281,7 +288,10 @@ for (const item of cases.cases) {
     })
   }
 }
-globalThis.window = previousWindow
+} finally {
+  timers.clear()
+  globalThis.window = previousWindow
+}
 assert.equal(results.length, cases.count)
 const semanticFailures = results.filter(item => item.status === 'semantic_failure').length
 const executionErrors = results.filter(item => item.status === 'execution_error').length

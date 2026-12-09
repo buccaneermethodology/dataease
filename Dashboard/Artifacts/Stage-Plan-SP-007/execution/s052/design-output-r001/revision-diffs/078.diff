@@ -1,0 +1,93 @@
+--- runtime-state-tools/observe-area-missing-columns-r007.js
++++ runtime-state-tools/observe-area-missing-columns-r008.js
+@@ -3,17 +3,19 @@
+ const crypto = await import('node:crypto')
+ const evidenceRoot = String(globalThis.lifeArtifact || '').replace(/\/+$/, '') + '/'
+ if (!evidenceRoot.includes('/MVP-20261027/evidence/')) throw Error('EVIDENCE_ROOT_REFUSED')
+-const driverPath = evidenceRoot.replace(/evidence\/$/, 'runtime-state-tools/') + 'observe-area-missing-columns-r007.js'
+-const outputPath = evidenceRoot + 'AreaMissingColumns-events-r007.json'
+-const shots = Object.fromEntries(['before', 'after', 'reopened'].map(name => [name, evidenceRoot + 'AreaMissingColumns-' + name + '-r007.png']))
++const driverPath = evidenceRoot.replace(/evidence\/$/, 'runtime-state-tools/') + 'observe-area-missing-columns-r008.js'
++const outputPath = evidenceRoot + 'AreaMissingColumns-events-r008.json'
++const shots = Object.fromEntries(['before', 'after', 'reopened'].map(name => [name, evidenceRoot + 'AreaMissingColumns-' + name + '-r008.png']))
+ for (const file of [outputPath, ...Object.values(shots)]) if (fs.existsSync(file)) throw Error('SLOT_USED:' + file.split('/').pop())
+ const hash = value => crypto.createHash('sha256').update(value).digest('hex')
+ const startedHash = hash(fs.readFileSync(driverPath))
+ const outputFd = fs.openSync(outputPath, 'wx')
++const axisConfiguration = {"axes": [{"axis": "xAxis", "ui_name": "类别轴 / 维度", "fields": [{"name": "shop", "id": "1793083721149", "dataeaseName": "f_a392ef5e59f0e162", "deType": 0}]}, {"axis": "yAxis", "ui_name": "值轴 / 指标", "fields": [{"name": "amount", "id": "1793083721146", "dataeaseName": "f_279128a5b9f8601b", "deType": 2, "summary": "sum"}]}], "clear_optional_axes": ["xAxisExt", "extStack", "yAxisExt", "drillFields", "extBubble"]}
++const optionalLabels = ["值轴 / 指标", "分支标签 / 维度", "分支长度 / 指标", "副轴值 / 指标", "右值轴 / 线指标", "右子类别 / 维度", "圆形名称 / 维度", "圆形大小 / 指标", "堆叠项 / 维度", "子类别 / 维度", "实际值 / 指标", "左值轴 / 柱指标", "左子类别 / 维度", "开始值 / 时间维度或指标", "开盘价-收盘价-最低价-最高价 / 指标", "扇区标签 / 维度", "扇区角度 / 指标", "指标", "指针角度 / 指标", "数据 / 指标", "数据列 / 指标", "数据列 / 维度", "数据行 / 维度", "日期 / 维度", "明暗 / 指标", "横轴 / 指标", "横轴 / 时间维度或指标", "横轴 / 维度", "气泡大小 / 指标", "源 / 维度", "漏斗分层 / 维度", "漏斗层宽 / 指标", "目标值 / 指标", "目的 / 维度", "类别 / 维度", "类别轴 / 维度", "纵轴 / 指标", "纵轴 / 维度", "结束值 / 时间维度或指标", "维度", "色块大小 / 指标", "色块标签 / 维度", "词大小 / 指标", "词标签 / 维度", "进度指示 / 指标", "钻取 / 维度", "颜色 / 维度", "颜色 / 维度或指标"]
+ const ids = { source500: '7520741153101058048', source200: '7521402539875504128', target: '7520752064427724800', dataset: '1312472054565572608', resource: '1312476889213964288' }
+ const r = {
+   schema_version: 's02_area_missing_columns_observation_v1',
+-  case_id: 'S02-AREA-MISSING-COLUMNS-r007', kind: 'Builder实际观察；非独立验收',
++  case_id: 'S02-AREA-MISSING-COLUMNS-r008', kind: 'Builder实际观察；非独立验收',
+   startedAt: new Date().toISOString(), driverPath, driverSha256Start: startedHash,
+   ids, type: 'area', declaredWriteScope: '专用target正常UI切area/轴配置/paste/显式save；不写源码/DB/Store',
+   api: [], wire: [], directories: [], stages: [], pageErrors: [],
+@@ -87,7 +89,7 @@
+   await tile.waitFor({ state: 'visible', timeout: 15000 })
+   const overlay = tile.locator('..').locator('.de-drag-top')
+   if (await overlay.count() === 1 && await overlay.isVisible()) await overlay.click()
+-  else await tile.click({ position: { x: 8, y: 8 } })
++  else await tile.click({ position: { x: id === ids.source200 ? 8 : 100, y: id === ids.source200 ? 8 : 20 } })
+   await page.getByRole('combobox', { name: '权限测试桩', exact: true }).selectOption({ label: '允许（测试）' })
+   await page.waitForFunction(() => {
+     const element = document.querySelector('[data-testid="chart-filter-copy-diagnostic"] pre')
+@@ -142,15 +144,21 @@
+ }
+ const areaRequestValid = request => {
+   const q = parse(request.postData() || '{}')
+-  requireThat(String(q.id) === ids.target && String(q.tableId) === ids.dataset && q.type === 'area', 'AREA_QUERY_IDENTITY_MISMATCH')
+-  requireThat(q.xAxis?.length === 1 && String(q.xAxis[0].id) === '1793083721149', 'AREA_SHOP_AXIS_MISMATCH')
+-  requireThat(q.yAxis?.length === 1 && String(q.yAxis[0].id) === '1793083721146' && q.yAxis[0].summary === 'sum', 'AREA_AMOUNT_SUM_AXIS_MISMATCH')
+-  for (const key of ['xAxisExt', 'extStack', 'yAxisExt', 'drillFields']) requireThat(!q[key]?.length, 'AREA_OPTIONAL_AXIS_REMAINS:' + key)
++  requireThat(String(q.id) === ids.target && String(q.tableId) === ids.dataset && q.type === "area", 'QUERY_IDENTITY_MISMATCH')
++  for (const axis of axisConfiguration.axes) {
++    requireThat(q[axis.axis]?.length === axis.fields.length, 'AXIS_LENGTH_MISMATCH:' + axis.axis)
++    for (let i = 0; i < axis.fields.length; i++) {
++      const expected = axis.fields[i], actual = q[axis.axis][i]
++      requireThat(String(actual.id) === expected.id, 'AXIS_FIELD_MISMATCH:' + axis.axis)
++      if (expected.summary) requireThat(actual.summary === expected.summary, 'AXIS_SUMMARY_MISMATCH:' + axis.axis)
++    }
++  }
++  for (const key of axisConfiguration.clear_optional_axes) requireThat(!q[key]?.length, 'OPTIONAL_AXIS_REMAINS:' + key)
+   return q
+ }
+ const visibleCanvas = async () => {
+   const root = page.locator('#enlarge-inner-shape-' + ids.target)
+-  await root.locator('canvas').first().waitFor({ state: 'visible', timeout: 20000 })
++  await root.locator('canvas:visible').first().waitFor({ state: 'visible', timeout: 20000 })
+   await root.locator('.ed-loading-mask').waitFor({ state: 'hidden', timeout: 20000 })
+   // 短暂稳定等待只用于截图采样，不替代query/prepare成功屏障。
+   await page.waitForTimeout(400)
+@@ -219,14 +227,16 @@
+   assertTree(r.initialTarget, '500')
+   phase = 'configuration'
+   uiMutationStarted = true
++  for (const label of optionalLabels) await clearAxis(label)
+   await page.locator('.chart-type-select').click()
+   await page.locator('[data-id="UserView&area"]').click()
++  if (await page.locator('.chart-type-style-light:visible').count() === 1) await page.locator('.chart-type-select').click()
++  await page.locator('.chart-type-style-light:visible').waitFor({ state: 'hidden', timeout: 10000 })
+   await page.getByText('字段', { exact: true }).click()
+-  await clearAxis('类别轴 / 维度', true)
+-  await clearAxis('值轴 / 指标', true)
+-  for (const label of ['子类别 / 维度', '堆叠项 / 维度', '钻取 / 维度', '气泡大小 / 指标']) await clearAxis(label)
+-  await dragField('shop', '类别轴 / 维度')
+-  await dragField('amount', '值轴 / 指标')
++  const requiredLabels = new Set(axisConfiguration.axes.map(axis => axis.ui_name))
++  for (const axis of axisConfiguration.axes) await clearAxis(axis.ui_name, true)
++  for (const label of optionalLabels) if (!requiredLabels.has(label)) await clearAxis(label)
++  for (const axis of axisConfiguration.axes) for (const field of axis.fields) await dragField(field.name, axis.ui_name)
+   phase = 'baseline'
+   const baselineResponse = matchingQuery('500')
+   baselineResponse.catch(() => {})
+@@ -297,7 +307,7 @@
+   requireThat(sameDescriptor(r.after.source, r.reopened.source), 'REOPEN_DESCRIPTOR_MISMATCH')
+   requireThat(r.reopened.clipboard === null && r.reopened.pasteReason === 'clipboard_empty', 'REOPEN_CLIPBOARD_NOT_EMPTY')
+   await screenshot('reopened')
+-  r.finalState = { targetType: 'area', threshold: '200', explicitlySaved: true, restoredToOriginalLiquid: false, note: '本step保留area200供下一批；没有最终类型/隐藏配置回退声明' }
++  r.finalState = { targetType: 'area', threshold: '200', explicitlySaved: true, restoredToOriginalLiquid: false, note: '保留area200；不声称恢复原类型/隐藏属性' }
+   r.status = 'LOCAL_OBSERVATION_RECORDED_NOT_INDEPENDENT_ACCEPTANCE'
+ } catch (error) {
+   r.executionFailure = { phase, at: new Date().toISOString(), ...cleanError(error) }

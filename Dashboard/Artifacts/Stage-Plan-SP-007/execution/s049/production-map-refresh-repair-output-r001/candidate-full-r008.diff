@@ -1,0 +1,3688 @@
+--- a/core/core-frontend/src/views/chart/components/views/index.vue
++++ b/core/core-frontend/src/views/chart/components/views/index.vue
+@@ -52,6 +52,23 @@
+ import DePictureGroup from '@/custom-component/picture-group/Component.vue'
+ import eventBus from '@/utils/eventBus'
+ import FilterPasteRenderer from './components/FilterPasteRenderer.vue'
++import {
++  filterPasteRendererFamily,
++  supportsMvpFilterPaste
++} from '@/custom-component/filter-copy/mvp-filter-paste-capability'
++import {
++  adoptPreparedFilterPaste,
++  withFilterPasteSnapshotQueue,
++  type PreparedPasteStep,
++  type PreparedPasteWrite
++} from '@/custom-component/filter-copy/mvp-filter-paste-coordinator'
++import {
++  createFilterPasteCleanupScope,
++  retireFilterPasteHandle,
++  runFilterPasteRetirement,
++  type CleanupScope
++} from '@/custom-component/filter-copy/mvp-filter-paste-cleanup'
++
+ import { getData } from '@/api/chart'
+ import {
+   registerMvpPasteReceiver,
+@@ -504,37 +521,88 @@
+   binding: PasteBinding
+   renderer?: InstanceType<typeof FilterPasteRenderer>
+   handle?: PreparedFilterPaste
++  retired?: boolean
+ }
+ const pasteNodes = shallowRef<PasteNode[]>([])
+ const pasteActiveKey = ref('')
+ let pasteSequence = 0
+ let pasteGeneration = 0
+ let pasteContextGeneration = 0
+-let publishingOperationId: number | null = null
++let pasteAdoptionRunning = false
++let pasteAbortRequested = false
++let pasteWritePermit: { projection: unknown; consumed: Set<string> } | null = null
++const pasteProjection = () => ({
++  view: view.value,
++  element: element.value,
++  scale: scale.value,
++  fontFamily: props.fontFamily,
++  commonParams: props.commonParams,
++  disabled: props.disabled,
++  context: filter(false, false)
++})
++const acceptsPasteWrite = (watcher: string) => {
++  const permit = pasteWritePermit
++  if (
++    !permit ||
++    permit.consumed.has(watcher) ||
++    !sameMvpPasteInput(pasteProjection(), permit.projection)
++  )
++    return false
++  permit.consumed.add(watcher)
++  return true
++}
++const retirePasteNode = (node: PasteNode) => {
++  node.retired = true
++  const handle = node.handle
++  if (!handle) return
++  return runFilterPasteRetirement(
++    handle,
++    () => retireFilterPasteHandle(handle),
++    report => {
++      if (report.retirement?.terminal && node.handle === handle) node.handle = undefined
++    }
++  )
++}
+ let pasteUnmounted = false
+ let pasteOperation: {
+   id: number
+   request: FilterPasteRequest
+   observation: number | null
+   node?: PasteNode
++  previousNodes: PasteNode[]
++  candidateNodes?: PasteNode[]
+ } | null = null
+ const setLegacyChartComponent = instance => {
+   if (!pasteActiveKey.value) chartComponent.value = instance
+ }
+ watch(
+-  () => pasteNodes.value.find(node => node.key === pasteActiveKey.value)?.renderer?.component,
+-  proxy => {
+-    if (pasteActiveKey.value) chartComponent.value = proxy
++  () => {
++    const node = pasteNodes.value.find(node => node.key === pasteActiveKey.value)
++    return node ? { node, component: node.renderer?.component } : null
++  },
++  current => {
++    if (!pasteAdoptionRunning && current && !current.node.retired && pasteActiveKey.value)
++      chartComponent.value = current.component
+   },
+   { flush: 'sync' }
+ )
++const removePasteCandidate = (operation: NonNullable<typeof pasteOperation>) => {
++  if (!operation.node) return
++  if (pasteNodes.value === operation.candidateNodes) pasteNodes.value = operation.previousNodes
++  else if (pasteNodes.value.includes(operation.node))
++    pasteNodes.value = pasteNodes.value.filter(node => node !== operation.node)
++}
+ const invalidatePaste = () => {
++  if (pasteAdoptionRunning) {
++    pasteAbortRequested = true
++    return
++  }
+   const current = pasteOperation
+   if (!current) return
+   pasteOperation = null
+   if (current.node) {
+-    current.node.handle?.dispose()
+-    pasteNodes.value = pasteNodes.value.filter(node => node !== current.node)
++    retirePasteNode(current.node)
++    removePasteCandidate(current)
+   }
+   settleMvpPasteObservation(current.observation, { ok: false, reason: 'paste_stale' })
+   current.request.resolve({ ok: false, reason: 'paste_stale' })
+@@ -542,9 +610,10 @@
+ watch(
+   [view, element, scale, () => props.fontFamily, () => props.commonParams, () => props.disabled],
+   () => {
+-    if (publishingOperationId !== null && publishingOperationId === pasteOperation?.id) return
++    if (acceptsPasteWrite('view')) return
+     pasteGeneration++
+     invalidatePaste()
++    if (pasteAdoptionRunning) return
+     const adopted = pasteNodes.value.find(node => node.key === pasteActiveKey.value)
+     if (
+       adopted &&
+@@ -559,16 +628,19 @@
+ watch(
+   () => filter(false, false),
+   () => {
+-    if (publishingOperationId !== null && publishingOperationId === pasteOperation?.id) return
++    if (acceptsPasteWrite('context')) return
+     pasteContextGeneration++
+     invalidatePaste()
+   },
+   { deep: true, flush: 'sync' }
+ )
+ 
+-const receiveFilterPaste = async (request: FilterPasteRequest) => {
++const receiveFilterPasteAttempt = async (request: FilterPasteRequest) => {
+   const observation = beginMvpPasteObservation(request.targetId, request.operationId, true)
++  let settled = false
+   const resolve = (result: Parameters<FilterPasteRequest['resolve']>[0]) => {
++    if (settled) return
++    settled = true
+     settleMvpPasteObservation(observation, result)
+     request.resolve(result)
+   }
+@@ -588,7 +660,7 @@
+   }
+   const library = chartViewManager.getChartView(view.value.render, view.value.type)?.library
+   if (
+-    !['g2', 's2', 'indicator', 'l7', 'l7plot', 'rich-text', 'picture-group'].includes(library) ||
++    !supportsMvpFilterPaste(library) ||
+     view.value.isPlugin ||
+     view.value.plugin?.isPlugin ||
+     typeof chartComponent.value?.prepareFilterPaste !== 'function'
+@@ -616,8 +688,11 @@
+     id: ++pasteSequence,
+     request,
+     observation,
+-    node: undefined as PasteNode | undefined
+-  }
++    node: undefined as PasteNode | undefined,
++    previousNodes: pasteNodes.value,
++    candidateNodes: undefined as PasteNode[] | undefined
++  }
++  let adopted = false
+   pasteOperation = op
+   const isCurrent = () =>
+     !pasteUnmounted &&
+@@ -702,6 +777,7 @@
+     }
+     const node: PasteNode = {
+       key: `filter-paste-${candidate.id}-${op.id}`,
++      retired: false,
+       binding: {
+         current: shallowRef({
+           phase: 'candidate',
+@@ -711,16 +787,21 @@
+       }
+     }
+     op.node = node
+-    pasteNodes.value = [...pasteNodes.value, node]
++    op.candidateNodes = [...pasteNodes.value, node]
++    pasteNodes.value = op.candidateNodes
+     await nextTick()
+     if (!isCurrent() || !node.renderer) {
+       resolve({ ok: false, reason: 'paste_stale' })
+       return
+     }
+-    const ready = await node.renderer.prepareFilterPaste(prepared, node.binding, () =>
+-      node.binding.current.value.phase === 'active'
+-        ? !pasteUnmounted && pasteActiveKey.value === node.key
+-        : isCurrent()
++    const ready = await node.renderer.prepareFilterPaste(
++      prepared,
++      node.binding,
++      () =>
++        !node.retired &&
++        (node.binding.current.value.phase === 'active'
++          ? !pasteUnmounted && pasteActiveKey.value === node.key
++          : isCurrent())
+     )
+     if (ready.ok !== true) {
+       resolve({ ok: false, reason: ready.reason })
+@@ -738,73 +819,289 @@
+     }
+     const metadata = ready.handle.metadata
+     if (
+-      (['g2', 'l7', 'l7plot'].includes(library) && metadata.kind !== 'g2') ||
+-      (library === 's2' && metadata.kind !== 's2') ||
+-      (library === 'indicator' && metadata.kind !== 'indicator') ||
+-      (library === 'rich-text' && metadata.kind !== 'rich-text') ||
+-      (library === 'picture-group' &&
+-        (metadata.kind !== 'picture-group' || metadata.queried !== (prepared.kind === 'queried')))
++      metadata.kind !== filterPasteRendererFamily(library) ||
++      (metadata.kind === 'picture-group' && metadata.queried !== (prepared.kind === 'queried'))
+     ) {
+       resolve({ ok: false, reason: 'paste_response_invalid' })
+       return
+     }
+     const oldNodes = pasteNodes.value.filter(item => item !== node)
+-    // 唯一同步发布段。只有本次内部写入获豁免，不跨 await/timer。
+-    publishingOperationId = op.id
+-    try {
+-      canonicalView.customFilter = cloneDeep(request.candidateTree)
+-      node.binding.current.value = {
+-        phase: 'active',
+-        view: canonicalView,
+-        element: canonicalElement
+-      }
+-      if (prepared.kind === 'queried') {
+-        chartExtRequest.value = cloneDeep(prepared.request.chartExtRequest)
+-        dvMainStore.setLastViewRequestInfo(
+-          canonicalView.id,
+-          cloneDeep(prepared.request.chartExtRequest)
++    // 所有候选与每一步同步 watcher 投影都在采用前准备。
++    const nextTree = cloneDeep(request.candidateTree)
++    const nextBinding = { phase: 'active' as const, view: canonicalView, element: canonicalElement }
++    const nextRequest =
++      prepared.kind === 'queried' ? cloneDeep(prepared.request.chartExtRequest) : null
++    const nextLastRequest = cloneDeep(nextRequest)
++    const nextResponse = prepared.kind === 'queried' ? cloneDeep(prepared.response) : null
++    const nextDrill = cloneDeep(metadata.drillFilters)
++    const nextFields = 'fields' in metadata ? cloneDeep(metadata.fields || []) : []
++    const nextOrigin = metadata.kind === 'g2' ? cloneDeep(metadata.originData) : null
++    const nextPure = nextResponse ? cloneDeep(nextResponse) : null
++    const nextPage = metadata.kind === 's2' ? cloneDeep(metadata.pageInfo) : null
++    const nextCalcQueue = [...snapshotStore.cacheViewIdInfo.snapshotCacheViewCalc, canonicalView.id]
++    const nextNodes = [node]
++    const nextComponent = node.renderer.component
++    const steps: PreparedPasteStep[] = []
++    let projection = cloneDeep(pasteProjection())
++    const project = (base, write: PreparedPasteWrite, next: unknown, existed = true) => {
++      let target
++      if (write.target === canonicalView) target = base.view
++      if (write.target === canonicalElement) target = base.element
++      if (write.target === canonicalElement.propValue) target = base.element.propValue
++      if (target) {
++        if (existed) Reflect.set(target, write.key, cloneDeep(next))
++        else Reflect.deleteProperty(target, write.key)
++      }
++    }
++    const step = (writes: PreparedPasteWrite[], apply: () => void) => {
++      projection = cloneDeep(projection)
++      writes.forEach(write => project(projection, write, write.next))
++      steps.push({ writes, apply, projection })
++    }
++    const write = (
++      id: string,
++      target: object,
++      key: PropertyKey,
++      next: unknown,
++      persistent = false,
++      canRestore?: () => boolean
++    ) => {
++      step([{ id, target, key, next, persistent, canRestore }], () =>
++        Reflect.set(target, key, next)
++      )
++    }
++    const ownsCandidate = () => op.node === node
++    const ownsRendererTransition = () => {
++      const current = pasteNodes.value.find(item => item.key === node.key)
++      return ownsCandidate() && (!current || current === node)
++    }
++    write('customFilter', canonicalView, 'customFilter', nextTree, true)
++    write('binding', node.binding.current, 'value', nextBinding, false, ownsCandidate)
++    if (nextResponse) {
++      write('chartExtRequest', chartExtRequest, 'value', nextRequest, false, ownsCandidate)
++      step(
++        [
++          {
++            id: 'lastRequest',
++            target: dvMainStore.lastViewRequestInfo,
++            key: canonicalView.id,
++            next: nextLastRequest
++          }
++        ],
++        () => dvMainStore.setLastViewRequestInfo(canonicalView.id, nextLastRequest)
++      )
++      step(
++        [
++          {
++            id: 'data',
++            target: dvMainStore.canvasViewDataInfo,
++            key: canonicalView.id,
++            next: nextResponse.data
++          },
++          {
++            id: 'calParams',
++            target: canonicalView,
++            key: 'calParams',
++            next: nextResponse.calParams || null,
++            persistent: true
++          }
++        ],
++        () => dvMainStore.setViewDataDetails(canonicalView.id, nextResponse)
++      )
++      write('drillFilters', state, 'drillFilters', nextDrill, false, ownsCandidate)
++    }
++    if (metadata.kind === 'rich-text') {
++      write('curFields', canonicalView, 'curFields', nextFields, true)
++      write('innerType', canonicalElement.propValue, 'innerType', metadata.innerType, true)
++      write('render', canonicalElement.propValue, 'render', metadata.render, true)
++    }
++    if (metadata.kind === 'picture-group' && metadata.queried)
++      write('curFields', canonicalView, 'curFields', nextFields, true)
++    if (metadata.kind === 'g2' && metadata.publishOrigin)
++      step(
++        [
++          {
++            id: 'origin',
++            target: dvMainStore.canvasViewOriginDataInfo,
++            key: canonicalView.id,
++            next: nextOrigin
++          }
++        ],
++        () => dvMainStore.setViewOriginData(canonicalView.id, nextOrigin)
++      )
++    if (metadata.kind === 's2' && nextResponse) {
++      if (metadata.publishPure)
++        step(
++          [
++            {
++              id: 'pure',
++              target: dvMainStore.pureCanvasViewDataInfo,
++              key: canonicalView.id,
++              next: nextPure.data
++            }
++          ],
++          () => dvMainStore.setPureCanvasViewDataInfo(canonicalView.id, nextPure)
+         )
+-        dvMainStore.setViewDataDetails(canonicalView.id, cloneDeep(prepared.response))
+-        state.drillFilters = cloneDeep(metadata.drillFilters)
+-      }
+-      if (metadata.kind === 'rich-text') {
+-        canonicalView.curFields = cloneDeep(metadata.fields)
+-        canonicalElement.propValue.innerType = metadata.innerType
+-        canonicalElement.propValue.render = metadata.render
+-      }
+-      if (metadata.kind === 'picture-group' && metadata.queried)
+-        canonicalView.curFields = cloneDeep(metadata.fields || [])
+-      if (metadata.kind === 'g2' && metadata.publishOrigin)
+-        dvMainStore.setViewOriginData(canonicalView.id, cloneDeep(metadata.originData))
+-      if (metadata.kind === 's2' && prepared.kind === 'queried') {
+-        if (metadata.publishPure)
+-          dvMainStore.setPureCanvasViewDataInfo(canonicalView.id, cloneDeep(prepared.response))
+-        dvMainStore.setViewPageInfo(canonicalView.id, cloneDeep(metadata.pageInfo))
+-        dvMainStore.setViewInstanceInfo(canonicalView.id, ready.handle.instance)
+-      }
+-      pasteActiveKey.value = node.key
+-      chartComponent.value = node.renderer.component
+-      snapshotStore.recordSnapshotCache('calcData', canonicalView.id)
+-      pasteOperation = null
+-      pasteNodes.value = [node]
+-    } finally {
+-      publishingOperationId = null
+-    }
++      step(
++        [
++          {
++            id: 'pageInfo',
++            target: canonicalView,
++            key: 'pageInfo',
++            next: nextPage,
++            persistent: true
++          }
++        ],
++        () => dvMainStore.setViewPageInfo(canonicalView.id, nextPage)
++      )
++      step(
++        [
++          {
++            id: 'instance',
++            target: dvMainStore.canvasViewInstanceInfo,
++            key: canonicalView.id,
++            next: ready.handle.instance
++          }
++        ],
++        () => dvMainStore.setViewInstanceInfo(canonicalView.id, ready.handle.instance)
++      )
++    }
++    write('activeKey', pasteActiveKey, 'value', node.key, false, ownsRendererTransition)
++    write('component', chartComponent, 'value', nextComponent, false, ownsRendererTransition)
++    // W18 的 owner 由私有 token 控制，W19/W20 仍执行真实 snapshot action。
++    let ownEditToken: object
++    step(
++      dvMainStore.dataPrepareState
++        ? [
++            {
++              id: 'snapshotCalc',
++              target: snapshotStore.cacheViewIdInfo,
++              key: 'snapshotCacheViewCalc',
++              next: nextCalcQueue
++            },
++            {
++              id: 'snapshotTimes',
++              target: snapshotStore,
++              key: 'snapshotCacheTimes',
++              next: snapshotStore.snapshotCacheTimes + 1
++            }
++          ]
++        : [],
++      () => snapshotStore.recordSnapshotCache('calcData', canonicalView.id, ownEditToken)
++    )
++    // 普通局部变量通过窄 accessor 进入 journal，不把 operation 放入 Store。
++    const operationSlot = {
++      get value() {
++        return pasteOperation
++      },
++      set value(value) {
++        pasteOperation = value
++      }
++    }
++    write('operation', operationSlot, 'value', null, false, ownsCandidate)
++    write(
++      'nodes',
++      pasteNodes,
++      'value',
++      nextNodes,
++      false,
++      () => ownsCandidate() && pasteNodes.value.length === 1 && pasteNodes.value[0] === node
++    )
++    if (!isCurrent()) {
++      resolve({ ok: false, reason: 'paste_stale' })
++      return
++    }
++    pasteAbortRequested = false
++    pasteAdoptionRunning = true
++    const adoption = dvMainStore.withFilterPasteDocumentEdit((token, isOwnerCurrent) => {
++      ownEditToken = token
++      return withFilterPasteSnapshotQueue(token, nextCalcQueue, () => {
++        const result = adoptPreparedFilterPaste(
++          {
++            steps,
++            isCurrentRoot: () =>
++              isOwnerCurrent() && canonicalView === view.value && canonicalElement === element.value
++          },
++          {
++            beginWrite: expected => {
++              pasteWritePermit = { projection: expected, consumed: new Set() }
++            },
++            endWrite: () => {
++              pasteWritePermit = null
++            },
++            aborted: () => pasteAbortRequested,
++            beginCompensation: () => undefined,
++            endCompensation: () => undefined,
++            beginRestore: (entry, before, existed) => {
++              const expected = cloneDeep(pasteProjection())
++              project(expected, entry, before, existed)
++              pasteWritePermit = { projection: expected, consumed: new Set() }
++            }
++          }
++        )
++        return { ...result, value: result.outcome }
++      })
++    })
++    pasteAdoptionRunning = false
++    pasteWritePermit = null
++    if (adoption.value.phase !== 'adopted') {
++      resolve({ ok: false, reason: 'paste_failed' })
++      return
++    }
++    adopted = true
+     resolve({ ok: true })
+-    oldNodes.forEach(old => old.handle?.dispose())
+-    if (metadata.kind === 'g2' && metadata.publishOrigin) emitter.emit('chart-data-change')
+-    if (metadata.kind === 'rich-text') eventBus.emit('initCurFields-' + canonicalElement.id)
++    adoption.value.cleanupReports = oldNodes.flatMap(old => {
++      const report = retirePasteNode(old)
++      return report ? [report] : []
++    })
++    const notify = (channel: string, run: () => void) => {
++      try {
++        run()
++      } catch {
++        try {
++          console.warn('filter_paste_notification_failed', {
++            channel,
++            code: 'notification_failed',
++            phase: 'post_adoption'
++          })
++        } catch {
++          // 已采用结果与脱敏报告分别结算。
++        }
++      }
++    }
++    if (metadata.kind === 'g2' && metadata.publishOrigin)
++      notify('chart-data-change', () => emitter.emit('chart-data-change'))
++    if (metadata.kind === 'rich-text')
++      notify('rich-fields', () => eventBus.emit('initCurFields-' + canonicalElement.id))
+   } catch {
+     resolve({ ok: false, reason: 'paste_failed' })
+   } finally {
++    pasteAdoptionRunning = false
++    pasteWritePermit = null
+     if (pasteOperation === op) pasteOperation = null
+-    if (op.node && pasteActiveKey.value !== op.node.key) {
+-      op.node.handle?.dispose()
+-      pasteNodes.value = pasteNodes.value.filter(node => node !== op.node)
+-    }
++    if (op.node && !adopted) {
++      retirePasteNode(op.node)
++      removePasteCandidate(op)
++    }
++  }
++}
++const receiveFilterPaste = async (request: FilterPasteRequest) => {
++  try {
++    await receiveFilterPasteAttempt(request)
++  } catch {
++    // 准备快照、filter、session 读取也在消费边界内。
++    request.resolve({ ok: false, reason: 'paste_failed' })
+   }
+ }
+ let unregisterPaste: (() => void) | null = null
++let pasteReceiverCleanup: CleanupScope | null = null
++let pasteReceiverGeneration = 0
++const retirePasteReceiver = () => {
++  const cleanup = pasteReceiverCleanup
++  unregisterPaste = null
++  pasteReceiverCleanup = null
++  return cleanup?.dispose()
++}
+ watch(
+   () => [
+     view.value.id,
+@@ -817,21 +1114,19 @@
+     curComponent.value?.id
+   ],
+   () => {
+-    unregisterPaste?.()
+-    unregisterPaste = null
++    const generation = ++pasteReceiverGeneration
++    const previous = retirePasteReceiver()
+     invalidatePaste()
+     const library = chartViewManager.getChartView(view.value.render, view.value.type)?.library
+     const supported =
+-      ['g2', 's2', 'indicator', 'l7', 'l7plot', 'rich-text', 'picture-group'].includes(library) &&
+-      !view.value.isPlugin &&
+-      !view.value.plugin?.isPlugin
++      supportsMvpFilterPaste(library) && !view.value.isPlugin && !view.value.plugin?.isPlugin
+     if (pasteActiveKey.value && !supported) {
+       // 后续普通换类型继续走既有原生分派，不让尚未接入的 C2–C4 成为空白图。
+       const old = pasteNodes.value
+       pasteActiveKey.value = ''
+       pasteNodes.value = []
+       chartComponent.value = undefined
+-      old.forEach(node => node.handle?.dispose())
++      old.forEach(retirePasteNode)
+     }
+     if (
+       import.meta.env.DEV &&
+@@ -840,18 +1135,33 @@
+       supported &&
+       ['canvas', 'canvasDataV', 'edit'].includes(showPosition.value)
+     ) {
+-      unregisterPaste = registerMvpPasteReceiver(view.value.id, request => {
+-        void receiveFilterPaste(request)
+-      })
++      const register = () => {
++        if (pasteUnmounted || generation !== pasteReceiverGeneration) return
++        const unregister = registerMvpPasteReceiver(view.value.id, request => {
++          void receiveFilterPaste(request)
++        })
++        if (!unregister) return
++        const cleanup = createFilterPasteCleanupScope()
++        cleanup.add('wrapper:receiver', () => unregister())
++        if (pasteUnmounted || generation !== pasteReceiverGeneration) {
++          cleanup.dispose()
++          return
++        }
++        unregisterPaste = unregister
++        pasteReceiverCleanup = cleanup
++      }
++      if (previous && !previous.terminal) queueMicrotask(register)
++      else register()
+     }
+   },
+   { immediate: true, flush: 'sync' }
+ )
+ onBeforeUnmount(() => {
+   pasteUnmounted = true
+-  unregisterPaste?.()
++  pasteReceiverGeneration++
++  retirePasteReceiver()
+   invalidatePaste()
+-  pasteNodes.value.forEach(node => node.handle?.dispose())
++  pasteNodes.value.forEach(retirePasteNode)
+ })
+ 
+ const onDrillFilters = param => {
+@@ -1104,6 +1414,21 @@
+ }
+ 
+ let registeredQueryEvent = ''
++const queryLifecycleCleanup = createFilterPasteCleanupScope()
++let queryLifecycleCaptured = false
++const disposeQueryLifecycle = () => {
++  if (!queryLifecycleCaptured) {
++    queryLifecycleCaptured = true
++    const cancel = queryDataDebounced.cancel
++    const channel = registeredQueryEvent
++    const listener = queryDataFromSelect
++    registeredQueryEvent = ''
++    queryLifecycleCleanup.add('wrapper:query-debounce', () => cancel())
++    if (channel)
++      queryLifecycleCleanup.add('wrapper:query-event', () => emitter.off(channel, listener))
++  }
++  return queryLifecycleCleanup.dispose()
++}
+ onBeforeMount(() => {
+   if (!showPosition.value.includes('viewDialog')) {
+     nextTick(() => {
+@@ -1206,10 +1531,7 @@
+   checkFieldIsAllowEmpty()
+ }
+ 
+-onBeforeUnmount(() => {
+-  queryDataDebounced.cancel()
+-  if (registeredQueryEvent) emitter.off(registeredQueryEvent, queryDataFromSelect)
+-})
++onBeforeUnmount(disposeQueryLifecycle)
+ 
+ const loadPlugin = ref(false)
+ 
+--- a/core/core-frontend/src/custom-component/filter-copy/mvp-chart-filter-copy.ts
++++ b/core/core-frontend/src/custom-component/filter-copy/mvp-chart-filter-copy.ts
+@@ -1,3 +1,4 @@
++import { notifyFilterPasteSubscribers } from './mvp-filter-paste-cleanup'
+ import { cloneDeep } from 'lodash-es'
+ import { textOptions, dateOptions, valueOptions } from '@/views/visualized/data/dataset/options.js'
+ 
+@@ -85,7 +86,7 @@
+ // 凭据只用于当前身份比较，绝不写入 clipboard 或诊断输出。
+ let identity: readonly unknown[] | null = null
+ const subscribers = new Set<() => void>()
+-const notify = () => subscribers.forEach(listener => listener())
++const notify = () => notifyFilterPasteSubscribers(subscribers, 'clipboard')
+ const plain = (value: unknown): value is Record<string, unknown> =>
+   !!value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype
+ const knownKeys = (value: object, allowed: Set<string>) =>
+@@ -113,14 +114,7 @@
+ 
+ const observationEnabled = () =>
+   isMvpFilterCopyDevEnabled(import.meta.env.DEV, import.meta.env.VITE_FILTER_COPY_DEV_VALIDATION)
+-const notifyObservation = () =>
+-  subscribers.forEach(listener => {
+-    try {
+-      listener()
+-    } catch {
+-      // 单个诊断订阅失败不影响其它订阅或业务。
+-    }
+-  })
++const notifyObservation = () => notifyFilterPasteSubscribers(subscribers, 'observation')
+ 
+ // 只保留最近一次显式 DEV 观测；所有读取/写入失败都不能影响业务调用。
+ export function beginMvpPasteObservation(
+--- a/core/core-frontend/src/custom-component/filter-copy/mvp-chart-filter-paste.ts
++++ b/core/core-frontend/src/custom-component/filter-copy/mvp-chart-filter-paste.ts
+@@ -1,3 +1,5 @@
++import { notifyFilterPasteSubscribers } from './mvp-filter-paste-cleanup'
++import type { CleanupReport } from './mvp-filter-paste-cleanup'
+ import { cloneDeep, isEqual } from 'lodash-es'
+ import type { ShallowRef } from 'vue'
+ import type { MvpFilterTree } from './mvp-chart-filter-copy'
+@@ -37,7 +39,7 @@
+   readonly binding: PasteBinding
+   readonly metadata: PreparedMetadata
+   readonly instance: unknown
+-  dispose(): void
++  dispose(): CleanupReport | void
+ }
+ export type PasteReady = { ok: true; handle: PreparedFilterPaste } | { ok: false; reason: string }
+ export interface FilterPasteRendererPublic {
+@@ -69,10 +71,19 @@
+   if (emitter.all.get(key)?.length) return null
+   const listener = (request: unknown) => receive(request as FilterPasteRequest)
+   emitter.on(key, listener)
+-  receiverListeners.forEach(listener => listener())
++  notifyFilterPasteSubscribers(receiverListeners, 'receiver')
++  let registered = true
++  let unregistering = false
+   return () => {
+-    emitter.off(key, listener)
+-    receiverListeners.forEach(listener => listener())
++    if (!registered || unregistering) return
++    unregistering = true
++    try {
++      emitter.off(key, listener)
++      registered = false
++      notifyFilterPasteSubscribers(receiverListeners, 'receiver')
++    } finally {
++      unregistering = false
++    }
+   }
+ }
+ export function hasMvpPasteReceiver(id: string | number) {
+--- a/core/core-frontend/src/custom-component/filter-copy/query-single-select-session.ts
++++ b/core/core-frontend/src/custom-component/filter-copy/query-single-select-session.ts
+@@ -1,5 +1,6 @@
+ import CryptoJS from 'crypto-js/crypto-js'
+ import { prepareQuerySingleSelectCarrier } from './query-single-select-carrier'
++import type { ResidualOwnDocumentState } from './mvp-filter-paste-coordinator'
+ 
+ import type { CanvasSaveActivation, CanvasSaveTuple } from '../../utils/canvasSaveActivation'
+ 
+@@ -320,6 +321,29 @@
+     sent: boolean
+     unknownReason?: string
+     isCreate: boolean
++  }
++  type PasteEdit = {
++    owner: Session | null
++    before: Session | null
++    externalVersion: number
++    saveVersion: number
++    ownDelta: number
++    consumed: boolean
++    active: boolean
++  }
++  const pasteEdits = new WeakMap<object, PasteEdit>()
++  let externalEditVersion = 0
++  let saveFactsVersion = 0
++  const markDocumentEdited = (token?: object) => {
++    const edit = token && pasteEdits.get(token)
++    const own = edit?.active && !edit.consumed && edit.owner === session
++    if (own) edit.consumed = true
++    else externalEditVersion++
++    if (!session?.saveActive) return false
++    session.editGeneration += 1
++    session.dirty = true
++    if (own) edit.ownDelta++
++    return true
+   }
+   const capsules = new WeakMap<object, Capsule>()
+   const manifests = new WeakMap<object, { epoch: string; capsule: Capsule }>()
+@@ -672,11 +696,80 @@
+       return session.phase === 'open' && component === currentComponent
+     },
+ 
+-    markDocumentEdited() {
+-      if (!session?.saveActive) return false
+-      session!.editGeneration += 1
+-      session!.dirty = true
+-      return true
++    markDocumentEdited,
++
++    withFilterPasteDocumentEdit<T>(
++      run: (
++        ownEditToken: object,
++        isOwnerCurrent: () => boolean
++      ) => {
++        value: T
++        succeeded: boolean
++        restored: boolean
++        documentChanged: boolean
++        residualOwnDocumentState: ResidualOwnDocumentState
++        currentRoot: boolean
++      }
++    ) {
++      const token = Object.freeze({})
++      const edit: PasteEdit = {
++        owner: session,
++        before: session ? { ...session } : null,
++        externalVersion: externalEditVersion,
++        saveVersion: saveFactsVersion,
++        ownDelta: 0,
++        consumed: false,
++        active: true
++      }
++      pasteEdits.set(token, edit)
++      const isOwnerCurrent = () =>
++        session === edit.owner &&
++        (!session ||
++          (session.epoch === edit.before!.epoch &&
++            session.phase === edit.before!.phase &&
++            session.revision === edit.before!.revision &&
++            session.commitId === edit.before!.commitId &&
++            session.tokenGeneration === edit.before!.tokenGeneration &&
++            session.saveActive === edit.before!.saveActive))
++      try {
++        const result = run(token, isOwnerCurrent)
++        const before = edit.before
++        const sameOwner = isOwnerCurrent()
++        const saveChanged = edit.saveVersion !== saveFactsVersion
++        const stable =
++          sameOwner &&
++          !saveChanged &&
++          externalEditVersion === edit.externalVersion &&
++          (!session ||
++            (session.targetId === before!.targetId &&
++              session.scope === before!.scope &&
++              session.scopeGeneration === before!.scopeGeneration &&
++              session.scopeIdentity === before!.scopeIdentity &&
++              session.editGeneration === before!.editGeneration + edit.ownDelta))
++        const ownerRestored = !result.succeeded && result.restored && stable && result.currentRoot
++        if (ownerRestored && session && before) {
++          session.editGeneration = before.editGeneration
++          session.dirty = before.dirty
++        } else if (
++          !result.succeeded &&
++          sameOwner &&
++          result.currentRoot &&
++          ((saveChanged && result.documentChanged) ||
++            (edit.ownDelta === 0 && result.residualOwnDocumentState !== 'none'))
++        ) {
++          // 保存观察后的补偿属于新编辑，未登记的自有残余也须保持dirty。
++          markDocumentEdited()
++        }
++        return {
++          value: result.value,
++          ownerRestored,
++          saveFactsChanged: saveChanged,
++          ownerChanged: !sameOwner
++        }
++      } finally {
++        edit.active = false
++        pasteEdits.delete(token)
++      }
+     },
+ 
+     captureSaveIntent(input: unknown, application = defaultActivation()) {
+@@ -700,6 +793,7 @@
+         [...unknown.values()].some(token => token.isCreate && token.scope === scope)
+       )
+         return fail('BUSY_CREATE_OUTCOME_UNKNOWN')
++      saveFactsVersion++
+       if (session.scope !== scope || session.scopeGeneration !== application.generation) {
+         session.targetId = captured.value.method === 'updateCanvas' ? captured.value.targetId : null
+         session.lastAckSeq = lastAckInScope(scope)
+@@ -768,6 +862,7 @@
+         !sameApplication(active, application)
+       )
+         return false
++      saveFactsVersion++
+       active.sent = true
+       return true
+     },
+@@ -790,13 +885,16 @@
+           prior.epoch === token.epoch &&
+           prior.intentDigest === token.intentDigest &&
+           result.status === 'success'
+-        )
++        ) {
++          saveFactsVersion++
+           archivedAcks.set(prior.seq, {
+             resourceId: result.resourceId ?? prior.targetId,
+             scope: prior.scope
+           })
++        }
+         return fail('STALE_TOKEN')
+       }
++      saveFactsVersion++
+       pending.delete(active.seq)
+       const applies =
+         !!session?.saveActive &&
+--- a/core/core-frontend/src/store/modules/data-visualization/dvMain.ts
++++ b/core/core-frontend/src/store/modules/data-visualization/dvMain.ts
+@@ -563,8 +563,13 @@
+     readQuerySingleSelectDesign(component) {
+       return querySingleSelectLifecycle.readDesign(toRaw(component))
+     },
+-    markQuerySingleSelectDocumentEdited() {
+-      return querySingleSelectLifecycle.markDocumentEdited()
++    markQuerySingleSelectDocumentEdited(ownEditToken?: object) {
++      return querySingleSelectLifecycle.markDocumentEdited(ownEditToken)
++    },
++    withFilterPasteDocumentEdit<T>(
++      run: Parameters<typeof querySingleSelectLifecycle.withFilterPasteDocumentEdit<T>>[0]
++    ) {
++      return querySingleSelectLifecycle.withFilterPasteDocumentEdit(run)
+     },
+     captureQuerySingleSelectSave(input) {
+       return querySingleSelectLifecycle.captureSaveIntent(input, readCanvasSaveActivation())
+--- a/core/core-frontend/src/store/modules/data-visualization/snapshot.ts
++++ b/core/core-frontend/src/store/modules/data-visualization/snapshot.ts
+@@ -1,3 +1,4 @@
++import { filterPasteSnapshotQueue } from '@/custom-component/filter-copy/mvp-filter-paste-coordinator'
+ import { defineStore, storeToRefs } from 'pinia'
+ import { store } from '../../index'
+ import { dvMainStoreWithOut } from './dvMain'
+@@ -84,11 +85,16 @@
+       dvMainStore.setLastHiddenComponent()
+       this.recordSnapshotCache(type, viewId)
+     },
+-    recordSnapshotCache(type?, viewId = 'all') {
++    recordSnapshotCache(type?, viewId = 'all', ownEditToken?: object) {
+       if (dataPrepareState.value) {
+-        dvMainStore.markQuerySingleSelectDocumentEdited()
++        dvMainStore.markQuerySingleSelectDocumentEdited(ownEditToken)
+         if (type === 'calcData') {
+-          this.cacheViewIdInfo.snapshotCacheViewCalc.push(viewId)
++          if (ownEditToken)
++            this.cacheViewIdInfo.snapshotCacheViewCalc = filterPasteSnapshotQueue(ownEditToken) || [
++              ...this.cacheViewIdInfo.snapshotCacheViewCalc,
++              viewId
++            ]
++          else this.cacheViewIdInfo.snapshotCacheViewCalc.push(viewId)
+         } else if (type === 'renderChart') {
+           this.cacheViewIdInfo.snapshotCacheViewRender.push(viewId)
+         }
+--- a/core/core-frontend/src/views/chart/components/views/components/FilterPasteRenderer.vue
++++ b/core/core-frontend/src/views/chart/components/views/components/FilterPasteRenderer.vue
+@@ -6,11 +6,20 @@
+ import DeRichTextView from '@/custom-component/rich-text/DeRichTextView.vue'
+ import DePictureGroup from '@/custom-component/picture-group/Component.vue'
+ import chartViewManager from '@/views/chart/components/js/panel'
++import { filterPasteRendererFamily } from '@/custom-component/filter-copy/mvp-filter-paste-capability'
++import {
++  createFilterPasteCleanupScope,
++  mergeFilterPasteCleanupReports,
++  retireFilterPasteHandle,
++  runFilterPasteRetirement,
++  type CleanupScope
++} from '@/custom-component/filter-copy/mvp-filter-paste-cleanup'
+ import type {
+   PasteBinding,
+   PreparedQuery,
+   PasteReady,
+-  FilterPasteRendererPublic
++  FilterPasteRendererPublic,
++  PreparedFilterPaste
+ } from '@/custom-component/filter-copy/mvp-chart-filter-paste'
+ 
+ const props = defineProps({
+@@ -42,30 +51,45 @@
+     inputs.value.view.render,
+     inputs.value.view.type
+   )?.library
+-  return ['g2', 'l7', 'l7plot'].includes(library)
+-    ? ChartComponentG2Plot
+-    : library === 's2'
+-    ? ChartComponentS2
+-    : library === 'indicator'
+-    ? DeIndicator
+-    : library === 'rich-text'
+-    ? DeRichTextView
+-    : library === 'picture-group'
+-    ? DePictureGroup
+-    : null
++  const family = filterPasteRendererFamily(library)
++  const components = {
++    g2: ChartComponentG2Plot,
++    s2: ChartComponentS2,
++    indicator: DeIndicator,
++    'rich-text': DeRichTextView,
++    'picture-group': DePictureGroup
++  }
++  return family ? components[family] : null
+ })
+ let alive = true
+ let renderError = false
+ let rejectRender: (() => void) | null = null
++type RenderPreparation = { settlement: CleanupScope; timer: CleanupScope }
++const renderPreparations = new Set<RenderPreparation>()
++const retireRenderPreparation = (cleanup: RenderPreparation, settled = false) => {
++  renderPreparations.delete(cleanup)
++  const settlement = cleanup.settlement.dispose()
++  // 结算 callback 持续失败时，原 deadline 仍负责有界结束等待。
++  return mergeFilterPasteCleanupReports([
++    settlement,
++    settled ? cleanup.timer.dispose() : cleanup.timer.report()
++  ])
++}
++const retireRenderPreparations = () => {
++  rejectRender = null
++  Array.from(renderPreparations).forEach(cleanup => retireRenderPreparation(cleanup))
++}
+ onErrorCaptured(() => {
+   if (inputs.value.phase === 'active') return
+   renderError = true
+-  rejectRender?.()
++  retireRenderPreparations()
+   return false
+ })
+ const forward = (name, ...args) => {
+   if (alive && inputs.value.phase === 'active') emit(name, ...args)
+ }
++const retireHandle = (handle: PreparedFilterPaste) =>
++  runFilterPasteRetirement(handle, () => retireFilterPasteHandle(handle))
+ const prepareFilterPaste: FilterPasteRendererPublic['prepareFilterPaste'] = async (
+   input: PreparedQuery,
+   binding: PasteBinding,
+@@ -74,25 +98,34 @@
+   if (renderError) return { ok: false, reason: 'paste_render_failed' }
+   if (!alive || !renderer.value || !component.value?.prepareFilterPaste)
+     return { ok: false, reason: 'preparation_unavailable' }
+-  let timer
++  const cleanup: RenderPreparation = {
++    settlement: createFilterPasteCleanupScope(),
++    timer: createFilterPasteCleanupScope()
++  }
++  let rejectPreparation: (() => void) | null = null
+   let abandoned = false
+   const failure = new Promise<PasteReady>(resolve => {
+-    rejectRender = () => resolve({ ok: false, reason: 'paste_render_failed' })
++    const reject = () => resolve({ ok: false, reason: 'paste_render_failed' })
++    rejectRender = reject
++    rejectPreparation = reject
++    cleanup.settlement.add('renderer:render-error-reject', () => reject())
+     const library = chartViewManager.getChartView(
+       inputs.value.view.render,
+       inputs.value.view.type
+     )?.library
+-    timer = setTimeout(
++    const timer = setTimeout(
+       () => resolve({ ok: false, reason: 'paste_timeout' }),
+       ['l7', 'l7plot'].includes(library) ? 32000 : 12000
+     )
++    cleanup.timer.add('renderer:race-timer', () => clearTimeout(timer))
+   })
++  renderPreparations.add(cleanup)
+   try {
+     const preparation = component.value
+       .prepareFilterPaste(input, binding, () => alive && !renderError && isCurrent())
+       .then(result => {
+         if (result.ok === true && (abandoned || renderError || !alive || !isCurrent())) {
+-          result.handle.dispose()
++          retireHandle(result.handle)
+           return { ok: false as const, reason: 'paste_render_failed' }
+         }
+         return result
+@@ -100,20 +133,21 @@
+     const result = await Promise.race([preparation, failure])
+     if (result.ok !== true) abandoned = true
+     if (renderError || !alive || !isCurrent()) {
+-      if (result.ok === true) result.handle.dispose()
++      if (result.ok === true) retireHandle(result.handle)
+       return { ok: false, reason: 'paste_render_failed' }
+     }
+     return result
+   } catch {
+     return { ok: false, reason: 'paste_render_failed' }
+   } finally {
+-    clearTimeout(timer)
+-    rejectRender = null
++    if (rejectRender === rejectPreparation) rejectRender = null
++    rejectPreparation = null
++    retireRenderPreparation(cleanup, true)
+   }
+ }
+ onBeforeUnmount(() => {
+   alive = false
+-  rejectRender?.()
++  retireRenderPreparations()
+ })
+ defineExpose({ component, prepareFilterPaste })
+ </script>
+--- a/core/core-frontend/src/views/chart/components/views/components/ChartComponentG2Plot.vue
++++ b/core/core-frontend/src/views/chart/components/views/components/ChartComponentG2Plot.vue
+@@ -1,4 +1,12 @@
+ <script lang="ts" setup>
++import {
++  createFilterPasteCleanupScope,
++  mergeFilterPasteCleanupReports,
++  retainFilterPasteCleanupReport,
++  filterPasteCleanupCallback,
++  type CleanupScope,
++  type CleanupReport
++} from '@/custom-component/filter-copy/mvp-filter-paste-cleanup'
+ import {
+   FilterPasteMapReady,
+   canPrepareFilterPasteMap
+@@ -642,6 +650,7 @@
+   if (!view) {
+     return
+   }
++  invalidateMapRefresh()
+   curView = view
+   // view 为引用对象 需要存库 view.data 直接赋值会导致保存不必要的数据
+   // 与默认图表对象合并，方便增加配置项
+@@ -651,6 +660,12 @@
+     ...(props.fontFamily && props.fontFamily !== 'inherit' ? { fontFamily: props.fontFamily } : {})
+   })
+   const chartView = chartViewManager.getChartView(view.render, view.type)
++  if (currentMapLibrary && currentMapLibrary !== chartView.library) {
++    if (mapPasteInstance && myChart === mapPasteInstance) releaseMapPreparation()
++    if (myChart) releaseOrdinaryMap(myChart)
++    myChart = null
++    currentMapLibrary = undefined
++  }
+   // 只附于本次临时 chart；可枚举 string/function 键经真实 deepCopy/spread 保留。
+   if (strict && chartView.library === ChartLibraryType.G2) {
+     chart.__deFilterPasteInteraction = pasteInteractionAllowed
+@@ -699,7 +714,13 @@
+ let activeG2Version = 0
+ let ownedG2Generation = false
+ const reportG2CleanupErrors = (errors: unknown[]) => {
+-  if (errors.length) console.warn('G2 cleanup errors', errors)
++  if (errors.length) {
++    try {
++      console.warn('G2 cleanup errors', { count: errors.length, code: 'cleanup_failed' })
++    } catch {
++      /* 诊断隔离 */
++    }
++  }
+ }
+ const isActiveG2Scope = (version: number, scope: G2RenderScope<G2Chart>, instance: G2Chart) =>
+   !chartComponentUnmounted &&
+@@ -713,12 +734,14 @@
+   myChart = null
+   if (scope) reportG2CleanupErrors(scope.dispose())
+ }
++let currentResizeCleanup: CleanupScope | undefined
++const resizeCleanupReports: Array<() => CleanupReport> = []
+ const clearG2ResizeSchedule = () => {
+-  g2ResizeTimer && clearTimeout(g2ResizeTimer)
+-  g2ResizeTimer = undefined
+-  G2TooltipCarousel.dequeueResize(containerId)
+-}
+-let g2Timer: number
++  const scope = currentResizeCleanup
++  currentResizeCleanup = undefined
++  scope?.dispose()
++}
++let g2Timer: ReturnType<typeof setTimeout> | undefined
+ let finishG2Schedule: (() => void) | undefined
+ let g2RenderQueue = Promise.resolve()
+ let g2RenderVersion = 0
+@@ -885,13 +908,6 @@
+               const result = await createG2RenderAttempt<G2Chart>({
+                 isCurrent,
+                 onCleanupErrors: notifyCleanupErrors,
+-                initialCleanups: [
+-                  {
+-                    key: 'carousel',
+-                    cleanup: () => G2TooltipCarousel.destroyByContainer(containerId)
+-                  },
+-                  { key: 'resize', cleanup: clearG2ResizeSchedule }
+-                ],
+                 create: async () => {
+                   if (Array.isArray(chart.data?.data) && chart.data.data.length === 0) {
+                     configEmptyDataStyle([], containerId)
+@@ -902,6 +918,10 @@
+                 },
+                 setup: scope => {
+                   const chartInstance = scope.instance
++                  scope.replaceCleanup(
++                    'carousel',
++                    G2TooltipCarousel.cleanupForChart(containerId, chartInstance)
++                  )
+                   listenerTooltipShow(chartInstance, { ...chart, container: containerId })
+                   configAxisTitleOverflowTooltip(
+                     { ...chart, container: containerId },
+@@ -1080,7 +1100,111 @@
+ let gadmName
+ const chartContainer = ref<HTMLElement>(null)
+ let scope
+-let mapTimer: ReturnType<typeof setTimeout>
++let mapTimer: ReturnType<typeof setTimeout> | undefined
++let mapRefreshVersion = 0
++let currentMapRefresh: CleanupScope | undefined
++let currentMapLibrary: ChartLibraryType | undefined
++const mapRefreshReports: Array<() => CleanupReport> = []
++const ordinaryMapInstances = new WeakSet<object>()
++const mapOwnerCleanup = new WeakMap<object, CleanupScope>()
++const preparedMapRetirements = new WeakMap<object, () => CleanupReport>()
++let mapOwnerSequence = 0
++const mapOwner = instance =>
++  typeof instance?.getScene === 'function' ? instance.getScene() : instance
++const invalidateMapRefresh = () => {
++  mapRefreshVersion++
++  currentMapRefresh?.dispose()
++  currentMapRefresh = undefined
++}
++const mapCleanupFor = instance => {
++  if (!instance) return undefined
++  ordinaryMapInstances.add(instance)
++  const owner = mapOwner(instance)
++  // 无 Scene 的空 wrapper 不贡献 SDK 释放证据。
++  if (!owner || preparedMapRetirements.has(owner)) return undefined
++  let cleanup = mapOwnerCleanup.get(owner)
++  if (!cleanup) {
++    cleanup = createFilterPasteCleanupScope()
++    cleanup.add(`chart:map-refresh:${++mapOwnerSequence}:sdk`, invocation => {
++      const destroy = instance.destroy
++      invocation.enterVendor()
++      destroy.call(instance)
++    })
++    mapOwnerCleanup.set(owner, cleanup)
++  }
++  return cleanup
++}
++const releaseOrdinaryMap = instance => {
++  const cleanup = mapCleanupFor(instance)
++  cleanup?.dispose()
++}
++const startMapRefresh = () => {
++  const version = mapRefreshVersion
++  const cleanup = createFilterPasteCleanupScope()
++  currentMapRefresh = cleanup
++  let inFlight = false
++  let ownerCleanup: CleanupScope | undefined
++  let preparedRetirement: (() => CleanupReport) | undefined
++  const isCurrent = () =>
++    !chartComponentUnmounted &&
++    version === mapRefreshVersion &&
++    (!filterPasteBinding.value || pasteIsCurrent())
++  mapRefreshReports.push(
++    retainFilterPasteCleanupReport(() =>
++      mergeFilterPasteCleanupReports([
++        cleanup.report(),
++        ...(ownerCleanup ? [ownerCleanup.report()] : []),
++        ...(preparedRetirement ? [preparedRetirement()] : []),
++        ...(inFlight
++          ? [
++              {
++                liveness: 'invalidated' as const,
++                terminal: false,
++                inProgress: true,
++                items: [
++                  {
++                    id: 'chart:map-refresh:draw-return',
++                    attempts: 1,
++                    callEntered: true,
++                    completion: 'pending' as const
++                  }
++                ]
++              }
++            ]
++          : [])
++      ])
++    )
++  )
++  return {
++    cleanup,
++    isCurrent,
++    enter: () => {
++      inFlight = true
++    },
++    settle: () => {
++      inFlight = false
++      cleanup.dispose()
++    },
++    accept: instance => {
++      const owner = mapOwner(instance)
++      const existingOwner = owner && mapOwnerCleanup.has(owner)
++      const instanceCleanup = mapCleanupFor(instance)
++      if (!existingOwner) ownerCleanup = instanceCleanup
++      preparedRetirement = owner && preparedMapRetirements.get(owner)
++      if (
++        !isCurrent() ||
++        preparedRetirement ||
++        instanceCleanup?.report().liveness === 'invalidated'
++      ) {
++        if (owner && owner !== mapOwner(myChart)) instanceCleanup?.dispose()
++        return false
++      }
++      if (myChart && mapOwner(myChart) !== owner) releaseOrdinaryMap(myChart)
++      myChart = instance
++      return true
++    }
++  }
++}
+ const renderL7Plot = async (chart: ChartObj, chartView: L7PlotChartView<any, any>, callback) => {
+   const map = parseJson(chart.customAttr).map
+   let areaId = map.id
+@@ -1094,19 +1218,21 @@
+       areaId = dynamicAreaId.value
+     }
+   }
++  const refresh = startMapRefresh()
+   mapTimer && clearTimeout(mapTimer)
+   mapTimer = setTimeout(async () => {
++    if (!refresh.isCurrent()) return
++    refresh.enter()
+     try {
+       clearG2SliderAdapter()
+       clearG2LegendPaginationAdapter()
+-      // 旧 strict 桥只释放自己持有的实例；普通刷新产生的新实例仍走原清理路径。
+       if (mapPasteInstance && myChart === mapPasteInstance) releaseMapPreparation()
+-      myChart?.destroy()
+-      if (chartContainer.value) {
+-        chartContainer.value.textContent = ''
+-      }
+-      myChart = await chartView.drawChart({
+-        chartObj: myChart,
++      const previous = myChart
++      if (previous) releaseOrdinaryMap(previous)
++      myChart = null
++      if (chartContainer.value) chartContainer.value.textContent = ''
++      const instance = await chartView.drawChart({
++        chartObj: previous,
+         container: containerId,
+         chart,
+         areaId,
+@@ -1114,38 +1240,54 @@
+         scope,
+         gadmName
+       })
++      if (!refresh.accept(instance)) return
++      currentMapLibrary = chartView.library
+       callback?.()
+-    } catch (e) {
+-      console.error('renderL7Plot error', e)
+-      callback?.()
++    } catch (error) {
++      if (refresh.isCurrent()) {
++        console.error('renderL7Plot error', error)
++        callback?.()
++      }
+     } finally {
+-      emit('resetLoading')
++      refresh.settle()
++      if (refresh.isCurrent()) emit('resetLoading')
+     }
+   }, 500)
+-}
+-
+-let mapL7Timer: number
++  const timer = mapTimer
++  refresh.cleanup.add('chart:map-refresh:plot-delay', () => clearTimeout(timer))
++}
++
++let mapL7Timer: ReturnType<typeof setTimeout> | undefined
+ const renderL7 = async (chart: ChartObj, chartView: L7ChartView<any, any>, callback) => {
++  const refresh = startMapRefresh()
+   mapL7Timer && clearTimeout(mapL7Timer)
+   mapL7Timer = setTimeout(async () => {
++    if (!refresh.isCurrent()) return
++    refresh.enter()
+     try {
+-      // 首次普通重绘结束 strict 桥的旧 layer/scene 所有权，避免复用时的正常 destroy 被当作准备失败。
+       if (mapPasteInstance && myChart === mapPasteInstance) releaseMapPreparation()
+-      myChart = await chartView.drawChart({
++      const instance = await chartView.drawChart({
+         chartObj: myChart,
+         container: containerId,
+-        chart: chart,
++        chart,
+         action
+       })
+-      myChart?.render()
++      if (!refresh.accept(instance)) return
++      currentMapLibrary = chartView.library
++      instance?.render()
+       callback?.()
+-    } catch (e) {
+-      console.error('renderL7 error', e)
+-      callback?.()
++    } catch (error) {
++      if (refresh.isCurrent()) {
++        console.error('renderL7 error', error)
++        callback?.()
++      }
+     } finally {
+-      emit('resetLoading')
++      refresh.settle()
++      if (refresh.isCurrent()) emit('resetLoading')
+     }
+   }, 500)
++  const timer = mapL7Timer
++  refresh.cleanup.add('chart:map-refresh:l7-delay', () => clearTimeout(timer))
+ }
+ 
+ const pointClickTrans = () => {
+@@ -1544,20 +1686,29 @@
+ let mapPasteInstance
+ let cancelMapPreparation: (() => void) | undefined
+ const releaseMapPreparation = () => {
++  const owner = mapOwner(mapPasteInstance)
++  const ready = mapPasteReady
++  if (owner && ready)
++    preparedMapRetirements.set(
++      owner,
++      retainFilterPasteCleanupReport(() => ready.cleanupReport())
++    )
+   if (mapPasteInstance && myChart === mapPasteInstance) myChart = null
+   cancelMapPreparation?.()
++  if (owner) preparedMapRetirements.get(owner)?.()
+ }
+ const assertMapPreparation = () => {
+   if (mapPasteReady && !mapPasteReady.check()) throw new Error('paste_map_cancelled')
+ }
+ const renderPreparedMap = (chart, chartView) =>
+   new Promise<void>((resolve, reject) => {
++    let ready: FilterPasteMapReady | undefined
+     cancelMapPreparation = () => {
+-      mapPasteReady?.dispose()
++      ready?.dispose()
+       reject(new Error('paste_map_cancelled'))
+     }
+     mapTimer = setTimeout(async () => {
+-      const ready = new FilterPasteMapReady(pasteIsCurrent)
++      ready = new FilterPasteMapReady(pasteIsCurrent)
+       mapPasteReady = ready
+       try {
+         if (!ready.check()) throw new Error('paste_map_cancelled')
+@@ -1580,6 +1731,7 @@
+         }
+         if (!instance) throw new Error('paste_map_instance_missing')
+         mapPasteInstance = instance
++        currentMapLibrary = chartView.library
+         myChart = instance
+         if (chartView.library === ChartLibraryType.L7) instance.render()
+         await ready.ready
+@@ -1591,6 +1743,118 @@
+       }
+     }, 500)
+   })
++let preparedComponentCleanup: (() => CleanupReport) | undefined
++const createComponentCleanup = () => {
++  const cleanup = createFilterPasteCleanupScope()
++  let captured = false
++  const reports: Array<() => CleanupReport> = []
++  return () => {
++    if (!captured) {
++      captured = true
++      invalidateMapRefresh()
++      reports.push(...mapRefreshReports)
++      g2RenderVersion++
++      const ownedScope = activeG2Scope
++      const chart = myChart
++      const ordinaryMap = chart && ordinaryMapInstances.has(chart)
++      activeG2Scope = null
++      myChart = null
++      const ownedMap = mapPasteReady
++      const preparedOwner = mapOwner(mapPasteInstance)
++      if (ownedMap && preparedOwner) {
++        const ready = ownedMap
++        preparedMapRetirements.set(
++          preparedOwner,
++          retainFilterPasteCleanupReport(() => ready.cleanupReport())
++        )
++      }
++      const mapOwnsChart = !!ownedMap && chart === mapPasteInstance
++      const cancelMap = cancelMapPreparation
++      cancelMapPreparation = undefined
++      mapPasteReady = undefined
++      mapPasteInstance = undefined
++      const resize = currentResizeCleanup
++      currentResizeCleanup = undefined
++      const scheduledMap = mapTimer
++      const scheduledL7 = mapL7Timer
++      const scheduledG2 = g2Timer
++      mapTimer = undefined
++      mapL7Timer = undefined
++      g2Timer = undefined
++      cleanup.add('chart:map-delay', () => clearTimeout(scheduledMap))
++      cleanup.add('chart:map-l7-delay', () => clearTimeout(scheduledL7))
++      if (ordinaryMap) cleanup.add('chart:map-current', () => releaseOrdinaryMap(chart))
++      cleanup.add('chart:map-cancel', () => cancelMap?.())
++      cleanup.add('chart:g2-delay', () => clearTimeout(scheduledG2))
++      const finish = finishG2Schedule
++      finishG2Schedule = undefined
++      cleanup.add('chart:g2-settle', () => finish?.())
++      cleanup.add('chart:resize', () => {
++        resize?.dispose()
++      })
++      if (resize) reports.push(retainFilterPasteCleanupReport(() => resize.report()))
++      reports.push(...resizeCleanupReports)
++      if (ownedMap) {
++        const bridge = ownedMap
++        cleanup.add('chart:map-ready', () => {
++          bridge.dispose()
++        })
++        reports.push(
++          preparedOwner
++            ? preparedMapRetirements.get(preparedOwner)!
++            : retainFilterPasteCleanupReport(() => bridge.cleanupReport())
++        )
++      }
++      if (ownedScope) {
++        const scope = ownedScope
++        cleanup.add('chart:g2-scope', () => {
++          reportG2CleanupErrors(scope.dispose())
++        })
++        reports.push(retainFilterPasteCleanupReport(() => scope.cleanupReport()))
++      } else {
++        const adapters = [
++          ['slider', g2SliderCleanup],
++          ['assist', assistLineCleanup],
++          ['tiled', g2TiledLegendCleanup],
++          ['pagination', g2LegendPaginationCleanup]
++        ] as const
++        g2SliderCleanup = undefined
++        assistLineCleanup = undefined
++        g2TiledLegendCleanup = undefined
++        g2LegendPaginationCleanup = undefined
++        for (const [name, release] of adapters) {
++          if (release) {
++            cleanup.add(`chart:${name}`, () => release())
++            if ('cleanupReport' in release)
++              reports.push(
++                retainFilterPasteCleanupReport(() =>
++                  (release as { cleanupReport(): CleanupReport }).cleanupReport()
++                )
++              )
++          }
++        }
++        const carousel = G2TooltipCarousel.cleanupForChart(containerId, chart)
++        cleanup.add('chart:carousel', () => {
++          carousel()
++        })
++        reports.push(retainFilterPasteCleanupReport(() => carousel.cleanupReport()))
++        if (chart && !mapOwnsChart && !ordinaryMap)
++          cleanup.add('chart:sdk', invocation => {
++            invocation.enterVendor()
++            chart.destroy()
++          })
++      }
++      const resizeObservation = resizeObserver
++      const intersection = intersectionObserver
++      resizeObserver = undefined
++      intersectionObserver = undefined
++      cleanup.add('chart:resize-observer', () => resizeObservation?.disconnect())
++      cleanup.add('chart:intersection-observer', () => intersection?.disconnect())
++    }
++    cleanup.dispose()
++    return mergeFilterPasteCleanupReports([cleanup.report(), ...reports.map(read => read())])
++  }
++}
+ const prepareFilterPaste = async (
+   input: PreparedQuery,
+   binding: PasteBinding,
+@@ -1611,23 +1875,15 @@
+   pasteIsCurrent = () => alive && !chartComponentUnmounted && isCurrent()
+   pasteInteractionAllowed = () =>
+     alive && !chartComponentUnmounted && binding.current.value.phase === 'active'
++  const disposeResources = createComponentCleanup()
++  const preparationCleanup = createFilterPasteCleanupScope()
+   const dispose = () => {
+-    if (!alive) return
+     alive = false
+-    g2RenderVersion++
+-    clearTimeout(mapTimer)
+-    releaseMapPreparation()
+-    clearTimeout(g2Timer)
+-    finishG2Schedule?.()
+-    clearG2ResizeSchedule()
+-    if (activeG2Scope) disposeActiveG2Scope()
+-    else {
+-      clearG2SliderAdapter()
+-      clearG2LegendPaginationAdapter()
+-      releaseCurrentChart()
+-    }
+-  }
++    return mergeFilterPasteCleanupReports([disposeResources(), preparationCleanup.dispose()])
++  }
++  preparedComponentCleanup = dispose
+   let timeout: ReturnType<typeof setTimeout>
++  preparationCleanup.add('chart:preparation-timeout', () => clearTimeout(timeout))
+   try {
+     if (!pasteIsCurrent()) throw new Error('paste_cancelled')
+     const response = cloneDeep(input.response)
+@@ -1677,6 +1933,10 @@
+         instance: myChart,
+         get metadata() {
+           // 调用方 await 返回后、同步发布前读取 metadata 时再核已知失败。
++          if (!alive || chartComponentUnmounted || !isCurrent())
++            throw new Error(
++              library === ChartLibraryType.G2 ? 'paste_cancelled' : 'paste_map_cancelled'
++            )
+           assertMapPreparation()
+           return metadata
+         },
+@@ -1687,7 +1947,7 @@
+     dispose()
+     return { ok: false, reason: 'paste_render_failed' }
+   } finally {
+-    clearTimeout(timeout)
++    preparationCleanup.dispose()
+   }
+ }
+ defineExpose({
+@@ -1703,7 +1963,6 @@
+ const TOLERANCE = 0.01
+ // 热力图的水平端点文字占位依赖容器宽度，resize 时重新生成图例配置
+ const RESIZE_MONITOR_CHARTS = ['map', 'bubble-map', 'flow-map', 'heat-map', 't-heatmap', 'gauge']
+-let g2ResizeTimer: number
+ let chartComponentUnmounted = false
+ onMounted(() => {
+   const containerDom = document.getElementById(containerId)
+@@ -1721,19 +1980,21 @@
+     const isNowVisible = size.inlineSize > 1 && size.blockSize > 1
+     // 隐藏态取消待执行的尺寸调整，避免图表按零尺寸自适应
+     if (!isNowVisible) {
+-      g2ResizeTimer && clearTimeout(g2ResizeTimer)
++      clearG2ResizeSchedule()
+     }
+     const canResizeRender = isNowVisible
+     if (myChart && canResizeRender) {
+       if (requiresFullRender) {
+         renderChart(curView)
+       } else {
+-        g2ResizeTimer && clearTimeout(g2ResizeTimer)
++        clearG2ResizeSchedule()
+         const resizeVersion = activeG2Scope ? activeG2Version : g2RenderVersion
+         const resizeScope = activeG2Scope
+         const resizeInstance = resizeScope?.instance
+-        g2ResizeTimer = setTimeout(() => {
+-          G2TooltipCarousel.enqueueResize(containerId, async () => {
++        const resizeCleanup = createFilterPasteCleanupScope()
++        currentResizeCleanup = resizeCleanup
++        const resizeTimer = setTimeout(() => {
++          const cancel = G2TooltipCarousel.enqueueResize(containerId, async () => {
+             const chartView = chartViewManager.getChartView(curView.render, curView.type)
+             const chartInstance = resizeScope ? resizeInstance : myChart
+             if (
+@@ -1771,7 +2032,12 @@
+               replayLinkageActive()
+             }
+           })
++          resizeCleanup.add('resize:queue', cancel)
+         }, 300)
++        resizeCleanup.add('resize:timer', () => clearTimeout(resizeTimer))
++        resizeCleanupReports.push(retainFilterPasteCleanupReport(() => resizeCleanup.report()))
++        if (resizeScope)
++          resizeScope.replaceCleanup('resize', filterPasteCleanupCallback(resizeCleanup))
+       }
+     }
+     preSize[0] = size.inlineSize
+@@ -1803,34 +2069,9 @@
+   }
+ }
+ onBeforeUnmount(() => {
+-  // 先同步失效，已开始的库 Promise 只能 settle，不能再发布或回放。
+   chartComponentUnmounted = true
+-  releaseMapPreparation()
+-  clearTimeout(mapTimer)
+-  g2RenderVersion++
+-  const cleanup = (release: () => void) => {
+-    try {
+-      release()
+-    } catch (error) {
+-      reportG2CleanupErrors([error])
+-    }
+-  }
+-  try {
+-    cleanup(() => clearTimeout(g2Timer))
+-    cleanup(() => finishG2Schedule?.())
+-    cleanup(clearG2ResizeSchedule)
+-    if (activeG2Scope) {
+-      cleanup(disposeActiveG2Scope)
+-    } else {
+-      cleanup(() => G2TooltipCarousel.destroyByContainer(containerId))
+-      cleanup(clearG2SliderAdapter)
+-      cleanup(clearG2LegendPaginationAdapter)
+-      cleanup(releaseCurrentChart)
+-    }
+-  } finally {
+-    cleanup(() => resizeObserver?.disconnect())
+-    cleanup(() => intersectionObserver?.disconnect())
+-  }
++  const dispose = preparedComponentCleanup || createComponentCleanup()
++  dispose()
+ })
+ </script>
+ 
+--- a/core/core-frontend/src/views/chart/components/views/components/ChartComponentS2.vue
++++ b/core/core-frontend/src/views/chart/components/views/components/ChartComponentS2.vue
+@@ -1,4 +1,10 @@
+ <script lang="ts" setup>
++import {
++  createFilterPasteCleanupScope,
++  mergeFilterPasteCleanupReports,
++  type CleanupReport,
++  type CleanupScope
++} from '@/custom-component/filter-copy/mvp-filter-paste-cleanup'
+ import {
+   computed,
+   CSSProperties,
+@@ -379,6 +385,9 @@
+         afterLayout = resolve
+         cancelS2Wait = () => reject(new Error('paste_cancelled'))
+       })
++      const layoutCleanup = createFilterPasteCleanupScope()
++      layoutCleanups.push(layoutCleanup)
++      layoutCleanup.add('s2:layout-off', () => sheet.off(S2Event.LAYOUT_AFTER_RENDER, afterLayout))
+       sheet.on(S2Event.LAYOUT_AFTER_RENDER, afterLayout)
+       try {
+         const rendering = sheet.render()
+@@ -396,7 +405,7 @@
+         strict.resolve()
+       } finally {
+         cancelS2Wait = undefined
+-        sheet.off(S2Event.LAYOUT_AFTER_RENDER, afterLayout)
++        layoutCleanup.dispose()
+       }
+     } else {
+       myChart?.render()
+@@ -824,6 +833,49 @@
+   }
+   emitter.emit('set-table-column-width', tableWidth)
+ }
++const layoutCleanups: CleanupScope[] = []
++let preparedS2Cleanup: (() => CleanupReport) | undefined
++const createS2Cleanup = () => {
++  const cleanup = createFilterPasteCleanupScope()
++  let captured = false
++  return () => {
++    if (!captured) {
++      captured = true
++      const sheet = myChart
++      myChart = null
++      const cancelLayout = cancelS2Wait
++      cancelS2Wait = undefined
++      const strict = strictS2Render
++      strictS2Render = null
++      const renderTimer = timer
++      const currentScrollTimer = scrollTimer
++      const observer = resizeObserver
++      timer = null
++      scrollTimer = null
++      resizeObserver = undefined
++      cleanup.add('s2:layout-settle', () => cancelLayout?.())
++      cleanup.add('s2:strict-settle', () => strict?.reject(new Error('paste_cancelled')))
++      cleanup.add('s2:render-settle', resolveRenderChart)
++      cleanup.add('s2:debounce', () => debounceRender.cancel())
++      cleanup.add('s2:render-timer', () => clearTimeout(renderTimer ?? undefined))
++      cleanup.add('s2:scroll-timer', () => clearTimeout(currentScrollTimer ?? undefined))
++      cleanup.add('s2:facet-timer', () => sheet?.facet?.timer?.stop())
++      cleanup.add('s2:scroll-frame', () => sheet?.facet?.cancelScrollFrame())
++      cleanup.add('s2:observer', () => observer?.disconnect())
++      if (sheet)
++        cleanup.add('s2:sdk', invocation => {
++          invocation.enterVendor()
++          sheet.destroy()
++        })
++    }
++    cleanup.dispose()
++    layoutCleanups.forEach(scope => scope.dispose())
++    return mergeFilterPasteCleanupReports([
++      cleanup.report(),
++      ...layoutCleanups.map(scope => scope.report())
++    ])
++  }
++}
+ const prepareFilterPaste = async (
+   input: PreparedQuery,
+   binding: PasteBinding,
+@@ -833,21 +885,15 @@
+   filterPasteBinding.value = binding
+   let alive = true
+   const current = () => alive && !chartComponentUnmounted && isCurrent()
++  const disposeResources = createS2Cleanup()
++  const preparationCleanup = createFilterPasteCleanupScope()
+   const dispose = () => {
+-    if (!alive) return
+     alive = false
+-    cancelS2Wait?.()
+-    strictS2Render?.reject(new Error('paste_cancelled'))
+-    strictS2Render = null
+-    debounceRender.cancel()
+-    clearTimeout(timer)
+-    clearTimeout(scrollTimer)
+-    mouseMove()
+-    myChart?.facet?.cancelScrollFrame()
+-    myChart?.destroy()
+-    myChart = null
+-  }
++    return mergeFilterPasteCleanupReports([disposeResources(), preparationCleanup.dispose()])
++  }
++  preparedS2Cleanup = dispose
+   let timeout: ReturnType<typeof setTimeout>
++  preparationCleanup.add('chart:preparation-timeout', () => clearTimeout(timeout))
+   try {
+     if (!current()) throw new Error('paste_cancelled')
+     const response = cloneDeep(input.response)
+@@ -882,7 +928,7 @@
+     dispose()
+     return { ok: false, reason: 'paste_render_failed' }
+   } finally {
+-    clearTimeout(timeout)
++    preparationCleanup.dispose()
+   }
+ }
+ defineExpose({
+@@ -893,7 +939,7 @@
+   trackMenu
+ })
+ 
+-let timer
++let timer: ReturnType<typeof setTimeout> | null = null
+ const resize = (width, height) => {
+   if (!isPasteActive()) return
+   if (timer) {
+@@ -922,7 +968,7 @@
+ }
+ const preSize = [0, 0]
+ const TOLERANCE = 1
+-let resizeObserver: ResizeObserver
++let resizeObserver: ResizeObserver | undefined
+ onMounted(() => {
+   resizeObserver = new ResizeObserver(([entry] = []) => {
+     if (!isPasteActive()) return
+@@ -945,23 +991,9 @@
+   resizeObserver.observe(document.getElementById(containerId))
+ })
+ onBeforeUnmount(() => {
+-  try {
+-    chartComponentUnmounted = true
+-    timer && clearTimeout(timer)
+-    scrollTimer && clearTimeout(scrollTimer)
+-    debounceRender.cancel()
+-    cancelS2Wait?.()
+-    strictS2Render?.reject(new Error('paste_cancelled'))
+-    strictS2Render = null
+-    resolveRenderChart()
+-    myChart?.facet?.timer?.stop()
+-    myChart?.facet?.cancelScrollFrame()
+-    myChart?.destroy()
+-    myChart = null
+-    resizeObserver?.disconnect()
+-  } catch (e) {
+-    console.warn(e)
+-  }
++  chartComponentUnmounted = true
++  const dispose = preparedS2Cleanup || createS2Cleanup()
++  dispose()
+ })
+ 
+ const autoStyle = computed(() => {
+--- a/core/core-frontend/src/views/chart/components/views/components/g2-render-attempt.ts
++++ b/core/core-frontend/src/views/chart/components/views/components/g2-render-attempt.ts
+@@ -1,4 +1,11 @@
+-export type G2RenderCleanup = () => void
++import {
++  createFilterPasteCleanupScope,
++  retainFilterPasteCleanupReport,
++  type CleanupScope,
++  type CleanupReport
++} from '@/custom-component/filter-copy/mvp-filter-paste-cleanup'
++
++export type G2RenderCleanup = (() => void) & { cleanupReport?(): CleanupReport }
+ 
+ export interface G2RenderInstance {
+   destroy(): void
+@@ -15,6 +22,7 @@
+   replaceCleanup(key: string, cleanup: G2RenderCleanup): Error[]
+   removeCleanup(key: string): Error[]
+   dispose(): Error[]
++  cleanupReport(): CleanupReport
+ }
+ 
+ export interface G2RenderAttemptOptions<T extends G2RenderInstance> {
+@@ -63,23 +71,17 @@
+ export async function createG2RenderAttempt<T extends G2RenderInstance>(
+   options: G2RenderAttemptOptions<T>
+ ): Promise<G2RenderAttemptResult<T>> {
+-  const cleanups = new Map<string, G2RenderCleanup>()
++  const cleanups = new Map<string, CleanupScope>()
++  const retired: CleanupScope[] = []
++  const childReports: Array<() => CleanupReport> = []
++  const instanceCleanup = createFilterPasteCleanupScope()
+   const attemptErrors: Error[] = []
+   let instance: T | undefined
+   let closed = false
+   let finished = false
+   let missingInstance = false
+-
+-  const runCleanup = (cleanup: G2RenderCleanup): Error[] => {
+-    try {
+-      cleanup()
+-      return []
+-    } catch (error) {
+-      return [cleanupError(error)]
+-    }
+-  }
+-
+-  // 通知只包含本次清理错误；通知自身的异常返回给调用者，不递归通知。
++  let cleanupSequence = 0
++
+   const reportCleanupErrors = (errors: Error[]): Error[] => {
+     if (!errors.length) return errors
+     const reported = [...errors]
+@@ -91,42 +93,62 @@
+     if (!finished) attemptErrors.push(...reported)
+     return reported
+   }
+-
++  const cleanupReport = (): CleanupReport => {
++    const reports = [
++      ...[...retired, ...cleanups.values(), instanceCleanup].map(scope => scope.report()),
++      ...childReports.map(read => read())
++    ]
++    return {
++      liveness: closed ? 'invalidated' : 'live',
++      terminal: closed && reports.every(report => report.terminal),
++      inProgress: reports.some(report => report.inProgress),
++      items: reports.flatMap(report => report.items)
++    }
++  }
+   const dispose = (): Error[] => {
+-    if (closed) return []
+     closed = true
+     const pending = [...cleanups.values()].reverse()
+     cleanups.clear()
++    retired.push(...pending)
+     const errors: Error[] = []
+-    for (const cleanup of pending) errors.push(...runCleanup(cleanup))
+-    const ownedInstance = instance
+-    if (ownedInstance) errors.push(...runCleanup(() => ownedInstance.destroy()))
++    for (const scope of [...retired, instanceCleanup]) {
++      const count = scope.errors().length
++      scope.dispose()
++      errors.push(...scope.errors().slice(count).map(cleanupError))
++    }
++    if (instanceCleanup.report().terminal) instance = undefined
+     return errors
+   }
+-
+   const removeCleanup = (key: string): Error[] => {
+-    const cleanup = cleanups.get(key)
+-    if (!cleanup) return []
+-    // 先移除登记，cleanup 重入 remove/dispose 时不会重复执行本项。
++    const scope = cleanups.get(key)
++    if (!scope) return []
+     cleanups.delete(key)
+-    return reportCleanupErrors(runCleanup(cleanup))
+-  }
+-
++    retired.push(scope)
++    scope.dispose()
++    return reportCleanupErrors(scope.errors().map(cleanupError))
++  }
+   const replaceCleanup = (key: string, cleanup: G2RenderCleanup): Error[] => {
+     const errors: Error[] = []
+-    // 清旧项时可能重入并登记相同 key；外层接管前逐项释放，不能覆盖遗失。
++    // 逐个接住清理时重入的新登记，外层接管前不能覆盖任何一代。
+     let previous = cleanups.get(key)
+     while (previous) {
+       cleanups.delete(key)
+-      errors.push(...runCleanup(previous))
++      retired.push(previous)
++      previous.dispose()
++      errors.push(...previous.errors().map(cleanupError))
+       previous = cleanups.get(key)
+     }
+-    // cleanup 也可能重入并关闭 scope，因此释放后再次判断 closed。
+-    if (closed) errors.push(...runCleanup(cleanup))
+-    else cleanups.set(key, cleanup)
++    const scope = createFilterPasteCleanupScope()
++    if (cleanup.cleanupReport)
++      childReports.push(retainFilterPasteCleanupReport(() => cleanup.cleanupReport!()))
++    scope.add(`g2:${key}:${++cleanupSequence}`, cleanup)
++    if (closed) {
++      retired.push(scope)
++      scope.dispose()
++      errors.push(...scope.errors().map(cleanupError))
++    } else cleanups.set(key, scope)
+     return reportCleanupErrors(errors)
+   }
+-
+   const release = () => reportCleanupErrors(dispose())
+   const terminal = (status: 'empty' | 'stale'): G2RenderAttemptResult<T> => {
+     release()
+@@ -152,7 +174,14 @@
+       missingInstance = true
+       throw new Error('G2 render instance is missing')
+     }
+-    if (created.kind === 'instance') instance = created.instance
++    if (created.kind === 'instance') {
++      instance = created.instance
++      const ownedInstance = instance
++      instanceCleanup.add('g2:sdk', invocation => {
++        invocation.enterVendor()
++        ownedInstance.destroy()
++      })
++    }
+     if (!current()) return terminal('stale')
+     if (created.kind === 'empty') return terminal('empty')
+ 
+@@ -161,10 +190,11 @@
+       get closed() {
+         return closed
+       },
+-      isCurrent: () => options.isCurrent(),
++      isCurrent: () => !closed && options.isCurrent(),
+       replaceCleanup,
+       removeCleanup,
+-      dispose
++      dispose,
++      cleanupReport
+     }
+     options.setup(scope)
+     if (!current()) return terminal('stale')
+--- a/core/core-frontend/src/views/chart/components/js/panel/charts/map/filter-paste-ready.ts
++++ b/core/core-frontend/src/views/chart/components/js/panel/charts/map/filter-paste-ready.ts
+@@ -1,3 +1,9 @@
++import {
++  createFilterPasteCleanupScope,
++  mergeFilterPasteCleanupReports,
++  retainFilterPasteCleanupReport,
++  type CleanupCallback
++} from '@/custom-component/filter-copy/mvp-filter-paste-cleanup'
+ import { useMapStoreWithOut } from '@/store/modules/map'
+ 
+ interface MapEvents {
+@@ -13,7 +19,10 @@
+   private pending = 1
+   private closed = false
+   private settled = false
+-  private cleanups: Array<() => void> = []
++  private cleanupScope = createFilterPasteCleanupScope()
++  private timerCleanup = createFilterPasteCleanupScope()
++  private childReports: Array<() => ReturnType<CleanupCallback>> = []
++  private cleanupSequence = 0
+   private timer: ReturnType<typeof setTimeout>
+ 
+   constructor(readonly isCurrent: () => boolean) {
+@@ -24,6 +33,8 @@
+     // drawChart 自身还在 await SDK/资产时也消费拒绝，避免未处理拒绝。
+     this.ready.catch(() => undefined)
+     this.timer = setTimeout(() => this.fail(new Error('paste_map_timeout')), 30000)
++    const timer = this.timer
++    this.timerCleanup.add('map:ready-timeout', () => clearTimeout(timer))
+   }
+ 
+   check() {
+@@ -48,7 +59,9 @@
+   listen(target: MapEvents, event: string, callback: (...args: unknown[]) => void) {
+     if (!this.check()) return
+     target.on(event, callback)
+-    this.cleanups.push(() => target.off(event, callback))
++    this.cleanupScope.add(`map:listener:${event}:${++this.cleanupSequence}`, () =>
++      target.off(event, callback)
++    )
+   }
+ 
+   errors(target: MapEvents) {
+@@ -74,7 +87,7 @@
+   private done() {
+     if (--this.pending === 0 && this.check() && !this.settled) {
+       this.settled = true
+-      clearTimeout(this.timer)
++      this.timerCleanup.dispose()
+       this.resolve()
+     }
+   }
+@@ -86,36 +99,42 @@
+   fail(error: unknown) {
+     if (!this.settled) {
+       this.settled = true
+-      clearTimeout(this.timer)
++      this.timerCleanup.dispose()
+       this.reject(error)
+     }
+     this.closed = true
+     this.release()
+   }
+ 
+-  addCleanup(cleanup: () => void) {
+-    if (this.closed) {
+-      try {
++  addCleanup(cleanup: (() => void) | CleanupCallback) {
++    const child = 'cleanupReport' in cleanup ? (cleanup as CleanupCallback) : null
++    if (child) this.childReports.push(retainFilterPasteCleanupReport(() => child.cleanupReport()))
++    this.cleanupScope.add(
++      `map:resource:${++this.cleanupSequence}`,
++      invocation => {
++        if (!child) invocation.enterVendor()
+         cleanup()
+-      } catch {
+-        /* 晚到的已知资源仍须释放。 */
+-      }
+-    } else this.cleanups.push(cleanup)
++      },
++      !child
++    )
++    if (this.closed) this.release()
++  }
++
++  cleanupReport() {
++    return mergeFilterPasteCleanupReports([
++      this.cleanupScope.report(),
++      this.timerCleanup.report(),
++      ...this.childReports.map(read => read())
++    ])
+   }
+ 
+   private release() {
+-    const cleanups = this.cleanups.splice(0)
+-    for (const cleanup of cleanups) {
+-      try {
+-        cleanup()
+-      } catch {
+-        /* 失败不阻止其余局部监听解绑。 */
+-      }
+-    }
++    this.cleanupScope.dispose()
+   }
+ 
+   dispose() {
+     this.fail(new Error('paste_map_cancelled'))
++    return this.cleanupReport()
+   }
+ }
+ 
+--- a/core/core-frontend/src/custom-component/picture-group/Component.vue
++++ b/core/core-frontend/src/custom-component/picture-group/Component.vue
+@@ -15,6 +15,11 @@
+ </template>
+ 
+ <script setup lang="ts">
++import {
++  createFilterPasteCleanupScope,
++  mergeFilterPasteCleanupReports,
++  type CleanupScope
++} from '@/custom-component/filter-copy/mvp-filter-paste-cleanup'
+ import {
+   CSSProperties,
+   computed,
+@@ -347,6 +352,30 @@
+   if (!isPasteCandidate.value) buildInnerRefreshTimer()
+ })
+ 
++const imageWaitCleanups: CleanupScope[] = []
++const pictureCleanup = createFilterPasteCleanupScope()
++let pictureCleanupCaptured = false
++const disposePicture = () => {
++  pictureAlive = false
++  if (!pictureCleanupCaptured) {
++    pictureCleanupCaptured = true
++    const cancel = cancelImageWait
++    const carousel = carouselTimer
++    const refresh = innerRefreshTimer
++    cancelImageWait = null
++    carouselTimer = null
++    innerRefreshTimer = null
++    pictureCleanup.add('picture:wait-settle', () => cancel?.())
++    pictureCleanup.add('picture:carousel', () => clearInterval(carousel))
++    pictureCleanup.add('picture:refresh', () => clearInterval(refresh))
++  }
++  pictureCleanup.dispose()
++  imageWaitCleanups.forEach(scope => scope.dispose())
++  return mergeFilterPasteCleanupReports([
++    pictureCleanup.report(),
++    ...imageWaitCleanups.map(scope => scope.report())
++  ])
++}
+ const waitForPreparedImage = (isCurrent: () => boolean) =>
+   new Promise<boolean>(resolve => {
+     const image = pictureImage.value
+@@ -356,6 +385,8 @@
+       resolve(false)
+       return
+     }
++    const waitCleanup = createFilterPasteCleanupScope()
++    imageWaitCleanups.push(waitCleanup)
+     let settled = false
+     let decoding = false
+     let resourceReady = false
+@@ -374,10 +405,9 @@
+     const finish = (ok: boolean) => {
+       if (settled) return
+       settled = true
+-      clearTimeout(timer)
+-      image.removeEventListener('load', loaded)
+-      image.removeEventListener('error', failed)
+-      cancelImageWait = null
++      // 结算和释放分轴，解绑异常不丢失本次 Promise 的结果。
++      waitCleanup.dispose()
++      if (cancelImageWait === failed) cancelImageWait = null
+       resolve(ok)
+     }
+     const failed = () => finish(false)
+@@ -401,9 +431,12 @@
+         finish(false)
+       }
+     }
++    waitCleanup.add('picture:load-off', () => image.removeEventListener('load', loaded))
++    waitCleanup.add('picture:error-off', () => image.removeEventListener('error', failed))
+     image.addEventListener('load', loaded)
+     image.addEventListener('error', failed)
+     const timer = setTimeout(failed, 10000)
++    waitCleanup.add('picture:wait-timer', () => clearTimeout(timer))
+     cancelImageWait = failed
+     // 缓存地址可能在 DOM patch 和资源扫描之间变化，稳定前不能解码占位图。
+     const prepareResource = async () => {
+@@ -453,7 +486,6 @@
+     if (state.showUrl && !(await waitForPreparedImage(isCurrent)))
+       return { ok: false, reason: 'paste_render_failed' }
+     if (!pictureAlive || !isCurrent()) return { ok: false, reason: 'paste_stale' }
+-    let disposed = false
+     return {
+       ok: true,
+       handle: {
+@@ -468,14 +500,7 @@
+             ? { fields: cloneDeep(input.response.data?.fields || []) }
+             : {})
+         },
+-        dispose() {
+-          if (disposed) return
+-          disposed = true
+-          pictureAlive = false
+-          cancelImageWait?.()
+-          if (carouselTimer) clearInterval(carouselTimer)
+-          if (innerRefreshTimer) clearInterval(innerRefreshTimer)
+-        }
++        dispose: disposePicture
+       }
+     }
+   } catch {
+@@ -492,12 +517,7 @@
+     )
+   }
+ })
+-onBeforeUnmount(() => {
+-  pictureAlive = false
+-  cancelImageWait?.()
+-  if (carouselTimer) clearInterval(carouselTimer)
+-  if (innerRefreshTimer) clearInterval(innerRefreshTimer)
+-})
++onBeforeUnmount(disposePicture)
+ 
+ defineExpose({
+   calcData,
+--- a/core/core-frontend/src/custom-component/rich-text/DeRichTextView.vue
++++ b/core/core-frontend/src/custom-component/rich-text/DeRichTextView.vue
+@@ -30,6 +30,11 @@
+ </template>
+ 
+ <script setup lang="ts">
++import {
++  createFilterPasteCleanupScope,
++  mergeFilterPasteCleanupReports,
++  type CleanupScope
++} from '@/custom-component/filter-copy/mvp-filter-paste-cleanup'
+ import { formatDataEaseBi, getResourceBaseUrl } from '@/utils/url'
+ import tinymce from 'tinymce/tinymce' // tinymce默认hidden，不引入不显示
+ import 'tinymce/tinymce'
+@@ -165,19 +170,69 @@
+ let installEditorInteractions: (() => void) | undefined
+ let currentPaste = () => true
+ const editorWaiters = new Set<{ resolve(editor: RichEditor): void; reject(error: unknown): void }>()
+-const documentCleanups = new Map<RichEditor, Array<() => void>>()
++const documentCleanups = new Map<RichEditor, CleanupScope>()
++const editorCleanupScopes: CleanupScope[] = []
++let editorCleanupSequence = 0
+ const addEditorCleanup = (editor: RichEditor, cleanup: () => void) => {
+-  const cleanups = documentCleanups.get(editor) ?? []
+-  cleanups.push(cleanup)
+-  documentCleanups.set(editor, cleanups)
++  let scope = documentCleanups.get(editor)
++  if (!scope) {
++    scope = createFilterPasteCleanupScope()
++    documentCleanups.set(editor, scope)
++    editorCleanupScopes.push(scope)
++  }
++  scope.add(`rich:editor-listener:${++editorCleanupSequence}`, cleanup)
+ }
+ const cleanupEditor = (editor?: RichEditor) => {
+   if (!editor) return
+-  const cleanups = documentCleanups.get(editor) ?? []
++  const scope = documentCleanups.get(editor)
+   documentCleanups.delete(editor)
+-  cleanups.forEach(cleanup => cleanup())
++  scope?.dispose()
+ }
+ const cleanupEditors = () => Array.from(documentCleanups.keys()).forEach(cleanupEditor)
++const richTimerCleanup = createFilterPasteCleanupScope()
++let richTimerSequence = 0
++const scheduleRichTimer = (callback: () => void, delay = 0) => {
++  const timer = setTimeout(callback, delay)
++  richTimerCleanup.add(`rich:timer:${++richTimerSequence}`, () => clearTimeout(timer))
++  return timer
++}
++const richCleanup = createFilterPasteCleanupScope()
++const preparationCleanups: CleanupScope[] = []
++let richCleanupCaptured = false
++const disposeRich = () => {
++  richAlive = false
++  if (!richCleanupCaptured) {
++    richCleanupCaptured = true
++    paragraphTimer = undefined
++    const failure = pendingPreparationFailure
++    pendingPreparationFailure = undefined
++    const channel = fieldChannel
++    fieldChannel = undefined
++    const editor = richEditor
++    richEditor = undefined
++    richCleanup.add('rich:preparation-settle', () => failure?.())
++    richCleanup.add('rich:waiter-settle', () => failEditorWaiters(new Error('paste_cancelled')))
++    richCleanup.add('rich:field-off', () => {
++      if (channel) richEmitter.off(channel, fieldSelect)
++    })
++    cleanupEditors()
++    if (filterPasteBinding.value && editor)
++      richCleanup.add('rich:sdk', invocation => {
++        invocation.enterVendor()
++        editor.editorManager.remove(editor)
++      })
++  }
++  richCleanup.dispose()
++  richTimerCleanup.dispose()
++  editorCleanupScopes.forEach(scope => scope.dispose())
++  preparationCleanups.forEach(scope => scope.dispose())
++  return mergeFilterPasteCleanupReports([
++    richCleanup.report(),
++    richTimerCleanup.report(),
++    ...editorCleanupScopes.map(scope => scope.report()),
++    ...preparationCleanups.map(scope => scope.report())
++  ])
++}
+ const editorInteractive = (editor: RichEditor) =>
+   richAlive && richEditor === editor && editorInitialized && !editorFailure && isPasteActive()
+ const { emitter: richEmitter } = useEmitt()
+@@ -490,7 +545,7 @@
+ 
+ const jumpTargetAdaptor = () => {
+   clearTimeout(paragraphTimer)
+-  paragraphTimer = setTimeout(() => {
++  paragraphTimer = scheduleRichTimer(() => {
+     if (!richAlive || !currentPaste()) return
+     const root = richEditor?.getBody() ?? richRoot.value
+     const paragraphs = root?.querySelectorAll('p') ?? []
+@@ -649,7 +704,7 @@
+ const setEdit = () => {
+   if (!richAlive || !isPasteActive()) return
+   const editor = richEditor
+-  setTimeout(() => {
++  scheduleRichTimer(() => {
+     if (!editor || !editorInteractive(editor)) return
+     if (computedCanEdit.value && editActive.value) {
+       canEdit.value = true
+@@ -676,7 +731,7 @@
+ 
+ const editCursor = () => {
+   const editor = richEditor
+-  setTimeout(() => {
++  scheduleRichTimer(() => {
+     if (!editor || !editorInteractive(editor) || !editor.getBody()?.isConnected) return
+     const myDiv = document.getElementById(tinymceId)
+     // Focus the cursor on the end of the text
+@@ -977,19 +1032,11 @@
+   let timer: ReturnType<typeof setTimeout>
+   let stopContent: (() => void) | undefined
+   let rejectContent: ((error: Error) => void) | undefined
+-  const dispose = () => {
+-    if (!richAlive) return
+-    richAlive = false
+-    clearTimeout(paragraphTimer)
+-    pendingPreparationFailure?.()
+-    failEditorWaiters(new Error('paste_cancelled'))
+-    stopContent?.()
+-    if (fieldChannel) richEmitter.off(fieldChannel, fieldSelect)
+-    fieldChannel = undefined
+-    cleanupEditors()
+-    richEditor?.remove()
+-    richEditor = undefined
+-  }
++  const preparationCleanup = createFilterPasteCleanupScope()
++  preparationCleanups.push(preparationCleanup)
++  preparationCleanup.add('rich:content-off', () => stopContent?.())
++  preparationCleanup.add('rich:content-timer', () => clearTimeout(timer))
++  const dispose = disposeRich
+   try {
+     if (!currentPaste() || editorFailure) throw new Error('rich_editor_failed')
+     const response = cloneDeep(input.response)
+@@ -1104,8 +1151,7 @@
+     dispose()
+     return { ok: false, reason: 'paste_render_failed' }
+   } finally {
+-    clearTimeout(timer)
+-    stopContent?.()
++    preparationCleanup.dispose()
+     pendingPreparationFailure = undefined
+   }
+ }
+@@ -1123,15 +1169,7 @@
+   },
+   { flush: 'sync' }
+ )
+-onBeforeUnmount(() => {
+-  richAlive = false
+-  clearTimeout(paragraphTimer)
+-  pendingPreparationFailure?.()
+-  failEditorWaiters(new Error('rich_unmounted'))
+-  if (fieldChannel) richEmitter.off(fieldChannel, fieldSelect)
+-  cleanupEditors()
+-  if (filterPasteBinding.value) richEditor?.remove()
+-})
++onBeforeUnmount(disposeRich)
+ 
+ defineExpose({
+   canPrepareFilterPaste: () => richAlive && effectiveView.value?.type === 'rich-text',
+--- a/core/core-frontend/src/custom-component/filter-copy/mvp-filter-paste-capability.ts
++++ b/core/core-frontend/src/custom-component/filter-copy/mvp-filter-paste-capability.ts
+@@ -0,0 +1,21 @@
++export type FilterPasteRendererFamily = 'g2' | 's2' | 'indicator' | 'rich-text' | 'picture-group'
++
++// 组件映射留在 renderer 中，这里只表达共享的 library 能力。
++export function filterPasteRendererFamily(library: unknown): FilterPasteRendererFamily | null {
++  switch (library) {
++    case 'g2':
++    case 'l7':
++    case 'l7plot':
++      return 'g2'
++    case 's2':
++    case 'indicator':
++    case 'rich-text':
++    case 'picture-group':
++      return library
++    default:
++      return null
++  }
++}
++
++export const supportsMvpFilterPaste = (library: unknown) =>
++  filterPasteRendererFamily(library) !== null
+--- a/core/core-frontend/src/custom-component/filter-copy/mvp-filter-paste-coordinator.ts
++++ b/core/core-frontend/src/custom-component/filter-copy/mvp-filter-paste-coordinator.ts
+@@ -0,0 +1,307 @@
++import { isRef, toRaw, watch } from 'vue'
++import type { CleanupReport } from './mvp-filter-paste-cleanup'
++
++export interface PreparedPasteWrite {
++  readonly id: string
++  readonly target: object
++  readonly key: PropertyKey
++  readonly next: unknown
++  readonly persistent?: boolean
++  readonly canRestore?: () => boolean
++}
++
++export interface PreparedPasteStep {
++  readonly writes: readonly PreparedPasteWrite[]
++  readonly apply: () => void
++  readonly projection: unknown
++}
++
++export interface PreparedPastePackage {
++  readonly steps: readonly PreparedPasteStep[]
++  readonly isCurrentRoot: () => boolean
++}
++
++export type ResidualOwnDocumentState = 'none' | 'changed' | 'unobservable'
++
++export type PasteAdoptionOutcome =
++  | { phase: 'prepared'; package: PreparedPastePackage }
++  | { phase: 'adopting' }
++  | { phase: 'adopted'; cleanupReports: readonly CleanupReport[] }
++  | { phase: 'failed'; failureStage: string; restored: true }
++  | { phase: 'restore_failed'; failureStage: string; restored: false; residualSlots: string[] }
++  | { phase: 'retired'; cleanupReports: readonly CleanupReport[] }
++
++interface JournalEntry extends PreparedPasteWrite {
++  readonly existed: boolean
++  readonly before: unknown
++  externalWrite: boolean
++  readonly refValue: boolean
++  observed: boolean
++}
++
++const snapshotQueues = new WeakMap<object, string[]>()
++export function withFilterPasteSnapshotQueue<T>(token: object, queue: string[], run: () => T): T {
++  snapshotQueues.set(token, queue)
++  try {
++    return run()
++  } finally {
++    snapshotQueues.delete(token)
++  }
++}
++export const filterPasteSnapshotQueue = (token: object) => snapshotQueues.get(token)
++
++export function adoptPreparedFilterPaste(
++  prepared: PreparedPastePackage,
++  guard: {
++    beginWrite(projection: unknown): void
++    endWrite(): void
++    aborted(): boolean
++    beginCompensation(): void
++    endCompensation(): void
++    beginRestore(write: PreparedPasteWrite, before: unknown, existed: boolean): void
++  }
++) {
++  const journal: JournalEntry[] = []
++  const entries = new Map<PreparedPasteWrite, JournalEntry>()
++  const stops: Array<() => void> = []
++  const restoreDescriptors: Array<() => void> = []
++  const descriptorErrors: unknown[] = []
++  const finishDescriptors = () => {
++    for (const restore of restoreDescriptors.splice(0).reverse()) {
++      try {
++        restore()
++      } catch (error) {
++        descriptorErrors.push(error)
++      }
++    }
++  }
++  let permitted = new Map<JournalEntry, unknown>()
++  const consumed = new Set<JournalEntry>()
++  const observedNotifications = new Set<JournalEntry>()
++  let failureStage = 'prepare'
++  const same = (left: unknown, right: unknown) => Object.is(toRaw(left), toRaw(right))
++  const read = (entry: PreparedPasteWrite) => Reflect.get(entry.target, entry.key)
++  const observeWrites = (entry: JournalEntry, allowMissing: boolean) => {
++    if (entry.observed) return
++    // Pinia 的公开 state 才是顶层 ObjectRef 转发的写入位置。
++    const state = Reflect.get(entry.target, '$state')
++    const target = toRaw(
++      state && Object.prototype.hasOwnProperty.call(state, entry.key) ? state : entry.target
++    )
++    const own = Object.getOwnPropertyDescriptor(target, entry.key)
++    const inherited = entry.refValue
++      ? Object.getOwnPropertyDescriptor(Object.getPrototypeOf(target), entry.key)
++      : undefined
++    const descriptor = own || inherited
++    if ((!descriptor && !allowMissing) || own?.configurable === false) return
++    let value = descriptor && 'value' in descriptor ? descriptor.value : undefined
++    let assigned = false
++    const get = function (this: object) {
++      return descriptor?.get ? descriptor.get.call(this) : value
++    }
++    const set =
++      descriptor && !('value' in descriptor) && !descriptor.set
++        ? undefined
++        : descriptor && 'value' in descriptor && descriptor.writable === false
++        ? undefined
++        : function (this: object, next: unknown) {
++            assigned = true
++            if (permitted.has(entry) && !consumed.has(entry) && same(next, permitted.get(entry)))
++              consumed.add(entry)
++            else entry.externalWrite = true
++            if (descriptor?.set) descriptor.set.call(this, next)
++            else value = next
++          }
++    Object.defineProperty(target, entry.key, {
++      configurable: true,
++      enumerable: descriptor?.enumerable ?? true,
++      get,
++      set
++    })
++    entry.observed = true
++    restoreDescriptors.push(() => {
++      const current = Object.getOwnPropertyDescriptor(target, entry.key)
++      // 外部删除或重定义保留它的真实终态。
++      if (current?.get !== get || current?.set !== set) return
++      if (own) {
++        Object.defineProperty(target, entry.key, 'value' in own ? { ...own, value } : own)
++      } else if (inherited) {
++        Reflect.deleteProperty(target, entry.key)
++      } else if (!assigned) {
++        Reflect.deleteProperty(target, entry.key)
++      } else {
++        Object.defineProperty(target, entry.key, {
++          configurable: true,
++          enumerable: true,
++          writable: true,
++          value
++        })
++      }
++    })
++  }
++  try {
++    // 逐键同步观察保留实际外部 ABA，许可只消费一次，不能由整段采用状态豁免。
++    for (const step of prepared.steps) {
++      for (const write of step.writes) {
++        const entry: JournalEntry = {
++          ...write,
++          existed: Object.prototype.hasOwnProperty.call(write.target, write.key),
++          before: read(write),
++          externalWrite: false,
++          refValue: isRef(write.target) && write.key === 'value',
++          observed: false
++        }
++        entries.set(write, entry)
++        observeWrites(entry, false)
++        stops.push(
++          watch(
++            () => read(entry),
++            () => {
++              if (
++                permitted.has(entry) &&
++                !observedNotifications.has(entry) &&
++                same(read(entry), permitted.get(entry))
++              ) {
++                observedNotifications.add(entry)
++                if (!entry.observed) consumed.add(entry)
++              } else entry.externalWrite = true
++            },
++            { flush: 'sync' }
++          )
++        )
++      }
++    }
++    for (const step of prepared.steps) {
++      if (guard.aborted() || !prepared.isCurrentRoot()) throw new Error('paste_stale')
++      if ([...entries.values()].some(entry => entry.externalWrite))
++        throw new Error('paste_external_write')
++      failureStage = step.writes.map(write => write.id).join(',')
++      // 多写点 action 在调用前登记各项。method-after 异常仍能识别已生效的项。
++      for (const write of step.writes) {
++        const entry = entries.get(write)!
++        if (
++          !entry.observed &&
++          (Object.prototype.hasOwnProperty.call(entry.target, entry.key) !== entry.existed ||
++            !same(read(entry), entry.before))
++        )
++          throw new Error('paste_external_write')
++        journal.push(entry)
++        // 缺键仅临近实际 step 安装，准备阶段和前面的 step 保持原键集合。
++        observeWrites(entry, true)
++      }
++      permitted = new Map(step.writes.map(write => [entries.get(write)!, write.next]))
++      consumed.clear()
++      observedNotifications.clear()
++      guard.beginWrite(step.projection)
++      try {
++        step.apply()
++        for (const write of step.writes) {
++          if (!Reflect.has(write.target, write.key) || !same(read(write), write.next))
++            throw new Error('paste_write_failed')
++        }
++      } finally {
++        permitted.clear()
++        guard.endWrite()
++      }
++      if (guard.aborted() || [...entries.values()].some(entry => entry.externalWrite))
++        throw new Error('paste_stale')
++    }
++    finishDescriptors()
++    if (descriptorErrors.length) throw descriptorErrors[0]
++    return {
++      outcome: { phase: 'adopted', cleanupReports: [] } as PasteAdoptionOutcome,
++      succeeded: true,
++      restored: false,
++      documentChanged: false,
++      residualOwnDocumentState: 'none' as ResidualOwnDocumentState,
++      currentRoot: prepared.isCurrentRoot(),
++      errors: [] as unknown[]
++    }
++  } catch (primaryError) {
++    const residualSlots: string[] = []
++    const errors: unknown[] = [primaryError]
++    let documentChanged = false
++    guard.beginCompensation()
++    try {
++      for (const entry of journal.reverse()) {
++        try {
++          // 新 owner 和同键外部值各自受保护，其余仍属本次的项继续补偿。
++          const ownsTarget = entry.canRestore ? entry.canRestore() : prepared.isCurrentRoot()
++          if (entry.externalWrite || !ownsTarget || !same(read(entry), entry.next)) {
++            if (!same(read(entry), entry.before)) residualSlots.push(entry.id)
++            continue
++          }
++          const priorValue = read(entry)
++          const priorExisted = Object.prototype.hasOwnProperty.call(entry.target, entry.key)
++          guard.beginRestore(entry, entry.before, entry.existed)
++          permitted = new Map([[entry, entry.before]])
++          consumed.clear()
++          observedNotifications.clear()
++          try {
++            if (entry.existed || entry.refValue) Reflect.set(entry.target, entry.key, entry.before)
++            else Reflect.deleteProperty(entry.target, entry.key)
++          } finally {
++            permitted.clear()
++            guard.endWrite()
++            // after-effect throw 仍按真实可读的前后差异登记补偿编辑。
++            if (
++              entry.persistent &&
++              (!same(read(entry), priorValue) ||
++                Object.prototype.hasOwnProperty.call(entry.target, entry.key) !== priorExisted)
++            )
++              documentChanged = true
++          }
++          if (
++            !same(read(entry), entry.before) ||
++            (!entry.refValue &&
++              Object.prototype.hasOwnProperty.call(entry.target, entry.key) !== entry.existed)
++          )
++            residualSlots.push(entry.id)
++        } catch (error) {
++          errors.push(error)
++          residualSlots.push(entry.id)
++        }
++      }
++    } finally {
++      guard.endCompensation()
++    }
++    finishDescriptors()
++    errors.push(...descriptorErrors)
++    if (descriptorErrors.length) residualSlots.push('property-observer')
++    // 补偿过程改变过文档，与终态仍残留本次自有编辑是两个独立事实。
++    let residualOwnDocumentState: ResidualOwnDocumentState = 'none'
++    for (const entry of journal) {
++      if (!entry.persistent || entry.externalWrite || !prepared.isCurrentRoot()) continue
++      try {
++        if (
++          !same(read(entry), entry.before) ||
++          (!entry.refValue &&
++            Object.prototype.hasOwnProperty.call(entry.target, entry.key) !== entry.existed)
++        ) {
++          residualOwnDocumentState = 'changed'
++          if (!residualSlots.includes(entry.id)) residualSlots.push(entry.id)
++        }
++      } catch (error) {
++        // 同root且无该键外写记录，读失败仍保留未知残余及原异常。
++        errors.push(error)
++        if (residualOwnDocumentState === 'none') residualOwnDocumentState = 'unobservable'
++        if (!residualSlots.includes(entry.id)) residualSlots.push(entry.id)
++      }
++    }
++    const restored = residualSlots.length === 0 && !guard.aborted()
++    return {
++      outcome: restored
++        ? ({ phase: 'failed', failureStage, restored: true } as const)
++        : ({ phase: 'restore_failed', failureStage, restored: false, residualSlots } as const),
++      succeeded: false,
++      restored,
++      documentChanged,
++      residualOwnDocumentState,
++      currentRoot: prepared.isCurrentRoot(),
++      errors
++    }
++  } finally {
++    stops.forEach(stop => stop())
++    finishDescriptors()
++  }
++}
+--- a/core/core-frontend/src/custom-component/filter-copy/mvp-filter-paste-cleanup.ts
++++ b/core/core-frontend/src/custom-component/filter-copy/mvp-filter-paste-cleanup.ts
+@@ -0,0 +1,375 @@
++export type CleanupCompletion =
++  | 'pending'
++  | 'released'
++  | 'api_returned'
++  | 'retryable_failed'
++  | 'exhausted'
++  | 'partial_unknown'
++  | 'unconfirmed_async'
++
++export interface CleanupItemReport {
++  readonly id: string
++  readonly attempts: number
++  readonly callEntered: boolean
++  readonly completion: CleanupCompletion
++  readonly firstErrorCode?: string
++  readonly errorCode?: string
++}
++
++export interface CleanupReport {
++  readonly liveness: 'live' | 'invalidated'
++  readonly terminal: boolean
++  readonly inProgress: boolean
++  readonly items: readonly CleanupItemReport[]
++  readonly reportingFailed?: boolean
++  readonly retirement?: {
++    readonly attempts: number
++    readonly handleEntries: number
++    readonly terminal: boolean
++    readonly childReport?: CleanupReport
++  }
++}
++
++export interface CleanupInvocation {
++  // 必须紧邻真实 vendor 调用。进入 vendor 后抛错不再重放未知内部副作用。
++  enterVendor(): void
++}
++
++export interface CleanupScope {
++  add(id: string, release: (invocation: CleanupInvocation) => void, asyncVendor?: boolean): void
++  dispose(): CleanupReport
++  report(): CleanupReport
++  errors(): unknown[]
++}
++
++export type CleanupCallback = (() => CleanupReport) & { cleanupReport(): CleanupReport }
++export const filterPasteCleanupCallback = (scope: CleanupScope): CleanupCallback =>
++  Object.assign(() => scope.dispose(), { cleanupReport: () => scope.report() })
++
++export function retainFilterPasteCleanupReport(read: () => CleanupReport): () => CleanupReport {
++  let reader: (() => CleanupReport) | null = read
++  let latest: CleanupReport = { liveness: 'live', terminal: false, inProgress: false, items: [] }
++  let scheduled = false
++  const refresh = () => {
++    try {
++      latest = reader!()
++      if (latest.terminal) reader = null
++    } catch {
++      latest = { ...latest, terminal: false, reportingFailed: true }
++      reader = null
++    }
++  }
++  const snapshot = () => {
++    if (!reader) return latest
++    refresh()
++    if (reader && latest.liveness === 'invalidated' && !scheduled) {
++      scheduled = true
++      queueMicrotask(() => {
++        // 子 scope 的唯一最终轮已排在本回读之前。读后只保留终态标量。
++        scheduled = false
++        if (reader) refresh()
++      })
++    }
++    return latest
++  }
++  return snapshot
++}
++
++export function mergeFilterPasteCleanupReports(reports: readonly CleanupReport[]): CleanupReport {
++  return {
++    liveness: reports.every(report => report.liveness === 'invalidated') ? 'invalidated' : 'live',
++    terminal: reports.every(report => report.terminal),
++    inProgress: reports.some(report => report.inProgress),
++    items: reports.flatMap(report => report.items),
++    ...(reports.some(report => report.reportingFailed) ? { reportingFailed: true } : {})
++  }
++}
++
++type CleanupItem = {
++  id: string
++  attempts: number
++  callEntered: boolean
++  completion: CleanupCompletion
++  release: ((invocation: CleanupInvocation) => void) | null
++  asyncVendor: boolean
++  firstError?: unknown
++  error?: unknown
++  failed: boolean
++  roundFailed: boolean
++}
++
++// 报告只含职责与类别。异常对象仅供既有内部 Error[] 调用方读取。
++export function createFilterPasteCleanupScope(): CleanupScope {
++  const items: CleanupItem[] = []
++  let closed = false
++  let running = false
++  let queued = false
++  const canRun = (item: CleanupItem) =>
++    item.completion === 'pending' || item.completion === 'retryable_failed'
++  const report = (): CleanupReport => ({
++    liveness: closed ? 'invalidated' : 'live',
++    terminal: closed && !items.some(canRun),
++    inProgress: running,
++    items: items.map(item => ({
++      id: item.id,
++      attempts: item.attempts,
++      callEntered: item.callEntered,
++      completion: item.completion,
++      ...(item.failed ? { firstErrorCode: 'cleanup_failed' } : {}),
++      ...(item.roundFailed ? { errorCode: 'cleanup_failed' } : {})
++    }))
++  })
++  const dispose = (): CleanupReport => {
++    closed = true
++    if (running) return report()
++    running = true
++    items.forEach(item => {
++      item.roundFailed = false
++    })
++    // 快照避免清理回调中新登记资源使本轮无限增长。
++    for (const item of [...items]) {
++      if (!canRun(item)) continue
++      item.attempts++
++      item.error = undefined
++      item.roundFailed = false
++      try {
++        item.release?.({ enterVendor: () => (item.callEntered = true) })
++        item.completion = item.callEntered
++          ? item.asyncVendor
++            ? 'unconfirmed_async'
++            : 'api_returned'
++          : 'released'
++      } catch (error) {
++        if (!item.failed) item.firstError = error
++        item.failed = true
++        item.roundFailed = true
++        item.error = error
++        item.completion = item.callEntered
++          ? 'partial_unknown'
++          : item.attempts < 2
++          ? 'retryable_failed'
++          : 'exhausted'
++      }
++      if (!canRun(item)) item.release = null
++    }
++    running = false
++    const failed = items.filter(item => item.roundFailed)
++    if (failed.length) {
++      try {
++        console.warn('filter_paste_cleanup_failed', {
++          code: 'cleanup_failed',
++          items: failed.map(item => ({
++            id: item.id,
++            attempts: item.attempts,
++            completion: item.completion
++          }))
++        })
++      } catch {
++        // 报告失败不改变清理状态，也不跳过有限重试调度。
++      }
++    }
++    if (items.some(canRun) && !queued) {
++      queued = true
++      queueMicrotask(() => {
++        queued = false
++        dispose()
++      })
++    }
++    return report()
++  }
++  return {
++    add(id, release, asyncVendor = false) {
++      items.push({
++        id,
++        release,
++        asyncVendor,
++        attempts: 0,
++        callEntered: false,
++        completion: 'pending',
++        failed: false,
++        roundFailed: false
++      })
++      // 晚到资源沿同一 owner 退役，不重新激活该 scope。
++      if (closed && !running) dispose()
++    },
++    dispose,
++    report,
++    errors: () => items.flatMap(item => (item.failed ? [item.firstError] : []))
++  }
++}
++
++export function notifyFilterPasteSubscribers(listeners: ReadonlySet<() => void>, channel: string) {
++  // 本次通知有界。回调中的新增订阅在下一次通知收到，退订不改本次快照。
++  Array.from(listeners).forEach((listener, index) => {
++    try {
++      listener()
++    } catch {
++      try {
++        console.warn('filter_paste_notification_failed', {
++          channel,
++          index,
++          code: 'listener_failed'
++        })
++      } catch {
++        // 诊断失败也不阻止后续订阅。
++      }
++    }
++  })
++}
++
++type RetirementHandle = { dispose(): unknown }
++type RetirementListener = (report: CleanupReport) => void
++interface RetirementRecord {
++  phase: 'pending' | 'running' | 'terminal'
++  attempts: number
++  handleEntries: number
++  enteredThisAttempt: boolean
++  queued: boolean
++  failed: boolean
++  firstError?: unknown
++  completion: CleanupCompletion
++  invoke: (() => unknown) | null
++  childReport?: CleanupReport
++  listeners: Set<RetirementListener>
++}
++
++// key 为实际 handle 对象。终态仅保留标量报告，value 不再强持有 handle/thunk。
++const retirements = new WeakMap<RetirementHandle, RetirementRecord>()
++const retirementReport = (record: RetirementRecord): CleanupReport => ({
++  liveness: 'invalidated',
++  terminal: record.phase === 'terminal' && record.childReport?.terminal !== false,
++  inProgress: record.phase === 'running',
++  items: [
++    {
++      id: 'retirement:handle',
++      attempts: record.attempts,
++      callEntered: record.handleEntries > 0,
++      completion: record.completion,
++      ...(record.failed ? { firstErrorCode: 'dispose_failed' } : {})
++    },
++    ...(record.childReport?.items || [])
++  ],
++  ...(record.childReport?.reportingFailed ? { reportingFailed: true } : {}),
++  retirement: {
++    attempts: record.attempts,
++    handleEntries: record.handleEntries,
++    terminal: record.phase === 'terminal',
++    ...(record.childReport ? { childReport: record.childReport } : {})
++  }
++})
++
++const notifyRetirementListener = (listener: RetirementListener, report: CleanupReport) => {
++  try {
++    listener(report)
++  } catch {
++    // 终态通知失败不能重新激活资源或重置预算。
++  }
++}
++
++const finishRetirement = (record: RetirementRecord) => {
++  record.phase = 'terminal'
++  record.invoke = null
++  const listeners = Array.from(record.listeners)
++  record.listeners.clear()
++  const report = retirementReport(record)
++  listeners.forEach(listener => notifyRetirementListener(listener, report))
++}
++
++const isCleanupReport = (value: unknown): value is CleanupReport =>
++  !!value &&
++  typeof value === 'object' &&
++  typeof (value as CleanupReport).terminal === 'boolean' &&
++  Array.isArray((value as CleanupReport).items)
++
++const runRetirementRound = (record: RetirementRecord) => {
++  if (record.phase !== 'pending') return
++  record.phase = 'running'
++  record.attempts++
++  record.enteredThisAttempt = false
++  try {
++    const child = record.invoke?.()
++    if (isCleanupReport(child)) record.childReport = child
++    // 仅已返回的同 handle 报告允许推进原 first-party 最终轮。
++    // 子 SDK 的 partial_unknown 等终态项由其原 scope 跳过，不能被外层改判。
++    const retryable = record.childReport?.items.some(item =>
++      ['pending', 'retryable_failed'].includes(item.completion)
++    )
++    if (record.childReport?.terminal === false && retryable && record.attempts < 2) {
++      record.completion = 'pending'
++      record.phase = 'pending'
++    } else {
++      record.completion =
++        record.childReport?.terminal === false ? 'partial_unknown' : 'api_returned'
++      finishRetirement(record)
++    }
++  } catch (error) {
++    if (!record.failed) record.firstError = error
++    record.failed = true
++    record.completion = record.enteredThisAttempt
++      ? 'partial_unknown'
++      : record.attempts < 2
++      ? 'retryable_failed'
++      : 'exhausted'
++    if (record.enteredThisAttempt || record.attempts >= 2) finishRetirement(record)
++    else record.phase = 'pending'
++    try {
++      console.warn('filter_paste_cleanup_failed', {
++        code: 'dispose_failed',
++        attempts: record.attempts,
++        handleEntries: record.handleEntries,
++        completion: record.completion
++      })
++    } catch {
++      // 诊断与有限最终轮分别结算。
++    }
++  }
++  if (record.phase === 'pending' && !record.queued) {
++    record.queued = true
++    queueMicrotask(() => {
++      record.queued = false
++      runRetirementRound(record)
++    })
++  }
++}
++
++// caller 在旧 helper 表达式执行前建立记录，故明确 call-before 故障也有最终轮。
++export function runFilterPasteRetirement(
++  handle: RetirementHandle,
++  invoke: () => unknown,
++  onTerminal?: RetirementListener
++): CleanupReport {
++  let record = retirements.get(handle)
++  if (!record) {
++    record = {
++      phase: 'pending',
++      attempts: 0,
++      handleEntries: 0,
++      enteredThisAttempt: false,
++      queued: false,
++      failed: false,
++      completion: 'pending',
++      invoke,
++      listeners: new Set()
++    }
++    retirements.set(handle, record)
++  }
++  if (onTerminal) {
++    if (record.phase === 'terminal') notifyRetirementListener(onTerminal, retirementReport(record))
++    else record.listeners.add(onTerminal)
++  }
++  runRetirementRound(record)
++  return retirementReport(record)
++}
++
++export function retireFilterPasteHandle(
++  handle: RetirementHandle | undefined
++): CleanupReport | void {
++  if (!handle) return
++  const record = retirements.get(handle)
++  if (!record || record.phase !== 'running')
++    return runFilterPasteRetirement(handle, () => retireFilterPasteHandle(handle))
++  if (record.enteredThisAttempt) return retirementReport(record)
++  record.enteredThisAttempt = true
++  record.handleEntries++
++  return handle.dispose() as CleanupReport | void
++}
+--- a/core/core-frontend/src/views/chart/components/js/panel/charts/map/label-layout.ts
++++ b/core/core-frontend/src/views/chart/components/js/panel/charts/map/label-layout.ts
+@@ -1,3 +1,4 @@
++import { createFilterPasteCleanupScope } from '@/custom-component/filter-copy/mvp-filter-paste-cleanup'
+ import type { Scene } from '@antv/l7-scene'
+ 
+ type Point = [number, number]
+@@ -270,16 +271,22 @@
+   observer.observe(host)
+   map.on('move', schedule)
+   map.on('resize', schedule)
+-  const cleanup = () => {
+-    if (destroyed) return
+-    destroyed = true
+-    scene.off('destroy', cleanup)
+-    cancelAnimationFrame(frame)
+-    observer.disconnect()
+-    map.off('move', schedule)
+-    map.off('resize', schedule)
+-    svg.remove()
+-  }
++  const cleanupScope = createFilterPasteCleanupScope()
++  let retiringFrame: number | undefined
++  const cleanup = Object.assign(
++    () => {
++      destroyed = true
++      retiringFrame ??= frame
++      return cleanupScope.dispose()
++    },
++    { cleanupReport: () => cleanupScope.report() }
++  )
++  cleanupScope.add('label:scene-destroy-off', () => scene.off('destroy', cleanup))
++  cleanupScope.add('label:frame', () => cancelAnimationFrame(retiringFrame))
++  cleanupScope.add('label:observer', () => observer.disconnect())
++  cleanupScope.add('label:move-off', () => map.off('move', schedule))
++  cleanupScope.add('label:resize-off', () => map.off('resize', schedule))
++  cleanupScope.add('label:svg', () => svg.remove())
+   scene.on('destroy', cleanup)
+   draw()
+   return cleanup
+--- a/core/core-frontend/src/views/chart/components/js/G2TooltipCarousel.ts
++++ b/core/core-frontend/src/views/chart/components/js/G2TooltipCarousel.ts
+@@ -1,3 +1,4 @@
++import { createFilterPasteCleanupScope } from '@/custom-component/filter-copy/mvp-filter-paste-cleanup'
+ import { isFilterPasteInteractionAllowed } from './panel/common/filter-paste-interaction'
+ import { isInstanceDataRefreshEnabled } from './panel/types/impl/g2-data-refresh'
+ import type { DisplayObject } from '@antv/g'
+@@ -49,6 +50,9 @@
+     'pie-rose',
+     'pie-donut-rose'
+   ]
++  private cleanupScope = createFilterPasteCleanupScope()
++  private cleanupCaptured = false
++  private tooltipListenerTarget: HTMLElement | null = null
+   private newChart: any
+   private chart: any
+   private data: any[]
+@@ -242,24 +246,6 @@
+     G2TooltipCarousel.pageScrollListenerReady = true
+   }
+ 
+-  private static releasePageScrollListener() {
+-    if (G2TooltipCarousel.instanceCache.size || !G2TooltipCarousel.pageScrollListenerReady) {
+-      return
+-    }
+-    document.removeEventListener('scroll', G2TooltipCarousel.handlePageScroll, true)
+-    G2TooltipCarousel.pageScrollListenerReady = false
+-    G2TooltipCarousel.pageScrolling = false
+-    if (G2TooltipCarousel.scrollEndTimer) {
+-      clearTimeout(G2TooltipCarousel.scrollEndTimer)
+-      G2TooltipCarousel.scrollEndTimer = null
+-    }
+-    if (G2TooltipCarousel.startQueueTimer) {
+-      clearTimeout(G2TooltipCarousel.startQueueTimer)
+-      G2TooltipCarousel.startQueueTimer = null
+-    }
+-    G2TooltipCarousel.startQueue = []
+-  }
+-
+   private static enqueueStart(instance: G2TooltipCarousel) {
+     if (
+       instance.isDestroyed ||
+@@ -305,6 +291,10 @@
+     G2TooltipCarousel.instanceCache.get(containerId)?.suspendForPageScroll()
+     G2TooltipCarousel.resizeQueue.set(containerId, resizeTask)
+     G2TooltipCarousel.drainResizeQueue()
++    return () => {
++      if (G2TooltipCarousel.resizeQueue.get(containerId) === resizeTask)
++        G2TooltipCarousel.resizeQueue.delete(containerId)
++    }
+   }
+ 
+   static dequeueResize(containerId: string) {
+@@ -428,6 +418,23 @@
+     return G2TooltipCarousel.instanceCache.get(containerId)
+   }
+ 
++  static cleanupForChart(containerId: string, owner: unknown) {
++    const empty = createFilterPasteCleanupScope()
++    let captured = false
++    let instance: G2TooltipCarousel | undefined
++    return Object.assign(
++      () => {
++        if (!captured) {
++          captured = true
++          const current = G2TooltipCarousel.instanceCache.get(containerId)
++          if (current?.newChart === owner) instance = current
++        }
++        return instance ? instance.destroy() : empty.dispose()
++      },
++      { cleanupReport: () => (instance ? instance.cleanupReport() : empty.report()) }
++    )
++  }
++
+   /**
+    * 销毁指定容器的 G2TooltipCarousel 实例
+    */
+@@ -475,7 +482,8 @@
+     document.addEventListener('visibilitychange', this.handleVisibility)
+     this.chartElement.addEventListener('mouseenter', this.handleMouseEnter)
+     this.chartElement.addEventListener('mouseleave', this.handleMouseLeave)
+-    getTooltipWrapper(this.chart.container)?.addEventListener(
++    this.tooltipListenerTarget = getTooltipWrapper(this.chart.container)
++    this.tooltipListenerTarget?.addEventListener(
+       TOOLTIP_HOVER_LEAVE_EVENT,
+       this.handleTooltipMouseLeave
+     )
+@@ -492,15 +500,6 @@
+    * 移除事件监听
+    * 解绑时用同一函数引用，防止内存泄漏
+    */
+-  private removeEventListeners() {
+-    this.chartElement.removeEventListener('mouseenter', this.handleMouseEnter)
+-    this.chartElement.removeEventListener('mouseleave', this.handleMouseLeave)
+-    getTooltipWrapper(this.chart.container)?.removeEventListener(
+-      TOOLTIP_HOVER_LEAVE_EVENT,
+-      this.handleTooltipMouseLeave
+-    )
+-    document.removeEventListener('visibilitychange', this.handleVisibility)
+-  }
+ 
+   /**
+    * IntersectionObserver回调，处理元素进入/离开视口
+@@ -1420,12 +1419,76 @@
+    */
+   destroy() {
+     this.isDestroyed = true
+-    this.stop()
+-    this.removeEventListeners()
+-    this.intersectionObserver?.disconnect()
+-    G2TooltipCarousel.dequeueStart(this)
+-    G2TooltipCarousel.instanceCache.delete(this.chart.container)
+-    G2TooltipCarousel.releasePageScrollListener()
++    this.isPaused = true
++    this.isExecuting = false
++    if (!this.cleanupCaptured) {
++      this.cleanupCaptured = true
++      const cleanup = this.cleanupScope
++      const container = this.chart.container
++      const element = this.chartElement
++      const tooltip = this.tooltipListenerTarget
++      this.tooltipListenerTarget = null
++      const scroll = this.cancelTooltipScroll
++      this.cancelTooltipScroll = undefined
++      this.pendingDataUpdateAction = undefined
++      cleanup.add('carousel:tooltip-scroll', () => scroll?.())
++      for (const name of ['interval', 'nextItem', 'hoverLeave'] as const) {
++        const timer = this.timers[name]
++        cleanup.add(`carousel:timer:${name}`, () => {
++          clearTimeout(timer)
++          if (this.timers[name] === timer) this.timers[name] = null
++        })
++      }
++      cleanup.add('carousel:tooltip-hide', () => this.hideTooltipAtData())
++      cleanup.add('carousel:mouseenter-off', () =>
++        element?.removeEventListener('mouseenter', this.handleMouseEnter)
++      )
++      cleanup.add('carousel:mouseleave-off', () =>
++        element?.removeEventListener('mouseleave', this.handleMouseLeave)
++      )
++      cleanup.add('carousel:tooltip-leave-off', () =>
++        tooltip?.removeEventListener(TOOLTIP_HOVER_LEAVE_EVENT, this.handleTooltipMouseLeave)
++      )
++      cleanup.add('carousel:visibility-off', () =>
++        document.removeEventListener('visibilitychange', this.handleVisibility)
++      )
++      const observer = this.intersectionObserver
++      cleanup.add('carousel:observer', () => observer?.disconnect())
++      cleanup.add('carousel:start-queue', () => G2TooltipCarousel.dequeueStart(this))
++      cleanup.add('carousel:cache', () => {
++        if (G2TooltipCarousel.instanceCache.get(container) === this)
++          G2TooltipCarousel.instanceCache.delete(container)
++      })
++      const scrollTimer = G2TooltipCarousel.scrollEndTimer
++      const startTimer = G2TooltipCarousel.startQueueTimer
++      cleanup.add('carousel:page-scroll-off', () => {
++        if (G2TooltipCarousel.instanceCache.size || !G2TooltipCarousel.pageScrollListenerReady)
++          return
++        document.removeEventListener('scroll', G2TooltipCarousel.handlePageScroll, true)
++        G2TooltipCarousel.pageScrollListenerReady = false
++        G2TooltipCarousel.pageScrolling = false
++      })
++      cleanup.add('carousel:page-scroll-timer', () => {
++        if (G2TooltipCarousel.instanceCache.size) return
++        clearTimeout(scrollTimer)
++        if (G2TooltipCarousel.scrollEndTimer === scrollTimer)
++          G2TooltipCarousel.scrollEndTimer = null
++      })
++      cleanup.add('carousel:page-start-timer', () => {
++        if (G2TooltipCarousel.instanceCache.size) return
++        clearTimeout(startTimer)
++        if (G2TooltipCarousel.startQueueTimer === startTimer)
++          G2TooltipCarousel.startQueueTimer = null
++      })
++      cleanup.add('carousel:page-start-queue', () => {
++        if (!G2TooltipCarousel.instanceCache.size) G2TooltipCarousel.startQueue = []
++      })
++    }
++    return this.cleanupScope.dispose()
++  }
++
++  cleanupReport() {
++    return this.cleanupScope.report()
+   }
+ 
+   /**
+--- a/core/core-frontend/src/views/chart/components/js/panel/common/common_antv.ts
++++ b/core/core-frontend/src/views/chart/components/js/panel/common/common_antv.ts
+@@ -1,3 +1,8 @@
++import {
++  createFilterPasteCleanupScope,
++  mergeFilterPasteCleanupReports,
++  type CleanupScope
++} from '@/custom-component/filter-copy/mvp-filter-paste-cleanup'
+ import { isFilterPasteInteractionAllowed } from './filter-paste-interaction'
+ import { hexColorToRGBA, hexToRgba, measureText, parseJson } from '../../util'
+ import {
+@@ -1133,83 +1138,95 @@
+ // 统一适配缩略轴触摸事件，并在鼠标移出画布时结束拖动
+ export const installG2SliderAdapter = (chart: G2Chart) => {
+   const boundTargets = new WeakSet<object>()
+-  let activeSlider: { onDragEnd: () => void } | undefined
+-  let dragCanvas: Element | undefined
++  const cleanup = createFilterPasteCleanupScope()
++  const drags: CleanupScope[] = []
++  let activeDrag: CleanupScope | undefined
++  let disposed = false
++  let targetSequence = 0
+   const endMouseDrag = () => {
+-    const slider = activeSlider
+-    activeSlider = undefined
+-    document.removeEventListener('pointermove', onMouseMove, true)
+-    document.removeEventListener('pointerup', endMouseDrag, true)
+-    document.removeEventListener('pointercancel', endMouseDrag, true)
+-    dragCanvas?.removeEventListener('pointerleave', endMouseDrag)
+-    dragCanvas = undefined
+-    // 复用 AntV Slider 的松手处理，移除其移动监听，鼠标返回后须重新按下
+-    slider?.onDragEnd()
+-  }
+-  const onMouseMove = (event: PointerEvent) => {
+-    if (!dragCanvas || event.pointerType !== 'mouse') {
+-      return
+-    }
+-    const { left, right, top, bottom } = dragCanvas.getBoundingClientRect()
+-    // 捕获阶段先结束拖动，避免底层读取画布外的 offset 坐标后跳变；边界坐标为 0 时也停止
+-    if (
+-      event.clientX <= left ||
+-      event.clientX >= right ||
+-      event.clientY <= top ||
+-      event.clientY >= bottom
+-    ) {
+-      endMouseDrag()
+-    }
++    const drag = activeDrag
++    activeDrag = undefined
++    drag?.dispose()
++  }
++  const beginMouseDrag = (slider, canvasElement: Element) => {
++    endMouseDrag()
++    const drag = createFilterPasteCleanupScope()
++    drags.push(drag)
++    activeDrag = drag
++    const end = () => {
++      if (activeDrag === drag) endMouseDrag()
++    }
++    const move = (event: PointerEvent) => {
++      if (disposed || activeDrag !== drag || event.pointerType !== 'mouse') return
++      const { left, right, top, bottom } = canvasElement.getBoundingClientRect()
++      if (
++        event.clientX <= left ||
++        event.clientX >= right ||
++        event.clientY <= top ||
++        event.clientY >= bottom
++      )
++        end()
++    }
++    drag.add('slider:pointermove-off', () =>
++      document.removeEventListener('pointermove', move, true)
++    )
++    drag.add('slider:pointerup-off', () => document.removeEventListener('pointerup', end, true))
++    drag.add('slider:pointercancel-off', () =>
++      document.removeEventListener('pointercancel', end, true)
++    )
++    drag.add('slider:pointerleave-off', () =>
++      canvasElement.removeEventListener('pointerleave', end)
++    )
++    drag.add('slider:drag-end', () => slider.onDragEnd())
++    document.addEventListener('pointermove', move, true)
++    document.addEventListener('pointerup', end, true)
++    document.addEventListener('pointercancel', end, true)
++    canvasElement.addEventListener('pointerleave', end)
+   }
+   const bindSliders = () => {
++    if (disposed) return
+     const { canvas } = chart.getContext()
+     const sliders = Array.from(canvas?.document?.getElementsByClassName?.('slider') || []) as any[]
+     sliders.forEach(slider => {
+-      const dragTargets = ['slider-handle', 'slider-selection', 'slider-brush-area'].flatMap(
+-        className => Array.from(slider.getElementsByClassName?.(className) || []) as any[]
++      const targets = ['slider-handle', 'slider-selection', 'slider-brush-area'].flatMap(
++        name => Array.from(slider.getElementsByClassName?.(name) || []) as any[]
+       )
+-      dragTargets.forEach(target => {
+-        if (boundTargets.has(target)) {
+-          return
+-        }
++      targets.forEach(target => {
++        if (boundTargets.has(target)) return
+         boundTargets.add(target)
+-        target.addEventListener(
+-          'pointerdown',
+-          event => {
+-            if (event.pointerType === 'mouse' && typeof slider.onDragEnd === 'function') {
+-              endMouseDrag()
+-              const canvasElement = chart.getContext().canvas?.getContextService()?.getDomElement()
+-              if (canvasElement instanceof Element) {
+-                activeSlider = slider
+-                dragCanvas = canvasElement
+-                document.addEventListener('pointermove', onMouseMove, true)
+-                document.addEventListener('pointerup', endMouseDrag, true)
+-                document.addEventListener('pointercancel', endMouseDrag, true)
+-                // 不使用捕获，避免 SVG 子图元的离开事件提前结束拖动
+-                dragCanvas.addEventListener('pointerleave', endMouseDrag)
+-              }
+-            }
+-            if (event.pointerType !== 'touch') {
+-              return
+-            }
+-            // G2 转换后的 pointerdown 仍保留 TouchEvent，需在 Slider 读取坐标前转换为 Touch
++        const down = event => {
++          if (disposed) return
++          if (event.pointerType === 'mouse' && typeof slider.onDragEnd === 'function') {
++            const element = chart.getContext().canvas?.getContextService()?.getDomElement()
++            if (element instanceof Element) beginMouseDrag(slider, element)
++          }
++          if (event.pointerType === 'touch') {
+             const touch = event.nativeEvent?.touches?.[0] || event.nativeEvent?.changedTouches?.[0]
+-            if (!touch) {
+-              return
+-            }
+-            event.nativeEvent = touch
+-          },
+-          { capture: true }
++            if (touch) event.nativeEvent = touch
++          }
++        }
++        cleanup.add(`slider:pointerdown-off:${++targetSequence}`, () =>
++          target.removeEventListener('pointerdown', down, true)
+         )
++        target.addEventListener('pointerdown', down, { capture: true })
+       })
+     })
+   }
++  cleanup.add('slider:after-render-off', () => chart.off(ChartEvent.AFTER_RENDER, bindSliders))
+   chart.on(ChartEvent.AFTER_RENDER, bindSliders)
+   bindSliders()
+-  return () => {
+-    endMouseDrag()
+-    chart.off(ChartEvent.AFTER_RENDER, bindSliders)
+-  }
++  const report = () =>
++    mergeFilterPasteCleanupReports([cleanup.report(), ...drags.map(drag => drag.report())])
++  return Object.assign(
++    () => {
++      disposed = true
++      endMouseDrag()
++      cleanup.dispose()
++      drags.forEach(drag => drag.dispose())
++      return report()
++    },
++    { cleanupReport: report }
++  )
+ }
+ 
+ // 分类维度缩略轴统一入口：按离散维度域过滤，避免 G2 默认比例过滤导致标签和数据错位
+--- a/core/core-frontend/src/views/chart/components/js/panel/types/impl/g2-legend-tile.ts
++++ b/core/core-frontend/src/views/chart/components/js/panel/types/impl/g2-legend-tile.ts
+@@ -1,3 +1,7 @@
++import {
++  createFilterPasteCleanupScope,
++  filterPasteCleanupCallback
++} from '@/custom-component/filter-copy/mvp-filter-paste-cleanup'
+ import type { Chart as G2Chart, G2Spec } from '@antv/g2'
+ import { toLinearGradient } from '../../common/common_antv'
+ 
+@@ -414,13 +418,28 @@
+   chart.on('legend:filter', filter)
+   chart.on('legend:focus', focus)
+   chart.on('legend:reset', reset)
+-  return () => {
+-    chart.off('afterrender', syncSvgLayout)
+-    resizeObserver.disconnect()
+-    svgLegends.clear()
+-    restoreLegendPlots()
+-    chart.off('legend:filter', filter)
+-    chart.off('legend:focus', focus)
+-    chart.off('legend:reset', reset)
+-  }
+-}
++  const cleanup = createFilterPasteCleanupScope()
++  cleanup.add('tiled:afterrender-off', () => chart.off('afterrender', syncSvgLayout))
++  cleanup.add('tiled:observer', () => resizeObserver.disconnect())
++  cleanup.add('tiled:svg-references', () => svgLegends.clear())
++  cleanup.add('tiled:filter-off', () => chart.off('legend:filter', filter))
++  cleanup.add('tiled:focus-off', () => chart.off('legend:focus', focus))
++  cleanup.add('tiled:reset-off', () => chart.off('legend:reset', reset))
++  let captured = false
++  return Object.assign(
++    () => {
++      if (!captured) {
++        captured = true
++        let index = 0
++        legendPlots.forEach((previous, plot) => {
++          cleanup.add(`tiled:plot-style:${++index}`, () => {
++            if (plot.style.pointerEvents === 'none') plot.style.pointerEvents = previous
++          })
++        })
++        legendPlots.clear()
++      }
++      return cleanup.dispose()
++    },
++    { cleanupReport: () => cleanup.report() }
++  )
++}
+--- a/core/core-frontend/src/views/chart/components/js/panel/types/impl/g2-assist-line.ts
++++ b/core/core-frontend/src/views/chart/components/js/panel/types/impl/g2-assist-line.ts
+@@ -1,3 +1,7 @@
++import {
++  createFilterPasteCleanupScope,
++  filterPasteCleanupCallback
++} from '@/custom-component/filter-copy/mvp-filter-paste-cleanup'
+ import { isInstanceDataRefreshEnabled } from './g2-data-refresh'
+ import type { Chart as G2Chart } from '@antv/g2'
+ import { parseJson } from '../../../util'
+@@ -136,9 +140,9 @@
+   instance.on('legend:filter', filter)
+   instance.on('legend:focus', focus)
+   instance.on('legend:reset', reset)
+-  return () => {
+-    instance.off('legend:filter', filter)
+-    instance.off('legend:focus', focus)
+-    instance.off('legend:reset', reset)
+-  }
++  const cleanup = createFilterPasteCleanupScope()
++  cleanup.add('assist:filter-off', () => instance.off('legend:filter', filter))
++  cleanup.add('assist:focus-off', () => instance.off('legend:focus', focus))
++  cleanup.add('assist:reset-off', () => instance.off('legend:reset', reset))
++  return filterPasteCleanupCallback(cleanup)
+ }
+--- a/core/core-frontend/src/views/chart/components/js/panel/types/impl/g2-legend-pagination.ts
++++ b/core/core-frontend/src/views/chart/components/js/panel/types/impl/g2-legend-pagination.ts
+@@ -1,3 +1,7 @@
++import {
++  createFilterPasteCleanupScope,
++  filterPasteCleanupCallback
++} from '@/custom-component/filter-copy/mvp-filter-paste-cleanup'
+ /**
+  * G2 左右侧图例分页与 Plot 动态布局之间的运行时适配器
+  * - 定位显式开启 dataeaseSideLegendAutoLayout 的左右侧单列图例
+@@ -159,7 +163,10 @@
+   chart: G2Chart,
+   options: SideLegendPaginationAdapterOptions = {}
+ ) => {
+-  const adaptedNavigators = new Set<SideLegendNavigator>()
++  const adaptedNavigators = new Map<
++    SideLegendNavigator,
++    { originalGoTo: SideLegendNavigator['goTo']; patchedGoTo: SideLegendNavigator['goTo'] }
++  >()
+   const legendSelections = new Map<string, LegendSelection>()
+   let chartRendering = false
+   let pageLayoutRendering = false
+@@ -244,20 +251,18 @@
+     }
+     navigator[SIDE_LEGEND_NAVIGATOR_STATE] = { originalGoTo, patchedGoTo }
+     navigator.goTo = patchedGoTo
+-    adaptedNavigators.add(navigator)
++    adaptedNavigators.set(navigator, { originalGoTo, patchedGoTo })
+   }
+ 
+   const adapt = () => {
+     // 某些 G2 更新会替换组件实例，及时释放已脱离画布的旧 Navigator 引用
+-    adaptedNavigators.forEach(navigator => {
++    adaptedNavigators.forEach((ownedState, navigator) => {
+       if (navigator.parentNode) {
+         return
+       }
+-      const state = navigator[SIDE_LEGEND_NAVIGATOR_STATE]
+-      if (state && navigator.goTo === state.patchedGoTo) {
+-        navigator.goTo = state.originalGoTo
+-      }
+-      delete navigator[SIDE_LEGEND_NAVIGATOR_STATE]
++      if (navigator.goTo === ownedState.patchedGoTo) navigator.goTo = ownedState.originalGoTo
++      if (navigator[SIDE_LEGEND_NAVIGATOR_STATE]?.patchedGoTo === ownedState.patchedGoTo)
++        delete navigator[SIDE_LEGEND_NAVIGATOR_STATE]
+       adaptedNavigators.delete(navigator)
+     })
+     const document = chart.getContext()?.canvas?.document
+@@ -288,20 +293,35 @@
+   chart.on(ChartEvent.AFTER_RENDER, afterRender)
+   adapt()
+ 
+-  return () => {
+-    disposed = true
+-    chart.off('legend:filter', rememberLegendFilter)
+-    chart.off('legend:focus', rememberLegendFocus)
+-    chart.off('legend:reset', rememberLegendReset)
++  const cleanup = createFilterPasteCleanupScope()
++  cleanup.add('pagination:filter-off', () => chart.off('legend:filter', rememberLegendFilter))
++  cleanup.add('pagination:focus-off', () => chart.off('legend:focus', rememberLegendFocus))
++  cleanup.add('pagination:reset-off', () => chart.off('legend:reset', rememberLegendReset))
++  cleanup.add('pagination:before-render-off', () =>
+     chart.off(ChartEvent.BEFORE_RENDER, beforeRender)
+-    chart.off(ChartEvent.AFTER_RENDER, afterRender)
+-    adaptedNavigators.forEach(navigator => {
+-      const state = navigator[SIDE_LEGEND_NAVIGATOR_STATE]
+-      if (state && navigator.goTo === state.patchedGoTo) {
+-        navigator.goTo = state.originalGoTo
+-      }
+-      delete navigator[SIDE_LEGEND_NAVIGATOR_STATE]
+-    })
+-    adaptedNavigators.clear()
+-  }
+-}
++  )
++  cleanup.add('pagination:after-render-off', () => chart.off(ChartEvent.AFTER_RENDER, afterRender))
++  let captured = false
++  return Object.assign(
++    () => {
++      disposed = true
++      if (!captured) {
++        captured = true
++        let index = 0
++        adaptedNavigators.forEach((ownedState, navigator) => {
++          const id = ++index
++          cleanup.add(`pagination:navigator-restore:${id}`, () => {
++            if (navigator.goTo === ownedState.patchedGoTo) navigator.goTo = ownedState.originalGoTo
++          })
++          cleanup.add(`pagination:navigator-state:${id}`, () => {
++            if (navigator[SIDE_LEGEND_NAVIGATOR_STATE]?.patchedGoTo === ownedState.patchedGoTo)
++              delete navigator[SIDE_LEGEND_NAVIGATOR_STATE]
++          })
++        })
++        adaptedNavigators.clear()
++      }
++      return cleanup.dispose()
++    },
++    { cleanupReport: () => cleanup.report() }
++  )
++}

@@ -1,0 +1,680 @@
+  curComponent.value.parametersArr[componentId] = duplicateRemoval(
+    unref(fields)
+      .filter(ele => ele.componentId === componentId)
+      .map(ele => Object.values(ele?.fields || {}).flat())
+      .flat()
+      .filter(
+        ele =>
+          [
+            curComponent.value.checkedFieldsMapEndNum[componentId],
+            curComponent.value.checkedFieldsMapStartNum[componentId]
+          ]
+            .filter(ele => !!ele)
+            .includes(ele.id) && !!ele.variableName
+      )
+  )
+}
+
+const setParametersTimeType = componentId => {
+  curComponent.value.parametersArr[componentId] = duplicateRemoval(
+    unref(fields)
+      .filter(ele => ele.componentId === componentId)
+      .map(ele => Object.values(ele?.fields || {}).flat())
+      .flat()
+      .filter(
+        ele =>
+          [
+            curComponent.value.checkedFieldsMapEnd[componentId],
+            curComponent.value.checkedFieldsMapStart[componentId]
+          ]
+            .filter(ele => !!ele)
+            .includes(ele.id) && !!ele.variableName
+      )
+  )
+  if (!curComponent.value.parametersArr[componentId].length) return
+  const [v1, v2] = curComponent.value.parametersArr[componentId][0].type
+  curComponent.value.timeGranularityMultiple = typeTimeMap[v2 || v1]
+    ? `${typeTimeMap[v2 || v1]}range`
+    : ''
+  curComponent.value.timeGranularity = typeTimeMap[v2 || v1]
+}
+
+const numClick = (componentId, timeVal) => {
+  numParameterType.value =
+    timeVal.id === curComponent.value.checkedFieldsMapStartNum[componentId]
+      ? 1
+      : timeVal.id === curComponent.value.checkedFieldsMapEndNum[componentId]
+      ? 2
+      : 0
+  currentComponentId = componentId
+  currentParameterId = timeVal.id
+  numName.value = timeVal.variableName
+  numDialogShow.value = true
+}
+
+const timeClick = (componentId, timeVal) => {
+  timeParameterType.value =
+    timeVal.id === curComponent.value.checkedFieldsMapStart[componentId]
+      ? 1
+      : timeVal.id === curComponent.value.checkedFieldsMapEnd[componentId]
+      ? 2
+      : 0
+  currentComponentId = componentId
+  currentParameterId = timeVal.id
+  timeName.value = timeVal.variableName
+  timeDialogShow.value = true
+}
+
+const duplicateRemoval = arr => {
+  const objList = []
+  let idList = arr.map(ele => ele.id)
+  for (let index = 0; index < arr.length; index++) {
+    const element = arr[index]
+    if (idList.includes(element.id)) {
+      objList.push(element)
+      idList = idList.filter(ele => ele !== element.id)
+    }
+  }
+  return objList
+}
+
+const fieldClear = () => {
+  nextTick(() => {
+    setToDefault(curComponent.value)
+    curComponent.value.timeGranularity = 'year'
+    curComponent.value.timeGranularityMultiple = 'yearrange'
+  })
+}
+
+const setParameters = field => {
+  const fieldArr = Object.values(curComponent.value.checkedFieldsMap).filter(ele => !!ele)
+  curComponent.value.parameters = duplicateRemoval(
+    Object.values(field?.fields || {})
+      .flat()
+      .filter(ele => fieldArr.includes(ele.id) && !!ele.variableName)
+      .concat(curComponent.value.parameters.filter(ele => fieldArr.includes(ele.id)))
+  )
+  fields.value.forEach(ele => {
+    if (
+      ele.id === field.id &&
+      curComponent.value.checkedFields?.includes(ele.componentId) &&
+      !curComponent.value.checkedFieldsMap[ele.componentId]
+    ) {
+      ele.activelist = field.activelist
+      curComponent.value.checkedFieldsMap[ele.componentId] =
+        curComponent.value.checkedFieldsMap[field.componentId]
+    }
+  })
+
+  const notChangeType =
+    curComponent.value.checkedFields.some(ele => {
+      return (
+        curComponent.value.checkedFieldsMapStart[ele] || curComponent.value.checkedFieldsMapEnd[ele]
+      )
+    }) && +curComponent.value.displayType === 7
+  nextTick(() => {
+    if (isTimeParameter.value && !notChangeType) {
+      const timeParameter = curComponent.value.parameters.find(ele => ele.deType === 1)
+      curComponent.value.timeGranularity =
+        typeTimeMap[timeParameter.type[1] || timeParameter.type[0]]
+      curComponent.value.displayType = '1'
+    }
+
+    if (!!curComponent.value.parameters.length) {
+      curComponent.value.conditionType = 0
+      if (curComponent.value.optionValueSource === 0) {
+        curComponent.value.optionValueSource = 1
+      }
+    }
+    if (curComponent.value.displayType === '22') {
+      const isNumParameter = curComponent.value.checkedFields.some(ele => {
+        return curComponent.value.parameters?.some(
+          itx => [2, 3].includes(itx.deType) && curComponent.value.checkedFieldsMap[ele] === itx.id
+        )
+      })
+
+      const isSingle = curComponent.value.checkedFields.every(id => {
+        return !curComponent.value.checkedFieldsMapArr?.[id]?.length
+      })
+
+      if (isSingle && isNumParameter) {
+        curComponent.value.displayType = '2'
+      }
+    }
+    setTypeChange()
+  })
+
+  if (notChangeType) return
+  setType()
+  setTreeDefault()
+  setRelationBack()
+}
+
+const setType = () => {
+  if (curComponent.value.checkedFields?.length) {
+    const [id] = curComponent.value.checkedFields
+    const arr = fields.value.find(ele => ele.componentId === id)
+    const checkId = curComponent.value.checkedFieldsMap?.[id]
+    const field = Object.values(arr?.fields || {})
+      .flat()
+      .find(ele => checkId === ele.id)
+
+    if (field?.deType !== undefined) {
+      let displayType = curComponent.value.displayType
+      if (['22'].includes(curComponent.value.displayType) && [2, 3].includes(field?.deType)) {
+        return
+      }
+      if (['9'].includes(curComponent.value.displayType)) {
+        return
+      }
+      if (!(field?.deType === 1 && curComponent.value.displayType === '7')) {
+        curComponent.value.displayType = `${[3, 4].includes(field?.deType) ? 2 : field?.deType}`
+      }
+      if (field?.deType === 7) {
+        curComponent.value.displayType = '0'
+      }
+
+      if (
+        +displayType !== +curComponent.value.displayType &&
+        !([3, 4].includes(+displayType) && +curComponent.value.displayType === 2)
+      ) {
+        setTypeChange()
+      }
+    }
+  }
+
+  if (
+    curComponent.value.checkedFields.some(ele => {
+      return (
+        curComponent.value.checkedFieldsMapStart[ele] || curComponent.value.checkedFieldsMapEnd[ele]
+      )
+    }) &&
+    +curComponent.value.displayType === 1
+  ) {
+    curComponent.value.displayType = '7'
+  }
+}
+
+let oldDisplayType
+
+const handleSetTypeChange = () => {
+  let displayType = curComponent.value.displayType
+  if (oldDisplayType === '9' && ['0', '8'].includes(displayType)) {
+    curComponent.value.displayType = '9'
+    ElMessageBox.confirm(t('common.changing_the_display'), {
+      confirmButtonType: 'primary',
+      type: 'warning',
+      cancelButtonText: t('common.cancel'),
+      autofocus: false,
+      showClose: false
+    }).then(() => {
+      curComponent.value.displayType = displayType
+      setTypeChange()
+    })
+  } else {
+    setTypeChange()
+  }
+}
+
+const setTypeChange = () => {
+  handleDialogClick()
+  nextTick(() => {
+    curComponent.value.field.id = ''
+    defaultConfigurationRef.value?.displayTypeChange?.()
+    if (
+      +curComponent.value.displayType === 7 &&
+      ['yearrange', 'monthrange', 'daterange', 'datetimerange'].includes(
+        curComponent.value.timeGranularity
+      )
+    ) {
+      curComponent.value.timeGranularityMultiple = curComponent.value.timeGranularity
+    }
+    setTreeDefault()
+    setRelationBack()
+    if (curComponent.value.displayType === '0' && curComponent.value.treeFieldList?.length) {
+      curComponent.value.treeFieldList = []
+      curComponent.value.treeCheckedList = []
+    }
+    oldDisplayType = curComponent.value.displayType
+  })
+}
+
+const isTimeParameter = computed(() => {
+  return curComponent.value.checkedFields.some(ele => {
+    return curComponent.value.parameters?.some(
+      itx =>
+        itx.deType === 1 &&
+        !!itx.variableName &&
+        curComponent.value.checkedFieldsMap[ele] === itx.id
+    )
+  })
+})
+
+const isNumParameter = computed(() => {
+  return curComponent.value.parameters?.some(
+    ele => [2, 3].includes(ele.deType) && !!ele.variableName
+  )
+})
+
+const notNumRange = computed(() => {
+  return curComponent.value.checkedFields.some(ele => {
+    return curComponent.value.checkedFieldsMapArrNum[ele]?.length > 0
+  })
+})
+
+const canNotNumRange = computed(() => {
+  if (
+    curComponent.value.checkedFields.every(id => {
+      return curComponent.value.checkedFieldsMapArrNum?.[id]?.length > 0
+    })
+  ) {
+    return false
+  } else {
+    return curComponent.value.checkedFields.some(ele => {
+      return curComponent.value.parameters?.some(
+        itx => [2, 3].includes(itx.deType) && curComponent.value.checkedFieldsMap[ele] === itx.id
+      )
+    })
+  }
+})
+
+const notTimeRange = computed(() => {
+  return curComponent.value.checkedFields.some(ele => {
+    return curComponent.value.checkedFieldsMapArr[ele]?.length > 0
+  })
+})
+
+const notTimeRangeType = computed(() => {
+  const fieldsArr = unref(fields)
+    .map(ele => Object.values(ele?.fields || {}).flat())
+    .flat()
+  const field = Object.values(curComponent.value.checkedFieldsMapArr || {}).flat()
+  const obj = fieldsArr.find(ele => ele.id === field[0])
+  return obj?.type || []
+})
+
+const timeList = [
+  {
+    label: t('dynamic_time.year'),
+    value: 'year'
+  },
+  {
+    label: t('chart.y_M'),
+    value: 'month'
+  },
+  {
+    label: t('chart.y_M_d'),
+    value: 'date'
+  },
+  {
+    label: t('chart.y_M_d_H_m_s'),
+    value: 'datetime'
+  }
+]
+
+const typeTimeMap = {
+  'DATETIME-YEAR': 'year',
+  'YYYY-MM': 'month',
+  'YYYY/MM': 'month',
+  'YYYY-MM-DD': 'date',
+  'YYYY/MM/DD': 'date',
+  'YYYY-MM-DD HH:mm:ss': 'datetime',
+  'YYYY/MM/DD HH:mm:ss': 'datetime'
+}
+
+const timeParameterList = computed(() => {
+  if (!isTimeParameter.value) return timeList
+  const [year, y] = curComponent.value.parameters?.filter(
+    ele => ele.deType === 1 && !!ele.variableName
+  )[0].type
+  let stopPush = false
+  return timeList.reduce((pre, ele) => {
+    if (ele.value === (typeTimeMap[y] || typeTimeMap[year])) {
+      stopPush = true
+      pre.push(ele)
+    } else if (!stopPush) {
+      pre.push(ele)
+    }
+    return pre
+  }, [])
+})
+
+const cancelClick = () => {
+  handleDialogClick()
+  dialogVisible.value = false
+}
+
+const initDataset = () => {
+  getDatasetTree({}).then(res => {
+    const result = (res as unknown as Tree[]) || []
+    if (result[0]?.id === '0') {
+      sortTypeChange(dfs(result[0].children))
+    } else {
+      sortTypeChange(dfs(result))
+    }
+  })
+}
+
+const sortTypeChange = arr => {
+  const sortType = wsCache.get('TreeSort-dataset') || 'time_desc'
+  datasetTree.value = treeSort(arr, sortType)
+}
+
+let newDatasetId = ''
+let oldDatasetId = ''
+const handleCurrentChange = node => {
+  if (!curComponent.value.dataset?.id) return
+  let id = `${curComponent.value.dataset?.id}--${curComponent.value.id}`
+  let isChange = false
+  for (let i in cascadeArr) {
+    const [fir, sec] = cascadeArr[i]
+    if (fir?.datasetId.includes(id) || sec?.datasetId.includes(id)) {
+      isChange = true
+    }
+  }
+  if (!isChange) return
+  oldDatasetId = curComponent.value.dataset?.id
+  newDatasetId = node.id
+}
+
+const confirmIdChange = () => {
+  curComponent.value.dataset.id = newDatasetId
+  clearCascadeArrDataset(`${oldDatasetId}--${curComponent.value.id}`)
+  newDatasetId = ''
+  oldDatasetId = ''
+  handleDatasetChange()
+}
+
+const handleDatasetChange = () => {
+  if (!!newDatasetId && !!oldDatasetId) {
+    curComponent.value.dataset.id = oldDatasetId
+    ElMessageBox.confirm(t('v_query.to_modify_it'), {
+      confirmButtonType: 'primary',
+      type: 'warning',
+      confirmButtonText: t('commons.confirm'),
+      cancelButtonText: t('commons.cancel'),
+      autofocus: false,
+      showClose: false
+    }).then(() => {
+      confirmIdChange()
+    })
+    return
+  }
+  curComponent.value.field.id = ''
+  curComponent.value.displayId = ''
+  curComponent.value.sortId = ''
+  getOptions(curComponent.value.dataset.id, curComponent.value)
+}
+
+const handleDatasetTreeChange = () => {
+  curComponent.value.treeFieldList = []
+  curComponent.value.treeCheckedList = []
+  relationshipChartIndex.value = 0
+  curComponent.value.oldTreeLoad = true
+  getOptions(curComponent.value.treeDatasetId, curComponent.value)
+}
+
+const handleFieldChange = () => {
+  if (!curComponent.value.defaultValueCheck) return
+  curComponent.value.defaultValue = curComponent.value.multiple ? [] : undefined
+  if (!curComponent.value.displayId) {
+    curComponent.value.displayId = curComponent.value.field.id
+  }
+}
+
+const handleValueSourceChange = () => {
+  curComponent.value.defaultValue = curComponent.value.multiple ? [] : undefined
+  multipleChange(curComponent.value.multiple)
+  if (curComponent.value.optionValueSource === 1 && !curComponent.value.dataset.id) {
+    let id = ''
+    let comId = ''
+    Object.keys(curComponent.value.checkedFieldsMap).forEach(ele => {
+      if (curComponent.value.checkedFieldsMap[ele]) {
+        comId = ele
+        id = curComponent.value.checkedFieldsMap[ele]
+      }
+    })
+    fields.value.forEach(ele => {
+      if (ele.componentId === comId) {
+        curComponent.value.dataset.id = ele.id
+      }
+    })
+    curComponent.value.displayId = id
+    curComponent.value.sortId = id
+    curComponent.value.field.id = id
+    getOptions(curComponent.value.dataset.id, curComponent.value)
+  }
+}
+
+const multipleChange = (val: boolean, isMultipleChange = false) => {
+  if (isMultipleChange) {
+    curComponent.value.defaultValue = val ? [] : undefined
+  }
+  const { defaultValue } = curComponent.value
+  if (Array.isArray(defaultValue)) {
+    curComponent.value.selectValue = val ? defaultValue : undefined
+  } else {
+    curComponent.value.selectValue = val
+      ? defaultValue !== undefined
+        ? [defaultValue]
+        : []
+      : defaultValue
+  }
+
+  curComponent.value.multiple = val
+}
+
+const isInRange = (ele, startWindowTime, timeStamp) => {
+  const {
+    intervalType,
+    regularOrTrends,
+    regularOrTrendsValue,
+    relativeToCurrent,
+    timeNum,
+    relativeToCurrentType,
+    around,
+    dynamicWindow,
+    maximumSingleQuery,
+    timeNumRange,
+    relativeToCurrentRange,
+    relativeToCurrentTypeRange,
+    aroundRange
+  } = ele.timeRange || {}
+  let isDynamicWindowTime = false
+
+  const noTime = ele.timeGranularityMultiple.split('time').join('').split('range')[0]
+  const queryTimeType = noTime === 'date' ? 'day' : (noTime as ManipulateType)
+  if (startWindowTime && dynamicWindow) {
+    isDynamicWindowTime =
+      dayjs(startWindowTime)
+        .add(maximumSingleQuery, queryTimeType)
+        .startOf(queryTimeType)
+        .valueOf() -
+        1000 <
+      timeStamp
+  }
+
+  if (intervalType === 'none') {
+    if (dynamicWindow) return isDynamicWindowTime
+    return false
+  }
+  let startTime
+  if (relativeToCurrent === 'custom') {
+    startTime = getAroundStart(relativeToCurrentType, around === 'f' ? 'subtract' : 'add', timeNum)
+  } else {
+    switch (relativeToCurrent) {
+      case 'thisYear':
+        startTime = getThisStart('year')
+        break
+      case 'lastYear':
+        startTime = getLastStart('year')
+        break
+      case 'thisMonth':
+        startTime = getThisStart('month')
+        break
+      case 'lastMonth':
+        startTime = getLastStart('month')
+        break
+      case 'thisQuarter':
+        startTime = getThisStart('quarter')
+        break
+      case 'thisWeek':
+        startTime = getThisStart('week')
+        break
+      case 'today':
+        startTime = getThisStart('day')
+        break
+      case 'yesterday':
+        startTime = getLastStart('day')
+        break
+      case 'monthBeginning':
+        startTime = getThisStart('month')
+        break
+      case 'monthEnd':
+        startTime = getThisEnd('month')
+        break
+      case 'yearBeginning':
+        startTime = getThisStart('year')
+        break
+
+      default:
+        break
+    }
+  }
+
+  const startValue = regularOrTrends === 'fixed' ? regularOrTrendsValue : startTime
+  if (intervalType === 'start') {
+    return startWindowTime < +new Date(startValue) || isDynamicWindowTime
+  }
+
+  if (intervalType === 'end') {
+    return timeStamp > +new Date(startValue) || isDynamicWindowTime
+  }
+
+  if (intervalType === 'timeInterval') {
+    let endTime
+    if (relativeToCurrentRange === 'custom') {
+      startTime =
+        regularOrTrends === 'fixed'
+          ? new Date(
+              dayjs(new Date(regularOrTrendsValue[0])).startOf(noTime).format('YYYY/MM/DD HH:mm:ss')
+            )
+          : getAroundStart(relativeToCurrentType, around === 'f' ? 'subtract' : 'add', timeNum)
+      endTime =
+        regularOrTrends === 'fixed'
+          ? new Date(
+              dayjs(new Date(regularOrTrendsValue[1])).endOf(noTime).format('YYYY/MM/DD HH:mm:ss')
+            )
+          : getAround(
+              relativeToCurrentTypeRange,
+              aroundRange === 'f' ? 'subtract' : 'add',
+              timeNumRange
+            )
+    } else {
+      ;[startTime, endTime] = getCustomRange(relativeToCurrentRange)
+    }
+
+    return (
+      startWindowTime < +new Date(startTime) - 1000 ||
+      timeStamp > +new Date(endTime) ||
+      isDynamicWindowTime
+    )
+  }
+}
+
+const CascadeDialog = defineAsyncComponent(() => import('./QueryCascade.vue'))
+const cascadeDialog = ref()
+const openCascadeDialog = () => {
+  const cascadeMap = conditions.value
+    .filter(ele => {
+      return (
+        ([0, 2, 5].includes(+ele.displayType) &&
+          ele.optionValueSource === 1 &&
+          !!ele.checkedFields?.length &&
+          !!Object.values(ele.checkedFieldsMap).filter(item => !!item).length) ||
+        ([9].includes(+ele.displayType) && ele.treeFieldList?.length)
+      )
+    })
+    .reduce((pre, next) => {
+      const isTree = [9].includes(+next.displayType)
+      const fieldId = isTree ? next.treeFieldList[0].id : next.field.id
+      const datasetId = isTree ? next.treeFieldList[0].datasetGroupId : next.dataset.id
+      pre[next.id] = {
+        datasetId,
+        isTree,
+        name: next.name,
+        queryId: next.id,
+        fieldId: fieldId,
+        deType: (datasetMap[next.dataset.id]?.fields?.dimensionList || next.dataset.fields).find(
+          ele => ele.id === fieldId
+        )?.deType
+      }
+      return pre
+    }, {})
+  cascadeDialog.value.init(cascadeMap, cascadeArr)
+}
+
+const clearCascadeArrDataset = id => {
+  for (let i in cascadeArr) {
+    const [fir, sec] = cascadeArr[i]
+    if (fir?.datasetId.includes(id)) {
+      cascadeArr[i] = []
+    } else if (sec?.datasetId.includes(id)) {
+      cascadeArr[i] = [fir]
+    }
+  }
+  cascadeArr = cascadeArr.filter(ele => !!ele.length)
+}
+
+const indexNumCascade = [
+  t('visualization.number1'),
+  t('visualization.number2'),
+  t('visualization.number3'),
+  t('visualization.number4'),
+  t('visualization.number5')
+]
+
+const validateConditionType = ({
+  defaultConditionValueF,
+  defaultConditionValueS,
+  conditionType
+}) => {
+  if (conditionType === 0) {
+    return defaultConditionValueF === ''
+  } else {
+    return defaultConditionValueF === '' || defaultConditionValueS === ''
+  }
+}
+
+const setParams = ele => {
+  const {
+    defaultConditionValueOperatorF,
+    defaultConditionValueF,
+    defaultConditionValueOperatorS,
+    defaultConditionValueS
+  } = ele
+  ele.conditionValueOperatorF = defaultConditionValueOperatorF
+  ele.conditionValueF = defaultConditionValueF
+  ele.conditionValueOperatorS = defaultConditionValueOperatorS
+  ele.conditionValueS = defaultConditionValueS
+}
+
+const validate = () => {
+  return conditions.value.some(ele => {
+    if (ele.auto) return false
+    if (!ele.checkedFields?.length || ele.checkedFields.some(itx => !ele.checkedFieldsMap[itx])) {
+      ElMessage.error(t('v_query.be_linked_first'))
+      return true
+    }
+
+    if (
+      ele.displayType === '0' &&
+      ele.defaultValueCheck &&
+      ((Array.isArray(ele.defaultValue) && !ele.defaultValue.length) || !ele.defaultValue)
+    ) {
+      if (ele.optionValueSource !== 1) {
+        ElMessage.error(t('report.filter.title'))
+        return true
+      }
+
+      if (!ele.defaultValueFirstItem) {

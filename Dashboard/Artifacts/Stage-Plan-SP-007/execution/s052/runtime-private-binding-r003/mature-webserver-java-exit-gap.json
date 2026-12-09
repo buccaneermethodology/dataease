@@ -1,0 +1,27 @@
+{
+  "schema_version": "s052_mature_webserver_java_exit_gap_assessment_v1",
+  "at": "2026-11-26T11:08:37.095604+00:00",
+  "source_refs": [
+    {
+      "path": "core/core-frontend/tests/quality/s052-tooling/node_modules/playwright/lib/runner/index.js",
+      "sha256": "fc99c5a834c26d5c358b557ea3f224d2dbff982e07b20280b441538dcd5a0091"
+    },
+    {
+      "path": "core/core-frontend/tests/quality/s052-tooling/node_modules/playwright-core/lib/coreBundle.js",
+      "sha256": "874451b4e7acf90cda4330be42db2259c9e5036c22150f18016f04768434234c"
+    }
+  ],
+  "observed_source_facts": [
+    "runner/index.js:941-969 webServer调用成熟launchProcess但log为no-op；onExit仅拒绝就绪阶段promise，没有向公开reporter提供原始退出code/signal",
+    "coreBundle.js:10375原始退出日志由options.log消费，因此仅增加DEBUG namespace不能恢复被no-op丢弃的事件",
+    "实际首轮标准stderr有Terminating/Terminated，Java raw exit仍未暴露；CLI0与监听关闭不能填充原始code/signal"
+  ],
+  "implication": "成熟webServer继续作为唯一生命周期/信号owner；真实Java终态仍需后续有界证据补充，CR22不得因首轮CLI0关闭",
+  "potential_follow_on": "如原合同确需真实Java终态，另给精确Design评估只观测子退出/不发送信号、不调度重试的薄适配及现有late-terminal结果gate复用；不能默改Playwright源码/新造manager/用Node toy顶替Java事实",
+  "not_executed": [
+    "未修改依赖或实现",
+    "未新增observer/manager",
+    "未重跑Java或默认矩阵"
+  ],
+  "claim_ceiling": "只读成熟能力缺口选型事实，非新实施批准或终态通过"
+}

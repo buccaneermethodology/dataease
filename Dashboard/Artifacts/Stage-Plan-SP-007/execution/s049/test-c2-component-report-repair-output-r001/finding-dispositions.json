@@ -1,0 +1,50 @@
+{
+  "findings": [
+    {
+      "id": "S049-IMPL-r002-F01",
+      "source": {
+        "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/validation-implementation-r002/blocker-F01-r001.json",
+        "sha256": "42f4d2fbfbb1e8617757523a3e97ec31dd6e183cac2ffef075304e6a71dc2e08"
+      },
+      "verification": "已复现相同单处真实坏实现，修前exit0/pass、修后exit1/not_observed且code=MAP_COMPONENT_ANCESTRY_MISSING，健康r008 exit0/pass",
+      "repair": "移除mapReader低层fallback。实际动态SDK必须一条ownership edge、一位组件祖先、一个组件原reader来源、一个实际组件汇总报告及一致scope/index绑定。",
+      "status": "候选修复证据已齐，待独立r003 Validation",
+      "evidence": {
+        "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/test-c2-component-report-repair-output-r001/counterexample-comparison-r001.json",
+        "sha256": "25b5a7b95d07e5211ba6112986f531917055e92382e81a647604d7b3006ade5f"
+      }
+    },
+    {
+      "id": "COMPONENT-FIELD-CONTROLS",
+      "status": "新增12项真实观察字段反例均拒绝，原3真实callback和12负控保留通过",
+      "evidence": {
+        "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/test-c2-component-report-repair-output-r001/final-r001/07.stdout.log",
+        "sha256": "0667fc804cf62d3dc7c8e6d6925a3b8807bc19a755685739e65267b89c88c54e"
+      }
+    },
+    {
+      "id": "NONMAP-COMPATIBILITY",
+      "status": "原G2/strict map合法路径及SDK预算保持，C2 90/原86、U0224、harness8、SDK24全部同源通过",
+      "evidence": {
+        "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/test-c2-component-report-repair-output-r001/final-r001/results.json",
+        "sha256": "fd18e65ed03c27ec4755fe17b5868de9f4a309d720e53950f01939bfcf4174cc"
+      }
+    },
+    {
+      "id": "PRIOR-EVIDENCE-BOUNDARY",
+      "status": "上一轮正常54与旧候选结果保留原身份，本lane以最终修复后14快照提供新候选。root正常54与独立r003继续负责完整对账。"
+    }
+  ],
+  "scope_delta": [],
+  "original_scope_unchanged": {
+    "cases": 89,
+    "traces": 733,
+    "slots": 147,
+    "fixtures": 51,
+    "CR": 24,
+    "QAC": 11,
+    "Sessions": 7,
+    "CR_closed": "10/24",
+    "QAC02": "原关闭集合保持"
+  }
+}

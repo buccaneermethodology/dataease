@@ -1,0 +1,52 @@
+--- baseline/core/core-frontend/tests/quality/s049-paste-reliability/observation-evidence.mjs
++++ candidate/core/core-frontend/tests/quality/s049-paste-reliability/observation-evidence.mjs
+@@ -857,12 +857,39 @@
+       target_binding_count: bindings.length
+     }
+   const binding = bindings?.[0]
++  const ownershipEdges = binding?.ownership_edges || []
++  if (
++    ownershipEdges.some(
++      edge =>
++        edge.parent_scope_identity <= 0 ||
++        edge.child_scope_identity !== binding.scope_identity ||
++        edge.actual_weakmap_owner !== true ||
++        edge.component_parent_scope_identities.some(identity => identity <= 0)
++    )
++  )
++    return {
++      report_present: structured.length > 0,
++      role_ids: roles,
++      unavailable: 'map实际父子scope或WeakMap owner与当前SDK target不一致'
++    }
+   const latest = [...structured].reverse()
+   const scopeItem = binding?.report.items.find(item => item.id === binding.item_id)
++  if (binding && (!scopeItem || (roles.length && !matches(scopeItem))))
++    return {
++      report_present: structured.length > 0,
++      role_ids: roles,
++      unavailable: '当前SDK scope/item绑定与实际职责不一致'
++    }
+   const owners = (binding?.owner_reports || []).filter(report => {
+     const matches = report.items.filter(item => item.id === binding.item_id)
+     return matches.length === 1 && canonicalSha(matches[0]) === canonicalSha(scopeItem)
+   })
++  if (owners.length > 1)
++    return {
++      report_present: true,
++      role_ids: roles,
++      unavailable: '当前SDK对应多个实际父scope复合报告，保留歧义'
++    }
+   const report =
+     (owners.length === 1 ? owners[0] : null) ||
+     binding?.report ||
+@@ -904,6 +931,9 @@
+           injected_attempts: binding.injected_attempts
+         }
+       : null,
++    actual_ownership_edges: ownershipEdges,
++    target_scope_current_report: binding?.report ?? null,
++    owner_report_snapshot_history: binding?.owner_report_history || [],
+     terminal: report.terminal,
+     inProgress: report.inProgress,
+     liveness: report.liveness,

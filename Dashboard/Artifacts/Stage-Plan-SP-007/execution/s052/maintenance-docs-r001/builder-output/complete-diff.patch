@@ -1,0 +1,183 @@
+--- /dev/null
++++ b/core/core-frontend/tests/quality/s052-tooling/README.md
+@@ -0,0 +1,44 @@
++# S052 辅助工具维护入口
++
++本目录维护离线证据检查、受控截图严格比较、固定Node toy退出见证及标准Chrome能力入口。它们各有独立有界证据，原24CR/11QAC/7Sessions、累计20/24及S052/S053未完责任保持。唯一阶段进展入口为[SP-007 Progress](../../../../../Dashboard/Artifacts/Stage-Plan-SP-007/Progress.md)；这里是维护说明，不改实现、oracle或执行状态。
++
++当前主质量runner为`s051-v1`默认58入口，见[quality README](../README.md)。本S052目录不在该inventory内，按下列独立命令维护；没有`--group s052`或新增S052 npm script，不把各层数量相加成为产品验收数。
++
++## 四个子入口与证据层
++
++| 入口 | 实际能力与已存在证据 | 当前上限 |
++| --- | --- | --- |
++| [Python离线业务检查](business/README.md) | [第三轮独立验证](../../../../../Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/offline-checker-r001/repair-r003/validation/review-r003.md)：工作区普通/-O及源码包隔离普通/-O四轮，每轮158次CLI，固定输入、分类与具体拒绝原因有界通过 | 检查已记录wire/marks/CSV；不证明真实UI选择、后端身份或保存重开 |
++| [PNG严格比较](image/README.md) | [有效合同实现独立验证](../../../../../Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/image-comparison-r001/effective-r002/validation-r001/review.md)：27项继承断言+3项边界=30项标准测试；另2项库宽容观察单列 | 严格解码RGBA/尺寸比较；不是通用PNG格式/不可信上传验证或产品视觉验收 |
++| [固定toy与退出见证](webserver/README.md) | [独立退出候选验证](../../../../../Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/builder-recovery-r001/exit-witness-contract-r001/validation-r001/review.md)：27文件候选、23记录反控；实际8轨迹+1 RED+1敏感副本共10次固定运行，3次CLI0/7次CLI1 | 固定SHA Node toy及直接child见证；不证明完整组清空、raw SIGKILL、真实JAR或通用进程管理 |
++| [标准Chrome两技术case](runtime-smoke/README.md) | [独立Chrome验证](../../../../../Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-browser-r001/validation-r001/review.md)：标准fixtures、实际Chrome158.0.8127.38、SM01/SM02共2技术case有界通过 | 自有HTTP页真实点击0→1/PNG640×360/错误身份拒绝；不是DataEase业务或CR21验收 |
++
++子README保留各自生成阶段：Python的94+10、130到158演进不删除；webserver原测量“尚未独立验收”表述属于旧spike阶段，其末尾接续候选及上表独立报告提供后续来源。原失败、root原型/角色偏差和旧结果不回写。Chrome保护统计采用**3786条保护记录/3785个不同路径**，不改冻结清单。
++
++## 依赖与现有命令
++
++工具包[package.json](package.json)声明Node>=20，固定`@playwright/test 1.65.1`与`pngjs 7.0.0`，依赖身份由[npm-shrinkwrap.json](npm-shrinkwrap.json)约束；当前quality主runner另要求Node>=24。本说明不安装、升级或下载。所有执行先确认对应输入/环境和自有资源准入，不把命令存在当本轮已执行。
++
++以下五条在仓库根目录运行，用于已有离线维护入口：
++
++```sh
++python3 -m unittest discover -s core/core-frontend/tests/quality/s052-tooling/business/tests
++python3 -O -m unittest discover -s core/core-frontend/tests/quality/s052-tooling/business/tests
++node --test --test-reporter=tap core/core-frontend/tests/quality/s052-tooling/image/compare-png.test.mjs
++node core/core-frontend/tests/quality/s052-tooling/image/observe-decoder-tolerance.mjs
++node --test core/core-frontend/tests/quality/s052-tooling/webserver/application-exit-reporter.test.mjs
++```
++
++Python真实数据CLI为`business/evidence_check.py`，需显式`--mode symbolic-csv`或`--mode map-stable`及`--events`、`--csv`、`--fixture`三个实际输入路径；选择表是`s052_evidence_selection_v1`。详细输入与退出规则见business子入口。退出0是离线成立、1是可读证据拒绝、2是输入缺失/坏形状等；普通与-O应保持具体结果一致，输入错误优先于业务拒绝。
++
++PNG的`image/compare-png.mjs`导出`comparePngFiles(beforePath, afterPath)`与`comparePngBuffers(beforeBytes, afterBytes)`，**没有直接CLI**。上层须显式import调用，不用`node compare-png.mjs A B`冒充已比较。尺寸不等返回same_dimensions/comparable/equal均false、different_pixels=null；同尺寸严格比较RGBA，透明RGB也参加，单像素多通道差只计1，读取/解码错误传播。
++
++固定toy标准CLI在本工具包目录使用本地`node node_modules/@playwright/test/cli.js test --config webserver/playwright.application-exit.config.mjs`。运行前必须新建0700自有S052_RUN_ROOT并指定源码支持的S052_CASE_ID；外层环境仅给PATH/LANG/TZ/TMPDIR及明确任务变量，不输出值。它只接受固定case/目标，不接受任意JAR或外部命令。原测量config与新退出见证config分开，使用原测量config获得CLI0不能替代新gate成功；不要为了“全绿”把预期CLI1改为0。具体固定轨迹和限制见webserver子入口及独立报告。
++
++Chrome的精确首次命令和三控制键规则见runtime-smoke子入口。当前配置只接受合同固定的run-r001根，且该次原始结果已存在；它不是任意目录的重跑接口。保留原证据，不复制首次命令覆盖已有结果；新的执行需先固化新revision的精确根/匹配配置与准入。标准browser/context/page管理临时会话，项目只关闭自有HTTP资源，不读取用户profile/旧窗口/CDP，不绕过TCO file策略，不自动换浏览器。
++
++## 判读与未完工作
++
++Python每轮158是离线CLI调用；图片30是标准断言，2是已被库接受的宽容观察，不能计为拒绝guard pass；23是合成记录反控，不是23次真实进程运行；toy10条包括RED和敏感副本，CLI1可以是正确的失败传播，CLI0也可能只是旧框架或断开传播的不足；Chrome2是技术能力case。以上不与默认58、原56映射或DEV49混算。
++
++当前工具没有提供真实JAR/POM/CSV业务通过结论。当前源码构建、私有H2/JCache和身份/字段fixture、真实组件/保存重开、业务维护POM/spec、QAC08、DEV49/已有SymbolicMap覆盖评估及S053完整包仍按Progress推进；不从旧Jar/静态CSV计算或这些小入口补记通过。[S052 BDD阅读卡](../../../../../tests/bdd/readable_cards/de-quality-s052-tooling.md)只投影现有行为与边界，不是自动BDD runner或最终验收。
+--- a/core/core-frontend/tests/quality/README.md
++++ b/core/core-frontend/tests/quality/README.md
+@@ -1,8 +1,14 @@
+ # 当前可信测试入口
+ 
+-当前主入口为 `run.mjs` 的 `s050-v1`，默认57个子入口：原52项、S048第53项、S049第54项及S050新增3项。入口数量仅是执行清单；实际通过数以本次 `results.json` 为准。
++当前主入口为 `run.mjs` 的 `s051-v1`，默认58个子入口：原52项、S048第53项、S049第54项、S050新增3项及S051新增1项。入口数量仅是执行清单；实际通过数以本次 `results.json` 为准。
+ 
+-本目录维护从 S047/CR17–20 延续至 S050 的测试基础设施。结果仅是实际执行的纯 helper、隔离组件、类型及 runner 证据，不等于真实浏览器、真实权限、后端供应商数据库或独立验收。
++本目录维护从 S047/CR17–20 延续至 S051 的测试基础设施。结果仅是实际执行的纯 helper、隔离组件、类型及 runner 证据，不等于真实浏览器、真实权限、后端供应商数据库或独立验收。
++
++## S052 独立辅助工具入口
++
++[S052维护说明](s052-tooling/README.md)汇总Python离线检查、严格RGBA模块、固定toy退出见证和标准Chrome两技术case，并链接各自独立有界证据。S052按独立目录/现有命令维护，尚未加入默认58清单；没有`--group s052`或S052 npm script。以下52/53/54/57及原56-source描述保留各历史版本含义，数量不是本轮通过数。原失败/来源与完整产品、DEV49、S053义务不因维护说明同步而改变。
++
++## 当前主入口命令与基础设施
+ 
+ 在 `core/core-frontend` 执行，前提为 Node 24 和既有安装的 `node_modules`。本入口不安装依赖、不启动服务。运行：
+ 
+@@ -15,7 +21,7 @@
+ node tests/quality/run.mjs --group component --output /private/tmp/quality-component-logs
+ ```
+ 
+-S047 原52项基线逐一运行冻结原清单的 49 个 Node 入口和 1 个 TypeScript 编译入口，再运行新增的 2 个基础设施合同检查，共 52 个子入口；后续扩展组成上述当前57项。清单内原 56 个源码全部保留归属：49 Node、1 types、4 browser、1 support、1 原 S044 deferred。三个 picture revision 文件不带 baseline 时执行当前生产代码，因此都在当前默认分母。三个 saved-owner 使用 `--mode green` 两参数。子检查失败、缺依赖或 fixture、未知选项、清单遗漏/换序/命令改变均非零退出；错误结果不会被最后一个成功入口覆盖。输出目录可保存每项 stdout/stderr 与完整结果。源码/fixture 的 SHA 和可得性另见候选包 manifest。
++S047 原52项基线逐一运行冻结原清单的 49 个 Node 入口和 1 个 TypeScript 编译入口，再运行新增的 2 个基础设施合同检查，共 52 个子入口；后续扩展组成上述当前58项。清单内原 56 个源码全部保留归属：49 Node、1 types、4 browser、1 support、1 原 S044 deferred。三个 picture revision 文件不带 baseline 时执行当前生产代码，因此都在当前默认分母。三个 saved-owner 使用 `--mode green` 两参数。子检查失败、缺依赖或 fixture、未知选项、清单遗漏/换序/命令改变均非零退出；错误结果不会被最后一个成功入口覆盖。输出目录可保存每项 stdout/stderr 与完整结果。源码/fixture 的 SHA 和可得性另见候选包 manifest。
+ 
+ `inventory-r001.json` 是从冻结 `inventory-r003.json` 建立的维护版本，保留原 56 项与来源摘要，并追加新工具/支持模块。`run.mjs` 固定原路径/分组/命令的有序 fingerprint，以及新增两个检查的 fingerprint。不得用新清单移除原分母。`check-types.mjs` 真正调用 TypeScript compiler API，不使用 Node 原生 TS 的执行代替类型检查；合法正例、仅 snapshot/binding 品牌不同的负例及无关形态负例均编译，并分别在内存去除一个品牌约束，要求只有对应 expect-error 变为 unused。
+ 
+@@ -44,7 +50,7 @@
+ 
+ ## S048 生命周期与保存扩展
+ 
+-原 56 个源条目、50 个当前检查及 2 个维护入口保持原顺序与 fingerprint。`extensions_r001` 追加 S048 的 1 个默认 component 入口，因此 `s048-v1` 阶段默认共53个入口（当前主入口为上述 `s050-v1` 的57项）。`node tests/quality/s048-lifecycle-save/check.mjs` 运行冻结的 39 案身份；request 是明确边界，真实生产 API wrapper、Pinia、snapshot、owner、canvasUtils 和从原 template AST 编译的确认按钮执行。它不证明浏览器保存重开、认证 header 的真实发送、数据库持久化或最终独立验收，后续由 S053 负责。
++原 56 个源条目、50 个当前检查及 2 个维护入口保持原顺序与 fingerprint。`extensions_r001` 追加 S048 的 1 个默认 component 入口，因此 `s048-v1` 阶段默认共53个入口（当前主入口为上述 `s051-v1` 的58项）。`node tests/quality/s048-lifecycle-save/check.mjs` 运行冻结的 39 案身份；request 是明确边界，真实生产 API wrapper、Pinia、snapshot、owner、canvasUtils 和从原 template AST 编译的确认按钮执行。它不证明浏览器保存重开、认证 header 的真实发送、数据库持久化或最终独立验收，后续由 S053 负责。
+ 
+ S048 历史原字节基线不随默认测试修改；`--baseline` 仅供治理工作区读取明确备份回放，不在干净候选包中充当隐藏依赖。默认及干净候选运行只读取已列出的四份冻结输入和合成 carrier fixture。新 harness 复用 `harness-scope.mjs`，未知导入 fail closed，临时目录和 mount/global/timer 按作用域清理。
+ 
+@@ -54,7 +60,7 @@
+ 
+ ## S049 runner 与重放增量
+ 
+-S049 阶段的 `runSuite()` 显式选择 `s049-v1`；当前主入口已显式选择 `s050-v1`。原 56-source 有序 fingerprint、maintenance hash 和 `extensions_r001` hash 保持冻结值，无参 `validateInventory(inventory)` 继续返回旧 56 加 S048 的 57 个源条目。`validateInventory(inventory, { version: 's049-v1' })` 校验 `extensions_r002` 的 schema、固定 hash、遗漏与跨原清单及维护项的重复路径，返回 58 个源条目。`s049-v1` 选中原52项、S048第53项和S049第54项，原路径、argv 与顺序保持。
++S049 阶段的 `runSuite()` 显式选择 `s049-v1`；当前主入口已显式选择 `s051-v1`。原 56-source 有序 fingerprint、maintenance hash 和 `extensions_r001` hash 保持冻结值，无参 `validateInventory(inventory)` 继续返回旧 56 加 S048 的 57 个源条目。`validateInventory(inventory, { version: 's049-v1' })` 校验 `extensions_r002` 的 schema、固定 hash、遗漏与跨原清单及维护项的重复路径，返回 58 个源条目。`s049-v1` 选中原52项、S048第53项和S049第54项，原路径、argv 与顺序保持。
+ 
+ `node tests/quality/check-runner.mjs` 独立验证上述规则，并实际创建非零、signal、timeout、缺可执行文件、缺依赖、缺 fixture 的子进程。`executeEntry` 保持原 120 秒默认 timeout，第三参数可显式传入 `{ timeoutMs }`，结果保留 exit、signal、error 和 error_code。`runRunnerTrace()` 是主 S049 入口调用的清单观察接口，四个清单负控逐个返回其实际对应谓词。S049 主入口的装载错误属于 execution_error，只有实际业务断言失败才能作为业务 RED。
+ 
+@@ -91,18 +97,18 @@
+ `executeEntry` 的显式第三参数具有最高优先级，`timeoutMs` 保持兼容，`maxBufferBytes` 可显式覆盖缓冲大小。结果记录实际采用的 execution_limits。维护检查观察真正传给 spawnSync 的参数，并执行 59 个合成子进程控制。旧 53 项逐一核对旧默认，新配置成功收齐 17MiB stdout，旧默认触发 ENOBUFS。显式 30ms 和 1KiB 分别验证 timeout/buffer 覆盖与失败传播，同时保留 exit 7 和 SIGTERM 检查。这些合成控制核对 Runner 机制，完整默认 54 项和新包 733 由主 Owner 实际执行。
+ 
+ 
+-## S050 当前入口、证据与重放
++## S050 阶段入口、证据与重放（历史 s050-v1）
+ 
+-S050 新版本 `s050-v1` 在旧54项后追加三个入口，默认选择57项；`s048-v1`/`s049-v1`、原56源清单、52/53/54顺序与S049执行限额保留。`validateInventory` 的历史默认仍为 `s048-v1`，主runner显式选择 `s050-v1`。新增 `s050-query-types` 只参与新版本。runner自检覆盖追加组的遗漏、换序、命令篡改和三个入口的子失败传播。
++S050 新版本 `s050-v1` 在旧54项后追加三个入口，默认选择57项；`s048-v1`/`s049-v1`、原56源清单、52/53/54顺序与S049执行限额保留。`validateInventory` 的历史默认仍为 `s048-v1`，S050阶段主runner显式选择 `s050-v1`；当前主runner为 `s051-v1`。新增 `s050-query-types` 只参与新版本。runner自检覆盖追加组的遗漏、换序、命令篡改和三个入口的子失败传播。
+ 
+ 在前端目录执行 `node tests/quality/s050-query-rebuild/check.mjs`、`node tests/quality/s050-query-observation/check.mjs`、`node tests/quality/s050-query-types/check.mjs`。第一入口覆盖冻结159函数、55兼容、7工具和4组合案，并重跑5个原fixture入口。第二入口直接消费60个冻结轨迹及5控制身份（含8次控制见证）：真实完整Select SFC隔离挂载，组件适配域、交集域及模型独立域分别判定，不能把组件事件适配等同模型全部identity。SDK/Store/UI/平台工具为显式mock，cascade-utils/componentUtils及新增内部helper按真实路径解析，未知import立即失败。每次挂载finally卸载、恢复descriptor、取消计时器并删除专属tmp。第三入口用TypeScript compiler API验证合法类型及只有目标契约非法的六个反例。stdout含argv、源码/fixture摘要、逐case结果及清理信息；不代表独立验收、浏览器视觉或服务器持久化。
+ 
+ 重放输入新增独立 `s050_frozen_inputs_r001`，绑定r002 Design/cases/source-trace和两份fixture的原始字节及全部290稳定身份。create-replay在源树及空候选树分别复算，失败非零；不重写冻结expected，不从原工作区挂载fixture。原S049 r005物化、依赖前提及后端预备字节边界继续适用。新增正式入口可在空重放树使用相同argv执行。
+ 
+ 
+-## S050 S048精确源绑定及默认维护控制
++## S050 S048精确源绑定及默认维护控制（历史阶段）
+ 
+-当前默认仍为57入口；S049原733轨迹里的 `S049-REGRESSION-S048/default` 会先实际执行23个源绑定维护控制，成功后继续原S04839案、184子轨迹及九演进拒绝。单独定向执行 `node tests/quality/s049-paste-reliability/check.mjs --case S049-REGRESSION-S048 --trace S049-REGRESSION-S048/default`；手工控制入口为 `node tests/quality/s049-paste-reliability/check-s048-source-binding.mjs`。控制模块导入本身不执行；原inventory、CLI、案例ID、argv、限额和290/733/57分母不变。23控制及两路由集成见证另行计数。
++本S050阶段默认为57入口（当前s051-v1为58）；S049原733轨迹里的 `S049-REGRESSION-S048/default` 会先实际执行23个源绑定维护控制，成功后继续原S04839案、184子轨迹及九演进拒绝。单独定向执行 `node tests/quality/s049-paste-reliability/check.mjs --case S049-REGRESSION-S048 --trace S049-REGRESSION-S048/default`；手工控制入口为 `node tests/quality/s049-paste-reliability/check-s048-source-binding.mjs`。控制模块导入本身不执行；原inventory、CLI、案例ID、argv、限额和290/733/57分母不变。23控制及两路由集成见证另行计数。
+ 
+ 实际维护解析器只识别唯一S048入口的原77f257…和获准e15344…两个raw字节版本。后一版本必须由固定演进record、原件、before manifest、patch和原授权出处核定，并从旧字节唯一插入helper行逐字节重建。record原始SHA固定，不允许通过重新格式化和改expected接受新字节。父registry/readback保持旧身份，observations分别记录parent_source和executed_source；source_refs只返回实际源码及其持久来源，临时变异目录不进入持久引用。
+ 
+--- /dev/null
++++ b/tests/bdd/readable_cards/de-quality-s052-tooling.md
+@@ -0,0 +1,57 @@
++# S052 辅助检查、退出见证与浏览器能力
++
++关联CR21–24/QAC09，以及后续QAC08/11维护责任。入口为[S052维护说明](../../../core/core-frontend/tests/quality/s052-tooling/README.md)，阶段进展只看[SP-007 Progress](../../../Dashboard/Artifacts/Stage-Plan-SP-007/Progress.md)。当前quality主runner是s051-v1默认58，S052独立工具未加入该inventory。原24CR/11QAC/7Sessions、20/24不变；本卡不关闭CR、S052、S053或父Goal。
++
++## 已采集证据的普通与优化检查
++
++**给定**维护者提供同一份实际events、CSV和明确资源/组件/mark选择表，文件格式与必要响应齐全。
++
++**当**用Python普通模式和-O检查请求/响应身份、完整保存读回树、mark窗口及CSV全部所需分组。
++
++**那么**合法固定证据退出0；可读但不成立的证据退出1；缺输入、坏JSON/必要结构或必需响应缺失退出2。capture错误与后续坏结构同时存在时先报输入2，不能被前面的业务失败遮住，也不能因-O删除assert而误报成功。具体业务判断不使用assert，拒绝原因须对应实际规则，任意非零不是保护通过。
++
++证据：[离线实现第三轮独立验证](../../../Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/offline-checker-r001/repair-r003/validation/review-r003.md)，工作区普通/-O与源码包隔离普通/-O四轮，每轮158次CLI。158不是新增158个产品场景；它只检查载荷与CSV，不证明真实UI、当前后端/数据库/权限。实际入口和输入选项见business子README。
++
++## 不同尺寸与严格RGBA
++
++**给定**两份受控截图输入，可能尺寸不同、同像素多通道变化、透明RGB或alpha变化。
++
++**当**上层显式调用comparePngFiles或comparePngBuffers。
++
++**那么**尺寸不同明确不可比较且不相等，different_pixels为null；同尺寸逐像素严格RGBA，透明RGB参与，多通道差在一个像素只计1；文件/解码异常可靠传播。该模块没有直接CLI，不因运行一个无main的模块就认为图片比较完成。
++
++证据：[图片有效合同独立验证](../../../Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/image-comparison-r001/effective-r002/validation-r001/review.md)，27项继承+3项边界=30项标准断言，另2项short_scanline/trailing_scanline_bytes只观察解码宽容，实际被库接受，不能计为已拒绝或guard pass。原29+3的30过2失败历史不回写。此处不证明任意坏PNG可拒绝、不可信上传安全或产品视觉正确。
++
++## ready之后自然7不能被外层绿色掩盖
++
++**给定**标准webServer已等到固定toy ready，实际请求成功，而同一个直接child随后自然退出7。
++
++**当**固定观察器记录同run/case/child的exit与close，应用gate和标准reporter读取该终态。
++
++**那么**ready只说明一度可服务；actual exit7仍为应用失败，gate将原passed收紧failed，最终CLI必须非零。只写gate文件但不向reporter返回收紧状态仍会外层绿，故敏感副本需检出这一传播缺口。原测量入口的CLI0保留原“采集完成”含义，不能当新必要见证通过。
++
++证据：[独立退出候选验证](../../../Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/builder-recovery-r001/exit-witness-contract-r001/validation-r001/review.md)。23/23记录反控属于合成记录判定；实际8条必要影响轨迹+1同A缺gate RED+1同A敏感副本共10次固定运行，3次CLI0/7次CLI1。不能把7个预期非零称成全体基础设施失败，也不能把3个零称成应用全通过。
++
++## Unknown与有界正常停止
++
++**给定**标准test可能failed/timedout/interrupted，或缺终态、组成员证据不足、观察器与组一起受到KILL影响。
++
++**当**gate读取实际可取得的记录并判定停止结果。
++
++**那么**缺/坏/错记录保留Unknown；原failed/timedout/interrupted保持；非零优先于TERM观察。正常无额外子孙的固定C案在直接child0、close及TERM观察后可有界成功，但full_group仍Unknown；leader0却组清理Unknown也不能提升为完整成功。不要从日志、PID消失或自限4秒退出补造raw SIGKILL、TERM发送者身份或group_empty。
++
++这仍是固定SHA Node toy维护合同。真实Java可能有不同TERM退出形态，当前候选不是任意命令管理器或真实JAR维护接入完成；后续Java策略/身份/停止观察另按匹配准入处理，不回改本toy原件。
++
++## 标准Chrome正控与具体错误身份反控
++
++**给定**标准browser/context/page fixtures、公开Chrome channel和任务自有HTTP页，正常身份及HTTP200错误身份页分开。
++
++**当**正常页真实点击0→1并截图，错误页由同一身份函数核验。
++
++**那么**正常页需精确marker、实际非空browser.version和可解码640×360 PNG原件/摘要；错误页实际marker=wrong-runtime-fixture，并由同函数拒绝为S052-SMOKE-IDENTITY_MISMATCH。缺浏览器/超时/断连不能冒充该负控。自有HTTP两案均关闭，标准框架执行结果不升级为全部OS后代/profile删除证明。
++
++证据：[Chrome两技术case独立验证](../../../Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-browser-r001/validation-r001/review.md)，实际Chrome158.0.8127.38/Playwright1.65.1，两case各一次passed，无重试/skip/全局错误；不是DataEase保存重开或CR21通过。保护口径为3786条记录/3785个不同路径，旧清单/报告不修改。
++
++## 原未完责任
++
++本卡没有新增或执行测试，没有创造npm script/runner分组，不重跑无变化矩阵。原56场景映射、真实业务维护入口/POM/spec、当前源码SDK/backend构建与私有H2/CSV字段映射、DEV49/已有SymbolicMap的数据库/Provider/权限缺口、S053完整diff与最终独立对账仍保留。仓库暂无统一自动BDD runner；这张卡是可追溯阅读投影，不能替代实际实现或验收。
+--- a/tests/bdd/README.md
++++ b/tests/bdd/README.md
+@@ -19,3 +19,4 @@
+ 当前仓库已有阅读卡，自动 BDD runner 与 case catalog 尚待项目提供。各确定性检查的实际结果和独立审查保留原证据层级。新增当前案例先进入对应合同或维护 gate，再同步本阅读层。
+ 
+ - [S051诊断成本与会话](readable_cards/de-quality-s051-diagnostic-cost.md) 对应CR-15/QAC-07及当前58入口扩展。
++- [S052辅助检查、退出见证与浏览器能力](readable_cards/de-quality-s052-tooling.md) 对应CR21–24/QAC09的独立维护入口与证据边界，不并入默认58或关闭Goal。

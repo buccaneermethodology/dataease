@@ -1,0 +1,205 @@
+{
+  "schema_version": "de_quality_s049_pre_review_v3",
+  "session_id": "DE-EXEC-S049",
+  "reviewer": "/root/s049_pre_review",
+  "role": "semantic",
+  "mode": "delta",
+  "review_round": 3,
+  "max_rounds": 3,
+  "remaining_rounds": 0,
+  "artifact_identity": "DE-EXEC-S049/design-r001",
+  "reviewed_at_utc": "2026-11-16T03:25:36.477295+00:00",
+  "card": {
+    "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/pre-review-package-r003/card.json",
+    "sha256": "77089a3127824a43ce52e9e3cf707f5ee3f5ad26b32d5152a55b73d9ffc6095f",
+    "validation": "pass"
+  },
+  "bound_artifacts": [
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/design-r003.md",
+      "sha256": "251f9f583a85b4e5d58b8561da8bb4a5c1af83ff4143ec3819544b109fd6604c"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/cases-r003.json",
+      "sha256": "cdbca41f97cd345f628f5958d46e4dae7ee6daca10c0f16c4eef7ad546c9e60c"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/source-trace-r003.json",
+      "sha256": "2483c36a66816ceac408a4a0e59908ba14cab46d1238b2267c190a219893b02b"
+    }
+  ],
+  "design_freeze_validity": {
+    "verdict": "PASS_WITH_MINOR_FIX",
+    "blocking_findings": [],
+    "minor_fix_ids": [
+      "S049-PR3-N01"
+    ],
+    "scope": "当前原义务及设计oracle，附两处argv机械修正及派生摘要读回"
+  },
+  "implementation_entry_readiness": {
+    "verdict": "READY_FOR_TEST_HARNESS_ONLY_WITH_MINOR_FIX",
+    "admission_granted": false,
+    "test_harness_only": {
+      "ready_candidate": true,
+      "target": "repo://dataease/SP-007/S049/test-harness",
+      "before_admission_binding": [
+        "原Designer完成两处argv窄机械修正并保留被审原字节",
+        "物化733trace/50fixture及全量argv确定性读回，argv_mismatches为空",
+        "真实修订摘要和原冻结oracle禁写域绑定到card/admission"
+      ]
+    },
+    "production": {
+      "ready": false,
+      "remaining_dependencies": [
+        "匹配测试阶段准入",
+        "在未修生产基线完成正式harness并取得可信业务RED",
+        "独立核对RED合同/输入/执行正常性/业务fingerprint",
+        "另给生产修改匹配准入"
+      ]
+    }
+  },
+  "prior_finding_resolutions": [
+    {
+      "id": "S049-PR2-F01",
+      "status": "resolved_at_design_level",
+      "evidence": "48原冲突逐ID独立比对全部消除，733trace/50fixture纯物化与7语义负控。",
+      "residual_minor": "S049-PR3-N01"
+    },
+    {
+      "id": "S049-PR2-F02",
+      "status": "resolved_at_design_level",
+      "evidence": "同owner保存事实变动且补偿持久文档实际变化时登记新mark，7轨迹独立政策回放支持；候选guard/coordinator未执行。"
+    }
+  ],
+  "findings": [
+    {
+      "id": "S049-PR3-N01",
+      "priority": "P3",
+      "blocking": false,
+      "classification": "mechanical_trace_argv_identity_cleanup",
+      "title": "两个no-op trace的argv仍引用旧after-W18 ID",
+      "source": {
+        "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/cases-r003.json",
+        "json_pointers": [
+          "/traces/66/argv/5",
+          "/traces/69/argv/5"
+        ]
+      },
+      "replacements": [
+        {
+          "json_pointer": "/traces/66/argv/5",
+          "actual": "S049-OWNER-UNMANAGED/after-W18",
+          "expected": "S049-OWNER-UNMANAGED/mark-noop"
+        },
+        {
+          "json_pointer": "/traces/69/argv/5",
+          "actual": "S049-OWNER-PREPARE-OFF/after-W18",
+          "expected": "S049-OWNER-PREPARE-OFF/snapshot-noop"
+        }
+      ],
+      "impact": "正式单trace CLI分派可能报未知ID。当前初态/步骤/oracle和trace自身ID已修正，未执行正式harness，不计业务RED。",
+      "oracle_or_product_behavior_changed": false,
+      "minimum_fix": [
+        "Design/control机械替换两字符串并保留当前被审原件。",
+        "重算materialized registry/cases及相关source/card/admission摘要。",
+        "733条argv全量读回，对S049通用入口逐项绑定case_id/trace.id，对代理入口核其独立合同。",
+        "复跑相同独立audit并显式断言argv_mismatches为空，不只看退出码。"
+      ],
+      "additional_semantic_review_round_required": false,
+      "human_approval_required": false,
+      "fix_owner": "原Designer，root/control绑定读回与匹配准入"
+    }
+  ],
+  "blocking_finding_ids": [],
+  "nonblocking_finding_ids": [
+    "S049-PR3-N01"
+  ],
+  "coverage": {
+    "old_48_conflicts_independently_resolved": 48,
+    "case_ids_preserved": 89,
+    "materialized_traces": 733,
+    "materialized_fixtures": 50,
+    "formal_traces_executed": 0,
+    "semantic_negative_controls": 7,
+    "policy_probe_rows": 7,
+    "parent_delta_refs_sha_matched": 49,
+    "current_delta_refs_sha_matched": 19,
+    "candidate_paths_sha_matched": 41,
+    "resource_slots_inherited_unchanged": 147,
+    "c2_evolution_inherited_unchanged": 50,
+    "canonical_argv_minor_mismatches": 2
+  },
+  "materialized_hashes": {
+    "registry": "55807e3fdf2e37f71856761077a286698105fb539c2285d604bc30409517669a",
+    "fixtures": "4f4e6fec08bc84ef2b8801f203c89d9a68ca9533c74ff7524f148ad0f2b95def"
+  },
+  "evidence": [
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/pre-review-output-r003/independent-audit-r003.py",
+      "sha256": "34effe82bcc850cf83e013b422984ce050e2c8a399099e2ca4beaf729c63e4e9"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/pre-review-output-r003/independent-audit-result-r003.json",
+      "sha256": "c8b77d646314dedd82401bce5938ccf4989b2aa0a052a3e36fb276cc78007117"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/pre-review-output-r003/compensation-policy-probe-r003.mjs",
+      "sha256": "18b602130f13c52d9b2b118a00f1c01b0281340174b1a4018b59d1c1a8906bc3"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/pre-review-output-r003/compensation-policy-result-r003.json",
+      "sha256": "80966c515c9455350e43ded30d29f12c4374dfe4d86b30cc2315472d6b9c61a8"
+    }
+  ],
+  "policy_boundaries": {
+    "candidate_guard_or_coordinator_executed": false,
+    "natural_sync_http_interleaving_proven": false,
+    "ack_after_compensation_digest_protection_retained": true,
+    "observable_save_facts_preserved_in_probe": true,
+    "hidden_sent_seq_future_implementation_requires_formal_verification": true
+  },
+  "builder_write_exclusions_required": [
+    "当前冻结design/cases/source-trace及机械修订后版本",
+    "materialize-r003与共享fixture/steps/expected oracle",
+    "继承cases-r002及历史冻结cases/RED/报告/原期望",
+    "pre-review各轮报告/findings/证据",
+    "测试阶段全部生产源码与台账"
+  ],
+  "regression_and_authority_preserved": {
+    "cr_denominator": 24,
+    "qac_denominator": 11,
+    "sessions": 7,
+    "prior_closed_CR_count": 10,
+    "prior_closed_QAC": [
+      "QAC-02"
+    ],
+    "S048_cases": 39,
+    "S048_traces": 184,
+    "current_entries": 53,
+    "original_prefix": 52,
+    "owner_cases": 40,
+    "shape_cases": 7,
+    "evolution_cases": 9,
+    "negative_controls": 4,
+    "DEV49_and_original_deferred_boundaries": true
+  },
+  "new_human_decisions_required": [],
+  "not_executed": [
+    {
+      "scope": "正式733轨迹及生产candidate",
+      "reason": "本轮冻结设计与政策核验，harness及candidate尚未实现。"
+    },
+    {
+      "scope": "全部原回归/浏览器/SDK实例/GPU/持久化保存重开/真实权限/数据库/DEV49",
+      "reason": "本轮只做两项设计delta与受控真实模块政策回放，原验证责任保持。"
+    }
+  ],
+  "review_budget_note": "同一设计身份3/3已用。N01仅确定性机械修正与全量读回，无第4轮语义审查。后续实现独立Validation另履职责。",
+  "write_scope_observed": [
+    "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/pre-review-r003.md",
+    "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/pre-review-findings-r003.json",
+    "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/pre-review-output-r003/"
+  ],
+  "production_existing_tests_frozen_contracts_dashboard_modified": false,
+  "claim_ceiling": "独立设计最后Delta核验及测试阶段准备候选，附明确机械修正条件。未授生产准入，未执行正式GREEN，未关闭CR/QAC/S049或Goal。"
+}

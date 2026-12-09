@@ -6,11 +6,20 @@ import DeIndicator from '@/custom-component/indicator/DeIndicator.vue'
 import DeRichTextView from '@/custom-component/rich-text/DeRichTextView.vue'
 import DePictureGroup from '@/custom-component/picture-group/Component.vue'
 import chartViewManager from '@/views/chart/components/js/panel'
+import { filterPasteRendererFamily } from '@/custom-component/filter-copy/mvp-filter-paste-capability'
+import {
+  createFilterPasteCleanupScope,
+  mergeFilterPasteCleanupReports,
+  retireFilterPasteHandle,
+  runFilterPasteRetirement,
+  type CleanupScope
+} from '@/custom-component/filter-copy/mvp-filter-paste-cleanup'
 import type {
   PasteBinding,
   PreparedQuery,
   PasteReady,
-  FilterPasteRendererPublic
+  FilterPasteRendererPublic,
+  PreparedFilterPaste
 } from '@/custom-component/filter-copy/mvp-chart-filter-paste'
 
 const props = defineProps({
@@ -42,30 +51,45 @@ const renderer = computed(() => {
     inputs.value.view.render,
     inputs.value.view.type
   )?.library
-  return ['g2', 'l7', 'l7plot'].includes(library)
-    ? ChartComponentG2Plot
-    : library === 's2'
-    ? ChartComponentS2
-    : library === 'indicator'
-    ? DeIndicator
-    : library === 'rich-text'
-    ? DeRichTextView
-    : library === 'picture-group'
-    ? DePictureGroup
-    : null
+  const family = filterPasteRendererFamily(library)
+  const components = {
+    g2: ChartComponentG2Plot,
+    s2: ChartComponentS2,
+    indicator: DeIndicator,
+    'rich-text': DeRichTextView,
+    'picture-group': DePictureGroup
+  }
+  return family ? components[family] : null
 })
 let alive = true
 let renderError = false
 let rejectRender: (() => void) | null = null
+type RenderPreparation = { settlement: CleanupScope; timer: CleanupScope }
+const renderPreparations = new Set<RenderPreparation>()
+const retireRenderPreparation = (cleanup: RenderPreparation, settled = false) => {
+  renderPreparations.delete(cleanup)
+  const settlement = cleanup.settlement.dispose()
+  // 结算 callback 持续失败时，原 deadline 仍负责有界结束等待。
+  return mergeFilterPasteCleanupReports([
+    settlement,
+    settled ? cleanup.timer.dispose() : cleanup.timer.report()
+  ])
+}
+const retireRenderPreparations = () => {
+  rejectRender = null
+  Array.from(renderPreparations).forEach(cleanup => retireRenderPreparation(cleanup))
+}
 onErrorCaptured(() => {
   if (inputs.value.phase === 'active') return
   renderError = true
-  rejectRender?.()
+  retireRenderPreparations()
   return false
 })
 const forward = (name, ...args) => {
   if (alive && inputs.value.phase === 'active') emit(name, ...args)
 }
+const retireHandle = (handle: PreparedFilterPaste) =>
+  runFilterPasteRetirement(handle, () => retireFilterPasteHandle(handle))
 const prepareFilterPaste: FilterPasteRendererPublic['prepareFilterPaste'] = async (
   input: PreparedQuery,
   binding: PasteBinding,
@@ -74,25 +98,34 @@ const prepareFilterPaste: FilterPasteRendererPublic['prepareFilterPaste'] = asyn
   if (renderError) return { ok: false, reason: 'paste_render_failed' }
   if (!alive || !renderer.value || !component.value?.prepareFilterPaste)
     return { ok: false, reason: 'preparation_unavailable' }
-  let timer
+  const cleanup: RenderPreparation = {
+    settlement: createFilterPasteCleanupScope(),
+    timer: createFilterPasteCleanupScope()
+  }
+  let rejectPreparation: (() => void) | null = null
   let abandoned = false
   const failure = new Promise<PasteReady>(resolve => {
-    rejectRender = () => resolve({ ok: false, reason: 'paste_render_failed' })
+    const reject = () => resolve({ ok: false, reason: 'paste_render_failed' })
+    rejectRender = reject
+    rejectPreparation = reject
+    cleanup.settlement.add('renderer:render-error-reject', () => reject())
     const library = chartViewManager.getChartView(
       inputs.value.view.render,
       inputs.value.view.type
     )?.library
-    timer = setTimeout(
+    const timer = setTimeout(
       () => resolve({ ok: false, reason: 'paste_timeout' }),
       ['l7', 'l7plot'].includes(library) ? 32000 : 12000
     )
+    cleanup.timer.add('renderer:race-timer', () => clearTimeout(timer))
   })
+  renderPreparations.add(cleanup)
   try {
     const preparation = component.value
       .prepareFilterPaste(input, binding, () => alive && !renderError && isCurrent())
       .then(result => {
         if (result.ok === true && (abandoned || renderError || !alive || !isCurrent())) {
-          result.handle.dispose()
+          retireHandle(result.handle)
           return { ok: false as const, reason: 'paste_render_failed' }
         }
         return result
@@ -100,20 +133,21 @@ const prepareFilterPaste: FilterPasteRendererPublic['prepareFilterPaste'] = asyn
     const result = await Promise.race([preparation, failure])
     if (result.ok !== true) abandoned = true
     if (renderError || !alive || !isCurrent()) {
-      if (result.ok === true) result.handle.dispose()
+      if (result.ok === true) retireHandle(result.handle)
       return { ok: false, reason: 'paste_render_failed' }
     }
     return result
   } catch {
     return { ok: false, reason: 'paste_render_failed' }
   } finally {
-    clearTimeout(timer)
-    rejectRender = null
+    if (rejectRender === rejectPreparation) rejectRender = null
+    rejectPreparation = null
+    retireRenderPreparation(cleanup, true)
   }
 }
 onBeforeUnmount(() => {
   alive = false
-  rejectRender?.()
+  retireRenderPreparations()
 })
 defineExpose({ component, prepareFilterPaste })
 </script>

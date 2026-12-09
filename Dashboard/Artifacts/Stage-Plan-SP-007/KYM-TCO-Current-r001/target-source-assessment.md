@@ -1,0 +1,3 @@
+# 长期目标来源补充判断
+
+原空Profile方案依据不完整：source-request.md第30行明确“新增长期方向”，第34行明确持续用户价值，独立审查者亦核此满足技能的长期Target门槛。因此以原文标签与目的建立候选Target，将两条原始价值要求分开。此判断依据原用户已批准计划的长期方向，不因CLI强制Profile而造目标。原无Profile草稿与阻断保留历史；不缩减原24/11/7，不将2条价值要求当任务完成分母。Profile为non_executable_vision_profile，只盘点本Goal贡献子集，完整BI仍未穷尽。

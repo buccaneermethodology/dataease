@@ -1,0 +1,25 @@
+--- baseline/core/core-frontend/tests/quality/s049-paste-reliability/c2-current.mjs
++++ candidate/core/core-frontend/tests/quality/s049-paste-reliability/c2-current.mjs
+@@ -44,8 +44,11 @@
+     plans.push({
+       id: 'c2-local-before-invoke',
+       path: sourcePath + 'views/components/ChartComponentG2Plot.vue',
+-      anchor: 'chart.destroy()',
+-      producer_roles: ['chart:sdk'],
++      anchor: 'destroy.call(instance)',
++      producer_roles: ['chart:map-refresh:'],
++      producer_role_suffix: ':sdk',
++      requireUniqueCallback: true,
++      requireExactAnchor: true,
+       beforeVendorEntry: true,
+       throws: scenario.startsWith('persistent') ? 'always' : 1
+     })
+@@ -176,7 +179,7 @@
+         ? ['g2:sdk']
+         : historical.owner
+         ? ['chart:sdk']
+-        : ['map:resource:', 'chart:sdk'],
++        : ['map:resource:', 'chart:map-refresh:', 'chart:sdk'],
+       { target_bindings: sdkBindings }
+     )
+     const cleanupReport = reportObservation.item

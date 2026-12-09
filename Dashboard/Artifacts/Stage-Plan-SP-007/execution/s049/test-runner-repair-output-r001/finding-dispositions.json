@@ -1,0 +1,27 @@
+{
+  "schema_version": "s049_runner_finding_dispositions_v1",
+  "scope_delta": [],
+  "items": [
+    {
+      "finding_id": "S049-RV1-F01",
+      "status": "implemented_candidate_pending_independent_delta",
+      "root_cause": "旧s048返回分支位于新扩展校验之前，已存在的新扩展被跳过",
+      "implementation": "只在真实旧输入缺extensions_r002时保留旧直接返回；已存在扩展先统一核验，成功后按调用版本返回57或58",
+      "red": "red-results.json与logs/red-legacy.stdout",
+      "same_identity_after": "logs/green-legacy-original-counterexamples.stdout",
+      "prevention": "15类变异逐一覆盖无参、显式s048-v1、显式s049-v1；另覆盖缺r002旧输入兼容与新输入缺失拒绝、未知version",
+      "residual": "等待独立Delta复验；完整54/733继续待证"
+    },
+    {
+      "finding_id": "S049-RV1-F02",
+      "status": "implemented_candidate_pending_independent_delta",
+      "root_cause": "两个模块顶层guard直接realpathSync读取stdin占位-，导入阶段抛ENOENT",
+      "implementation": "run导出isDirectExecution并由两个模块共用，明确处理空入口/标准输入占位/不存在路径并保留file与symlink的realpath判定",
+      "red": "red-results.json与logs/red-stdin-*.stderr、red-isolated-check-runner.stderr",
+      "same_identity_after": "logs/green-stdin-*.stdout",
+      "prevention": "12实际导入组合观测导出/唯一stdout/临时创建调用0/子进程调用0；原树和隔离副本保留CLI实际执行",
+      "family_audit": "entry-guard-family.json穷举8路径，两个模块入口复用同helper，Python标准入口/C2 CLI-only/JSON与README边界明示",
+      "residual": "主check同型提示已交主Owner，当前包固定其原r002字节；其后续修改不进入本修复包"
+    }
+  ]
+}

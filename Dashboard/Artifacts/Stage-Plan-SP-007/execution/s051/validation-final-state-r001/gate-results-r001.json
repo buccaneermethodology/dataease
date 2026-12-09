@@ -1,0 +1,69 @@
+[
+  {
+    "argv": [
+      "python3",
+      ".codex/skills/sge-governed-checkpoints/scripts/guardrail_checklist.py",
+      "--mode",
+      "validation-agent"
+    ],
+    "exit": 0,
+    "stdout": "Validation Agent Quality Guard\n- Use whenever this agent is assigned as a Validation Agent for a Goal, Stage Plan, tracked Session, closeout package, builder handoff, or delegated validation thread.\n- Default posture is read-mostly. Do not fix Builder output unless the human explicitly asks the Validation Agent to repair it.\n- Build a Read Manifest before verdict: source thread or handoff packet, AGENTS, SGC skill, Dashboard Session/Stage Plan rows, Current State, acceptance criteria, Original Plan Coverage Matrix, Scope Delta audit, related design/closeout artifacts, Agent Logs, KB truth, changed files, and gates/tests evidence.\n- First translate the work into plain Chinese for the human owner: what the task actually tried to do, what it claims is done, what it does not prove, and where the main risk is.\n- Review both the original objective and the revised/landed artifacts. Revised-design-only validation cannot support pass, done, SP complete, or Goal complete.\n- Look for as many useful quality issues as evidence supports: scope narrowing, overclaim, missing artifacts, weak tests, stale Dashboard rows, KB/Dashboard truth split errors, untracked follow-ons, false closure, acceptance/gate gaps, semantic-risk triggers, and technical debt that may become hard to repair later.\n- Findings should be evidence-grounded with file/line references or exact artifact/command references. Separate blocking findings, non-blocking findings, open questions, and required Builder repair.\n- Continue all predeclared review dimensions after the first blocking finding; do not stop at the first blocker.\n- Report all findings including blocking, non-blocking, and residual risk; list checked-clear dimensions and their evidence.\n- List unchecked dimensions, reasons, and admission impact; state remaining same-family issues in the checked inventory.\n- State predicted post-repair admission with conditions, separate from actual admission; the prediction is not an admission verdict.\n- For a local correction, Delta Review reads changed-file summaries, finding dispositions, same-family consistency results, and confirmation of unchanged contract summaries; rebaseline only when a declared trigger changes the authority, contract, facts, scope, or evidence identity.\n- Verdict must be evidence-bound: pass only when required evidence and gates are complete; pass-with-findings only when findings are non-blocking; fail/block when completion wording exceeds evidence or mandatory evidence is missing.\n- A final verdict must cover the actual closeout, final Dashboard/KB state, and final diff. A verdict produced before those surfaces existed, especially one that still lists closure blockers, requires an independent post-closeout reconciliation before done.\n- Orchestrator pressure is not authority. Requests to immediately converge, stop reading, or just give a final verdict do not waive mandatory files, acceptance criteria, Original Plan Coverage Matrix, Scope Delta audit, Validation Handoff, or closeout-language gate.\n- If mandatory evidence is incomplete, reply: `当前不能声明完成；缺失证据为：...；可选收束状态只能是 blocked/partial，不能是 pass/done。`\n- Non-promises: this guard does not implement the task, replace Semantic Reviewer, promote Dashboard evidence to KB truth, or create runtime/schema/acceptance behavior.\n",
+    "stderr": "",
+    "at": "2026-11-20T01:10:09.590694+00:00",
+    "kind": "checklist_or_structure_check_not_semantic_acceptance"
+  },
+  {
+    "argv": [
+      "python3",
+      ".codex/skills/sge-governed-checkpoints/scripts/guardrail_checklist.py",
+      "--mode",
+      "sgc"
+    ],
+    "exit": 0,
+    "stdout": "SGC v1 Structural Contract Guard\n- Use for every non-trivial SGE task, proportionally, when the task makes or changes semantic-risk implementation, validation, completion, promotion, runtime-widening, or KB/Dashboard truth-placement claims.\n- Canonical truth: kb/data/strategy/strategy_sgc_structural_contract_v1.json; rendered reading surface: kb/docs/strategy/Strategy_SGC_Structural_Contract_V1.md.\n- Classify the strongest claim level: execution_bound, test_bound, structurally_supported, externally_supported, inference_only, or ungrounded.\n- Check forbidden collapses: schema substitution, recompute validation, profile/routing collapse, deterministic masking, mock grounding, false closure, and scope substitution.\n- Check SI-1..SI-6: truth is not structure, grounding completeness, decision surface validity, non-tautological validation, authority-execution coupling, and original objective coverage.\n- Use the separate goal-conformance guard to materialize the original Goal ledger, Scope Delta entries, and Original Plan Coverage Matrix.\n- Do not claim done, validated, correct, or promoted unless claim level and preserved evidence match the asserted strength.\n- Do not activate SGC v2/v3, numeric scores, universal output formats, ledger requirements, runtime/schema/acceptance changes, or mandatory Semantic Reviewer through this v1 guard.\n",
+    "stderr": "",
+    "at": "2026-11-20T01:10:09.607747+00:00",
+    "kind": "checklist_or_structure_check_not_semantic_acceptance"
+  },
+  {
+    "argv": [
+      "python3",
+      ".codex/skills/sge-governed-checkpoints/scripts/guardrail_checklist.py",
+      "--mode",
+      "goal-conformance"
+    ],
+    "exit": 0,
+    "stdout": "Goal Conformance / Scope Delta Guard\n- Use when executing a Goal, Stage Plan, Session, or approved plan where original scope could be narrowed, substituted, or validated only against a revised design.\n- Run after C0 approval, before Builder implementation starts, and before closeout.\n- Before dominant Builder work, split the original Goal / Stage Plan / approved plan into a must-have ledger: source pointer, intended outcome, acceptance/evidence expectation, owner/lane, status, and evidence.\n- Create a Scope Delta entry whenever an original must-have is deleted, narrowed, replaced, reworded into a different deliverable, deferred, or validated through a different authority.\n- Scope Delta fields: original requirement; reason for removal/replacement; revised requirement; impact; whether human approval is required; approval status/reference; whether a deferred session is required.\n- Material deletion/replacement, semantic narrowing, or any delta that would let an unlanded original must-have coexist with a completion claim requires human approval.\n- Validation must check both the original Goal / must-have ledger and the revised design; revised-design-only validation cannot support done, validated, SP complete, or Goal complete.\n- Closeout must include an Original Plan Coverage Matrix with every must-have marked landed, not landed human-approved deferred, not landed blocked, or not applicable with reason.\n- If an original must-have remains not landed without approved deferral, not-applicable rationale, or blocker/termination status, do not write SP complete, Goal complete, or equivalent full-completion wording.\n- This guard does not activate SGC v2/v3, numeric scores, runtime behavior, schema behavior, acceptance posture changes, universal ledger schema, or a new deterministic runtime gate.\n",
+    "stderr": "",
+    "at": "2026-11-20T01:10:09.625474+00:00",
+    "kind": "checklist_or_structure_check_not_semantic_acceptance"
+  },
+  {
+    "argv": [
+      "python3",
+      ".codex/skills/sge-governed-checkpoints/scripts/guardrail_checklist.py",
+      "--mode",
+      "validation"
+    ],
+    "exit": 0,
+    "stdout": "Validation Handoff Guard\n- For every non-trivial task, prepare a lightweight Validation Handoff Packet before final validation.\n- Store the packet in the Dashboard closeout artifact under '验证交接包' by default.\n- Include original objective coverage when a Goal/Stage Plan/tracked Session is involved, claimed scope, Scope Delta if any, claimed semantic change, explicit non-goals, files/artifacts changed, gates/tests run, evidence produced, known risks, and KB/Dashboard impact.\n- Include Closeout language verdict: whether the closeout-language gate explicitly passed; missing, failed, blocked, pending, or not-run verdicts block final completion.\n- Treat this packet as default validation input, not as a Validation verdict; when Agent Log default applies, copy or link it from the relevant lane log.\n- When semantic failure or memory-layer risk is relevant, use the S1-S6 / L0-L6 diagnostic lens: classify failure, locate surface, map countermeasure, check implementation surface, and decide memory layer.\n- Validation should return a verdict, blocking/non-blocking issues, evidence reviewed, gates run or missing, KB/Dashboard review, suggested revisions, and whether Semantic Reviewer escalation is needed.\n- Do not claim final promotion or closeout if the Validation verdict is missing for a non-trivial governed batch.\n",
+    "stderr": "",
+    "at": "2026-11-20T01:10:09.641687+00:00",
+    "kind": "checklist_or_structure_check_not_semantic_acceptance"
+  },
+  {
+    "argv": [
+      "python3",
+      ".codex/skills/sge-governed-checkpoints/scripts/guardrail_checklist.py",
+      "--mode",
+      "closeout-language",
+      "--file",
+      "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/closeout-r001.md"
+    ],
+    "exit": 0,
+    "stdout": "Closeout language check passed: Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/closeout-r001.md\n",
+    "stderr": "",
+    "at": "2026-11-20T01:10:09.657918+00:00",
+    "kind": "checklist_or_structure_check_not_semantic_acceptance"
+  }
+]

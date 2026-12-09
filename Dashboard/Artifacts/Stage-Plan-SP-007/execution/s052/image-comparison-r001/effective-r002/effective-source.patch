@@ -1,0 +1,88 @@
+--- Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/image-comparison-r001/effective-r002/before/README.md
++++ core/core-frontend/tests/quality/s052-tooling/image/README.md
+@@ -1,9 +1,21 @@
+-# 严格RGBA图片比较：当前为部分候选
++# 受控测试截图的严格RGBA图片比较
+ 
+-comparePngBuffers和comparePngFiles使用锁定pngjs7.0.0解码。尺寸不同明确same_dimensions=false、comparable=false、equal=false、different_pixels=null；同尺寸逐像素比较RGBA，透明RGB和alpha也参与，不使用视觉容差。文件读取和解码异常直接传播。接口返回sizes，仅说明两图尺寸，不把它当业务结果。
++comparePngBuffers和comparePngFiles复用锁定pngjs7.0.0解码。尺寸不同明确same_dimensions=false、comparable=false、equal=false、different_pixels=null；同尺寸逐像素比较RGBA，多通道变化在一个像素只计1。透明RGB和alpha都参与，不合成背景、不归一化或使用视觉容差。文件读取/库报告的解码异常直接传播。接口返回sizes便于诊断。
+ 
+-当前运行：node --test --test-reporter=tap core/core-frontend/tests/quality/s052-tooling/image/compare-png.test.mjs（仓库根目录）。fixture为本目录独立副本，运行不读Dashboard/旧MVP。依赖在父独立private包，使用npm-shrinkwrap固定；本次依赖已安装，不下载浏览器或运行服务。
++仓库根目录运行维护断言：
+ 
+-**目前该命令故意保留当前合同的2个真实失败，不能作为已全绿维护入口。** 原29案加3边界=32测试，实际30通过/2失败，0 skip/todo。short_scanline和trailing_scanline_bytes的must-reject断言未改，但库接受它们。这个小函数不是PNG格式验证器；同步库宽容不能由比较输出形态守卫识别。旧尺寸含混问题的新结果已明确不相等；没有接入默认58调度或修改历史脚本。
++```sh
++node --test --test-reporter=tap core/core-frontend/tests/quality/s052-tooling/image/compare-png.test.mjs
++```
+ 
+-两例原义务来源正由独立设计修正处理，未生效前保留失败和当前未完成，不悄悄改oracle。成熟库解析、CRC/filter等职责不在本项目重写。当前不能声明CR23/S052/Goal完成，也没有验证真实截图或页面。
++独立观察已知解码宽容（不计为断言通过）：
++
++```sh
++node core/core-frontend/tests/quality/s052-tooling/image/observe-decoder-tolerance.mjs
++```
++
++27条继承断言加3项边界，共30项必需测试。原29个身份及fixture全部保留，其中short_scanline/trailing_scanline_bytes两个Agent自研格式拒绝派生项，经独立来源审查与已授权成熟工具重规划显式退役为宽容性观察。**原29+3全跑的30过2失败、旧合同和完整源码保留在Dashboard的image-comparison-r001，不回写成原合同通过。** 新维护断言不把两个观察计为已拒绝；它们仍读取原字节记录实际解码结果。
++
++已知限制：该版本库会接受这两份像素数据长度损坏输入，并返回正常形态RGBA。小函数不是通用PNG合法性验证器，不用于不可信上传文件校验。错误保护覆盖缺文件、签名、CRC、chunk截断、缺IHDR/IEND、错误filter和无效zlib等固定代表例；不宣称任意坏PNG都能拒绝或其他成熟库都存在同样限制。
++
++运行只读本目录fixture，依赖父private包及其标准npm-shrinkwrap，不读旧MVP或Dashboard。无浏览器/服务。当前尚未接入默认58入口，未验证实际页面截图、全维护场景或产品；CR23/S052/Goal不由本目录测试通过自动关闭。
+--- Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/image-comparison-r001/effective-r002/before/compare-png.test.mjs
++++ core/core-frontend/tests/quality/s052-tooling/image/compare-png.test.mjs
+@@ -31,7 +31,10 @@
+   return [encode(input.a_rgba), encode(input.b_rgba)]
+ }
+ 
+-for (const item of inputs.cases) {
++// Two retired parser-validation promises remain separate runtime observations.
++// Their original failing assertions and inputs are preserved in the evidence package.
++const observationIds = new Set(inputs.observation_case_ids)
++for (const item of inputs.cases.filter(row => !observationIds.has(row.case_id))) {
+   test(item.case_id, () => {
+     const fixture = entries.get(item.case_id)
+     if (!fixture) {
+@@ -52,6 +55,7 @@
+       const compare = () => comparePngFiles(join(dir, 'before.png'), join(dir, 'after.png'))
+       if (item.oracle.read_or_decode_must_reject) {
+         assert.throws(compare)
++        assert.throws(() => comparePngFiles(join(dir, 'after.png'), join(dir, 'before.png')))
+       } else {
+         const result = compare()
+         for (const [key, expected] of Object.entries(item.oracle)) assert.deepEqual(result[key], expected)
+--- Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/image-comparison-r001/effective-r002/before/fixtures.json
++++ core/core-frontend/tests/quality/s052-tooling/image/fixtures.json
+@@ -1296,5 +1296,9 @@
+         }
+       }
+     }
++  ],
++  "observation_case_ids": [
++    "S052-PNG-LIB-ERROR/short_scanline",
++    "S052-PNG-LIB-ERROR/trailing_scanline_bytes"
+   ]
+ }
+--- /dev/null
++++ core/core-frontend/tests/quality/s052-tooling/image/observe-decoder-tolerance.mjs
+@@ -0,0 +1,22 @@
++import { readFileSync } from 'node:fs'
++import { PNG } from 'pngjs'
++
++// Observations of known decoder tolerance, not rejection assertions or test passes.
++const inputs = JSON.parse(readFileSync(new URL('./fixtures.json', import.meta.url), 'utf8'))
++const observations = inputs.observation_case_ids.map(caseId => {
++  const { fixture } = inputs.fixture_entries.find(row => row.case_id === caseId)
++  const bytes = Buffer.from(fixture.files['after.png'].content, 'base64')
++  try {
++    const image = PNG.sync.read(bytes, { checkCRC: true })
++    return { case_id: caseId, outcome: 'accepted_by_decoder', width: image.width,
++      height: image.height, rgba_bytes: image.data.length, rejection_proven: false }
++  } catch (error) {
++    return { case_id: caseId, outcome: 'rejected_by_decoder', message: error.message,
++      rejection_proven: true }
++  }
++})
++process.stdout.write(JSON.stringify({
++  kind: 'decoder_tolerance_observations', observations,
++  counted_as_guard_passes: false,
++  claim_ceiling: 'Only the recorded inputs; no general PNG validity or product claim'
++}, null, 2) + '\n')

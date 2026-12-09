@@ -1,0 +1,188 @@
+{
+  "schema_version": "s049_runner_independent_validation_v1",
+  "reviewer": "/root/s049_validator",
+  "reviewed_at": "2026-11-16T06:53:32.574978+00:00",
+  "mode": "full_baseline",
+  "verdict": "partial",
+  "verdict_zh": "部分核验成立，两个Runner候选问题需修复，完整阶段保留待证",
+  "candidate_scope_paths": [
+    "core/core-frontend/tests/quality/inventory-r001.json",
+    "core/core-frontend/tests/quality/run.mjs",
+    "core/core-frontend/tests/quality/check-runner.mjs",
+    "core/core-frontend/tests/quality/replay-inputs-r001.json",
+    "core/core-frontend/tests/quality/create-replay.py",
+    "core/core-frontend/tests/quality/README.md",
+    "core/core-frontend/tests/c2-refresh-disposal/check.mjs",
+    "core/core-frontend/tests/c2-refresh-disposal/README.md"
+  ],
+  "candidate_archive_sha256": "63abc4134b254dbb5d6d22ea2741ec8bae860ff96b7744f0f51b1e71e9f68615",
+  "findings": [
+    {
+      "id": "S049-RV1-F01",
+      "severity": "P2",
+      "blocking": true,
+      "scope": "runner8",
+      "kind": "current_contract_violation",
+      "title": "旧无参调用跳过已存在新扩展核验",
+      "locations": [
+        {
+          "path": "core/core-frontend/tests/quality/run.mjs",
+          "line": 46
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/design-r002.md",
+          "line": 103
+        }
+      ],
+      "evidence_refs": [
+        "legacy-extension-negative-r001.json"
+      ],
+      "observed": "未知schema、hash漂移及重复路径3种变异均由无参调用接受并返回57，显式s049-v1全部拒绝",
+      "expected": "旧调用维持57条返回，同时核验存在的extensions_r002。真实旧输入未含r002继续兼容",
+      "repair": "统一已存在新扩展的schema/hash/重复检查，保留两版本返回契约，增加无参及显式真实变异负控",
+      "same_family_inventory": [
+        "s048-v1",
+        "s049-v1"
+      ],
+      "same_family_residual": "旧返回分支漏核验，显式新返回分支的检查已有效",
+      "authority": "design-r002:103以及design-r003继承runner兼容设计",
+      "closed": false
+    },
+    {
+      "id": "S049-RV1-F02",
+      "severity": "P2",
+      "blocking": true,
+      "scope": "runner8",
+      "kind": "import_contract_failure",
+      "title": "Node标准输入导入触发realpathSync异常",
+      "locations": [
+        {
+          "path": "core/core-frontend/tests/quality/run.mjs",
+          "line": 184
+        },
+        {
+          "path": "core/core-frontend/tests/quality/check-runner.mjs",
+          "line": 236
+        }
+      ],
+      "evidence_refs": [
+        "import-modes-r001.json",
+        "entry-guard-family-r001.json"
+      ],
+      "observed": "node --input-type=module - 从/private/tmp导入run/check-runner均exit1，ENOENT /private/tmp/-。独立副本关闭run的guard后仍在check-runner的guard失败",
+      "expected": "可导入导出正常求值，stdin/eval/文件导入不触发直接执行入口",
+      "repair": "两处入口判定对stdin/不存在的调用者路径安全，保留文件和符号链接CLI，增加实际stdin导入检查",
+      "same_family_inventory": [
+        "run.mjs:184",
+        "check-runner.mjs:236",
+        "create-replay.py:107",
+        "c2-refresh-disposal/check.mjs:CLI-only",
+        "其他JSON/README无执行入口"
+      ],
+      "same_family_residual": "当前主lane check.mjs:183有同型guard，已作来源提示，原冻结包保留",
+      "baseline_note": "run.mjs guard基线已有，本轮check-runner新增可导入导出用途并复制同型guard",
+      "closed": false
+    }
+  ],
+  "integration_gaps": [
+    {
+      "id": "S049-RV1-G01",
+      "scope": "full_s049_integration",
+      "blocking_full_stage": true,
+      "runner8_code_blocker": false,
+      "owner": "主/资源lane",
+      "title": "r002当前C2全86条执行错误",
+      "observed": {
+        "mapping_count": 50,
+        "trace_count": 86,
+        "execution_errors": 86,
+        "behavior_not_observed": 86,
+        "exit": 1
+      },
+      "root_observation": "TypeError: (0 , pinia_1.createPinia) is not a function",
+      "evidence_refs": [
+        "logs/current-c2.stdout",
+        "replay-integrity-r001.json"
+      ],
+      "repair": "修复真实装载依赖，冻结新包后独立重放，保留r002失败"
+    },
+    {
+      "id": "S049-RV1-G02",
+      "scope": "full_s049_integration",
+      "blocking_full_stage": true,
+      "runner8_code_blocker": false,
+      "owner": "主Orchestrator",
+      "title": "真实默认54与完整733统一证据尚待整合",
+      "observed": "本轮54合成实际子进程仅证明清单/顺序/失败聚合，真实quality组2/2及版本/4负控通过",
+      "repair": "完整稳定包执行正式54/733并独立核对，再绑定收尾"
+    }
+  ],
+  "nonblocking_findings": [
+    {
+      "id": "S049-RV1-N01",
+      "title": "台账delivery_state停留在S049设计尚无准入",
+      "locations": [
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/findings-ledger.json",
+          "json_pointer": "/delivery_state"
+        }
+      ],
+      "impact": "执行摘要新鲜度，当前未观察CR/QAC提前关闭",
+      "owner": "Orchestrator"
+    },
+    {
+      "id": "S049-RV1-N02",
+      "title": "冻结包没有ESLint配置，包内lint exit2，原树相同字节lint exit0",
+      "evidence_refs": [
+        "logs/eslint.stderr",
+        "eslint-original-r001.json"
+      ],
+      "impact": "当前文档测试重放仍可执行，包内lint再现范围待明确",
+      "owner": "Runner/整合lane"
+    }
+  ],
+  "scope_delta": [],
+  "original_denominators": {
+    "CR": 24,
+    "QAC": 11,
+    "sessions": 7,
+    "S049_cases": 89,
+    "S049_traces": 733
+  },
+  "CR_QAC_goal_status_changed": false,
+  "production_admission_granted": false,
+  "full_red_gate_passed": false,
+  "CG": "skipped: no CG input provided",
+  "post_repair_prediction": "F01/F02修复且独立Delta复验无新问题时，可重新裁决8路径候选。整体阶段仍依赖稳定54/733和C2证据，当前未签发未来准入",
+  "unverified": [
+    {
+      "scope": "真实默认54与完整733",
+      "reason": "本轮提前核对冻结Runner8，主/资源仍在修改，后续完整包需重新基线",
+      "impact": "完整RED/生产准入保留待证"
+    },
+    {
+      "scope": "浏览器/保存重开/DEV49/真实权限/供应商数据库",
+      "reason": "沿原S053/延期责任和授权边界",
+      "impact": "保持原Goal未完成"
+    },
+    {
+      "scope": "被当前设计替代的历史探针全部生产语义",
+      "reason": "作为继承来源及摘要背景保留，本轮未重做完整产品验收",
+      "impact": "历史支持维持其原证据层"
+    }
+  ],
+  "experiment_corrections": [
+    {
+      "label": "synthetic-default-initial",
+      "problem": "验证者按source path创建探针，漏实际types argv目标",
+      "fixed": "按entry_command创建后54项完整执行，2受控失败+52成功",
+      "preserved": "logs/synthetic-default-initial.stdout"
+    },
+    {
+      "label": "normal-unknown-schema-initial",
+      "problem": "验证者仓库路径parents层级多取一层",
+      "fixed": "使用真实根后普通和-O正负控均完成",
+      "preserved": "logs/normal-unknown-schema-initial.stderr"
+    }
+  ]
+}

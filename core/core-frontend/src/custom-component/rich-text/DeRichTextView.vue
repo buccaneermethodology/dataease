@@ -30,6 +30,11 @@
 </template>
 
 <script setup lang="ts">
+import {
+  createFilterPasteCleanupScope,
+  mergeFilterPasteCleanupReports,
+  type CleanupScope
+} from '@/custom-component/filter-copy/mvp-filter-paste-cleanup'
 import { formatDataEaseBi, getResourceBaseUrl } from '@/utils/url'
 import tinymce from 'tinymce/tinymce' // tinymce默认hidden，不引入不显示
 import 'tinymce/tinymce'
@@ -165,19 +170,69 @@ let pendingPreparationFailure: (() => void) | undefined
 let installEditorInteractions: (() => void) | undefined
 let currentPaste = () => true
 const editorWaiters = new Set<{ resolve(editor: RichEditor): void; reject(error: unknown): void }>()
-const documentCleanups = new Map<RichEditor, Array<() => void>>()
+const documentCleanups = new Map<RichEditor, CleanupScope>()
+const editorCleanupScopes: CleanupScope[] = []
+let editorCleanupSequence = 0
 const addEditorCleanup = (editor: RichEditor, cleanup: () => void) => {
-  const cleanups = documentCleanups.get(editor) ?? []
-  cleanups.push(cleanup)
-  documentCleanups.set(editor, cleanups)
+  let scope = documentCleanups.get(editor)
+  if (!scope) {
+    scope = createFilterPasteCleanupScope()
+    documentCleanups.set(editor, scope)
+    editorCleanupScopes.push(scope)
+  }
+  scope.add(`rich:editor-listener:${++editorCleanupSequence}`, cleanup)
 }
 const cleanupEditor = (editor?: RichEditor) => {
   if (!editor) return
-  const cleanups = documentCleanups.get(editor) ?? []
+  const scope = documentCleanups.get(editor)
   documentCleanups.delete(editor)
-  cleanups.forEach(cleanup => cleanup())
+  scope?.dispose()
 }
 const cleanupEditors = () => Array.from(documentCleanups.keys()).forEach(cleanupEditor)
+const richTimerCleanup = createFilterPasteCleanupScope()
+let richTimerSequence = 0
+const scheduleRichTimer = (callback: () => void, delay = 0) => {
+  const timer = setTimeout(callback, delay)
+  richTimerCleanup.add(`rich:timer:${++richTimerSequence}`, () => clearTimeout(timer))
+  return timer
+}
+const richCleanup = createFilterPasteCleanupScope()
+const preparationCleanups: CleanupScope[] = []
+let richCleanupCaptured = false
+const disposeRich = () => {
+  richAlive = false
+  if (!richCleanupCaptured) {
+    richCleanupCaptured = true
+    paragraphTimer = undefined
+    const failure = pendingPreparationFailure
+    pendingPreparationFailure = undefined
+    const channel = fieldChannel
+    fieldChannel = undefined
+    const editor = richEditor
+    richEditor = undefined
+    richCleanup.add('rich:preparation-settle', () => failure?.())
+    richCleanup.add('rich:waiter-settle', () => failEditorWaiters(new Error('paste_cancelled')))
+    richCleanup.add('rich:field-off', () => {
+      if (channel) richEmitter.off(channel, fieldSelect)
+    })
+    cleanupEditors()
+    if (filterPasteBinding.value && editor)
+      richCleanup.add('rich:sdk', invocation => {
+        invocation.enterVendor()
+        editor.editorManager.remove(editor)
+      })
+  }
+  richCleanup.dispose()
+  richTimerCleanup.dispose()
+  editorCleanupScopes.forEach(scope => scope.dispose())
+  preparationCleanups.forEach(scope => scope.dispose())
+  return mergeFilterPasteCleanupReports([
+    richCleanup.report(),
+    richTimerCleanup.report(),
+    ...editorCleanupScopes.map(scope => scope.report()),
+    ...preparationCleanups.map(scope => scope.report())
+  ])
+}
 const editorInteractive = (editor: RichEditor) =>
   richAlive && richEditor === editor && editorInitialized && !editorFailure && isPasteActive()
 const { emitter: richEmitter } = useEmitt()
@@ -490,7 +545,7 @@ const initCurFieldsChange = () => {
 
 const jumpTargetAdaptor = () => {
   clearTimeout(paragraphTimer)
-  paragraphTimer = setTimeout(() => {
+  paragraphTimer = scheduleRichTimer(() => {
     if (!richAlive || !currentPaste()) return
     const root = richEditor?.getBody() ?? richRoot.value
     const paragraphs = root?.querySelectorAll('p') ?? []
@@ -649,7 +704,7 @@ const editActive = computed<boolean>(() => {
 const setEdit = () => {
   if (!richAlive || !isPasteActive()) return
   const editor = richEditor
-  setTimeout(() => {
+  scheduleRichTimer(() => {
     if (!editor || !editorInteractive(editor)) return
     if (computedCanEdit.value && editActive.value) {
       canEdit.value = true
@@ -676,7 +731,7 @@ const reShow = () => {
 
 const editCursor = () => {
   const editor = richEditor
-  setTimeout(() => {
+  scheduleRichTimer(() => {
     if (!editor || !editorInteractive(editor) || !editor.getBody()?.isConnected) return
     const myDiv = document.getElementById(tinymceId)
     // Focus the cursor on the end of the text
@@ -977,19 +1032,11 @@ const prepareFilterPaste = async (
   let timer: ReturnType<typeof setTimeout>
   let stopContent: (() => void) | undefined
   let rejectContent: ((error: Error) => void) | undefined
-  const dispose = () => {
-    if (!richAlive) return
-    richAlive = false
-    clearTimeout(paragraphTimer)
-    pendingPreparationFailure?.()
-    failEditorWaiters(new Error('paste_cancelled'))
-    stopContent?.()
-    if (fieldChannel) richEmitter.off(fieldChannel, fieldSelect)
-    fieldChannel = undefined
-    cleanupEditors()
-    richEditor?.remove()
-    richEditor = undefined
-  }
+  const preparationCleanup = createFilterPasteCleanupScope()
+  preparationCleanups.push(preparationCleanup)
+  preparationCleanup.add('rich:content-off', () => stopContent?.())
+  preparationCleanup.add('rich:content-timer', () => clearTimeout(timer))
+  const dispose = disposeRich
   try {
     if (!currentPaste() || editorFailure) throw new Error('rich_editor_failed')
     const response = cloneDeep(input.response)
@@ -1104,8 +1151,7 @@ const prepareFilterPaste = async (
     dispose()
     return { ok: false, reason: 'paste_render_failed' }
   } finally {
-    clearTimeout(timer)
-    stopContent?.()
+    preparationCleanup.dispose()
     pendingPreparationFailure = undefined
   }
 }
@@ -1123,15 +1169,7 @@ watch(
   },
   { flush: 'sync' }
 )
-onBeforeUnmount(() => {
-  richAlive = false
-  clearTimeout(paragraphTimer)
-  pendingPreparationFailure?.()
-  failEditorWaiters(new Error('rich_unmounted'))
-  if (fieldChannel) richEmitter.off(fieldChannel, fieldSelect)
-  cleanupEditors()
-  if (filterPasteBinding.value) richEditor?.remove()
-})
+onBeforeUnmount(disposeRich)
 
 defineExpose({
   canPrepareFilterPaste: () => richAlive && effectiveView.value?.type === 'rich-text',

@@ -1,0 +1,683 @@
+--- a/core/core-frontend/tests/filter-copy-mvp-maps/check-dot-loaded-r001.mjs
++++ b/core/core-frontend/tests/filter-copy-mvp-maps/check-dot-loaded-r001.mjs
+@@ -543,12 +543,6 @@
+     installG2SideLegendPaginationAdapter: () => noop,
+     replayG2TiledLegendSelection: noop
+   }
+-  const carousel = {
+-    enqueueResize: (id, task) => task(),
+-    getInstanceByContainerId: () => null,
+-    destroyByContainer: noop,
+-    dequeueResize: noop
+-  }
+   const cache = new Map()
+   function moduleAt(filename) {
+     if (cache.has(filename)) return cache.get(filename)
+@@ -563,7 +557,12 @@
+     const m = { exports: {} }
+     cache.set(filename, m.exports)
+     const importModule = spec => {
++      if (spec === '@antv/l7plot-component/dist/esm/legend/category/constants') return moduleAt(require.resolve(spec))
++      if (spec === '@turf/centroid') return require(spec)
++      if (spec === '@antv/dom-util/esm/create-dom') return moduleAt(require.resolve(spec))
+       if (spec === 'vue') return Vue
++      if (spec === 'element-plus-secondary')
++        return { ElMessage: { error: value => trace.push(['message:error', value]) } }
+       if (spec === 'lodash-es') return lodash
+       if (spec === 'pinia')
+         return {
+@@ -672,9 +671,13 @@
+         }
+       if (spec === '@antv/l7plot' || spec === '@antv/l7plot/dist/esm/plots/choropleth')
+         return { Dot, Choropleth: Plot }
+-      if (spec.endsWith('/G2TooltipCarousel')) return { default: carousel, __esModule: true }
++      if (spec.endsWith('/G2TooltipCarousel'))
++        return moduleAt(path.join(root, 'src/views/chart/components/js/G2TooltipCarousel.ts'))
+       if (spec === './chart-refresh-mock') return { createChartRefreshMock: () => undefined }
+-      if (spec.endsWith('.vue')) return { default: { render: () => null }, __esModule: true }
++      if ([
++        '@/components/visualization/ViewTrackBar.vue',
++        '@/views/chart/components/views/components/ChartError.vue'
++      ].includes(spec)) return { default: { render: () => null }, __esModule: true }
+       if (
+         spec.includes('g2-assist-line') ||
+         spec.includes('g2-legend') ||
+@@ -695,15 +698,17 @@
+           : resolved + '.ts'
+         if (require('node:fs').existsSync(full)) return moduleAt(full)
+       }
+-      return {}
++      throw new Error(`UNDECLARED_MAP_IMPORT: ${spec} from ${filename}`)
+     }
+     vm.runInNewContext(`(function(require,module,exports){${code}\n})`, {
++      queueMicrotask,
++      Error,
+       console: { ...console, error: (...args) => trace.push(['error', ...args]) },
+       setTimeout: (fn, ms) => setTimeout(fn, ms >= 10000 ? 80 : ms >= 300 ? 0 : ms),
+       clearTimeout,
+       requestAnimationFrame: fn => setTimeout(fn, 0),
+       cancelAnimationFrame: clearTimeout,
+-      window: { AMap: {} },
++      window: { AMap: {}, setTimeout: (fn, ms) => setTimeout(fn, ms >= 10000 ? 80 : ms >= 300 ? 0 : ms), clearTimeout },
+       document: {
+         getElementById: id => nodes.get(id),
+         createElementNS: (ns, tag) => new Node(tag)
+--- a/core/core-frontend/tests/filter-copy-mvp-maps/check.mjs
++++ b/core/core-frontend/tests/filter-copy-mvp-maps/check.mjs
+@@ -452,12 +452,6 @@
+     installG2SideLegendPaginationAdapter: () => noop,
+     replayG2TiledLegendSelection: noop
+   }
+-  const carousel = {
+-    enqueueResize: (id, task) => task(),
+-    getInstanceByContainerId: () => null,
+-    destroyByContainer: noop,
+-    dequeueResize: noop
+-  }
+   const cache = new Map()
+   function moduleAt(filename) {
+     if (cache.has(filename)) return cache.get(filename)
+@@ -472,7 +466,12 @@
+     const m = { exports: {} }
+     cache.set(filename, m.exports)
+     const importModule = spec => {
++      if (spec === '@antv/l7plot-component/dist/esm/legend/category/constants') return moduleAt(require.resolve(spec))
++      if (spec === '@turf/centroid') return require(spec)
++      if (spec === '@antv/dom-util/esm/create-dom') return moduleAt(require.resolve(spec))
+       if (spec === 'vue') return Vue
++      if (spec === 'element-plus-secondary')
++        return { ElMessage: { error: value => trace.push(['message:error', value]) } }
+       if (spec === 'lodash-es') return lodash
+       if (spec === 'pinia')
+         return {
+@@ -581,9 +580,13 @@
+         }
+       if (spec === '@antv/l7plot' || spec === '@antv/l7plot/dist/esm/plots/choropleth')
+         return { Dot, Choropleth: Plot }
+-      if (spec.endsWith('/G2TooltipCarousel')) return { default: carousel, __esModule: true }
++      if (spec.endsWith('/G2TooltipCarousel'))
++        return moduleAt(path.join(root, 'src/views/chart/components/js/G2TooltipCarousel.ts'))
+       if (spec === './chart-refresh-mock') return { createChartRefreshMock: () => undefined }
+-      if (spec.endsWith('.vue')) return { default: { render: () => null }, __esModule: true }
++      if ([
++        '@/components/visualization/ViewTrackBar.vue',
++        '@/views/chart/components/views/components/ChartError.vue'
++      ].includes(spec)) return { default: { render: () => null }, __esModule: true }
+       if (
+         spec.includes('g2-assist-line') ||
+         spec.includes('g2-legend') ||
+@@ -604,15 +607,17 @@
+           : resolved + '.ts'
+         if (require('node:fs').existsSync(full)) return moduleAt(full)
+       }
+-      return {}
++      throw new Error(`UNDECLARED_MAP_IMPORT: ${spec} from ${filename}`)
+     }
+     vm.runInNewContext(`(function(require,module,exports){${code}\n})`, {
++      queueMicrotask,
++      Error,
+       console: { ...console, error: (...args) => trace.push(['error', ...args]) },
+       setTimeout: (fn, ms) => setTimeout(fn, ms >= 10000 ? 80 : ms >= 300 ? 0 : ms),
+       clearTimeout,
+       requestAnimationFrame: fn => setTimeout(fn, 0),
+       cancelAnimationFrame: clearTimeout,
+-      window: { AMap: {} },
++      window: { AMap: {}, setTimeout: (fn, ms) => setTimeout(fn, ms >= 10000 ? 80 : ms >= 300 ? 0 : ms), clearTimeout },
+       document: {
+         getElementById: id => nodes.get(id),
+         createElementNS: (ns, tag) => new Node(tag)
+--- a/core/core-frontend/tests/filter-copy-mvp-paste/check.mjs
++++ b/core/core-frontend/tests/filter-copy-mvp-paste/check.mjs
+@@ -10,6 +10,7 @@
+ import * as lodash from 'lodash-es'
+ import { createHarnessScope, harnessCLI } from '../quality/harness-scope.mjs'
+ import { pathToFileURL } from 'node:url'
++import { actualStoreSource } from '../quality/s049-legacy-regression/actual-store-source.mjs'
+ // Preserve the existing witness body in place; avoid reformatting every original assertion.
+ // prettier-ignore
+ export async function runHarness(options = {}) {
+@@ -93,10 +94,11 @@
+ 
+ const doubles = `
+ import {reactive,ref,toRef} from 'vue'
++import {attachActualStore} from 'test:actual-store-actions'
+ export const env=reactive({
+   route:{path:'/dashboard',query:{}}, context:{filter:[]}, requests:[], writes:[], snapshots:[],
+   dv:{nowPanelJumpInfo:{},publicLinkStatus:false,dvInfo:{id:'resource',type:'dashboard'},curComponent:{id:'target'},
+-    canvasStyleData:{dashboard:{themeColor:'light'}},mobileInPc:false,inMobile:false,editMode:'edit',firstLoadMap:[],canvasViewInfo:{} }
++    canvasStyleData:{dashboard:{themeColor:'light'}},mobileInPc:false,inMobile:false,editMode:'edit',firstLoadMap:[],canvasViewInfo:{},dataPrepareState:false,lastViewRequestInfo:{},canvasViewDataInfo:{},canvasViewOriginDataInfo:{},pureCanvasViewDataInfo:{},canvasViewInstanceInfo:{} }
+ })
+ export const pending=[]
+ export const user=reactive({uid:'uid',oid:'oid',token:'test-session',time:1,proxyInfo:{proxy:false,proxyOid:null}})
+@@ -104,12 +106,6 @@
+ export const getFieldByDQ=async()=>({dimensionList:[{id:'f1',deType:2}],quotaList:[]})
+ export const ElMessageBox={confirm:()=>env.confirmCancel?Promise.reject('cancel'):Promise.resolve()}
+ Object.assign(env.dv,{
+- setLastViewRequestInfo:(id,value)=>env.writes.push({setter:'last',id,value}),
+- setViewDataDetails:(id,value)=>env.writes.push({setter:'details',id,value}),
+- setViewOriginData:(id,value)=>env.writes.push({setter:'origin',id,value}),
+- setPureCanvasViewDataInfo:(id,value)=>env.writes.push({setter:'pure',id,value}),
+- setViewPageInfo:(id,value)=>env.writes.push({setter:'page',id,value}),
+- setViewInstanceInfo:(id,value)=>env.writes.push({setter:'instance',id,value}),
+  getViewPageInfo:()=>({pageSize:50}),clearViewLinkage:()=>{}
+ })
+ export const getData=(input,options)=>{env.requests.push({input,options});return new Promise((resolve,reject)=>pending.push({resolve,reject}))}
+@@ -130,7 +126,8 @@
+ export const useCache=()=>({wsCache:{get:key=>({'user.uid':env.queryUser||'uid','user.oid':'oid','user.token':'test-session','user.time':1})[key]}})
+ export const dvMainStoreWithOut=()=>env.dv
+ export const storeToRefs=obj=>Object.fromEntries(Object.keys(obj).map(key=>[key,toRef(obj,key)]))
+-export const snapshotStoreWithOut=()=>({recordSnapshotCache:(...args)=>env.snapshots.push(args)})
++const actualSnapshot=attachActualStore(env)
++export const snapshotStoreWithOut=()=>actualSnapshot
+ export const normalizeExternalLinkUrl=()=>({valid:true})
+ export const setIdValueTrans=()=>''
+ export const sanitizeHtml=value=>value
+@@ -216,6 +213,7 @@
+       name: 'explicit-c1-providers',
+       setup(builder) {
+         builder.onResolve({ filter: /.*/ }, args => {
++          if (args.path === 'test:actual-store-actions') return { path: 'actual-store-actions', namespace: 'test' }
+           if (args.path === 'test:wrapper') return { path: 'wrapper', namespace: 'test' }
+           if (args.path === 'test:thin') return { path: 'thin', namespace: 'test' }
+           if (args.path === 'test:providers' || providerPaths.has(args.path))
+@@ -229,20 +227,20 @@
+                 path.join(root, 'src', args.path.slice(2)) + (path.extname(args.path) ? '' : '.ts')
+             }
+         })
+-        builder.onLoad({ filter: /.*/, namespace: 'test' }, args => ({
+-          contents:
+-            args.path === 'wrapper'
+-              ? compiled
+-              : args.path === 'thin'
+-              ? thinCompiled
+-              : args.path === 'providers'
+-              ? doubles
+-              : args.path === 'child'
+-              ? childDouble
+-              : 'export default {}',
+-          loader: 'ts',
+-          resolveDir: root
+-        }))
++        builder.onLoad({ filter: /.*/, namespace: 'test' }, args => {
++          const testModules = {
++            wrapper: compiled,
++            thin: thinCompiled,
++            providers: doubles,
++            child: childDouble,
++            component: 'export default {}'
++          }
++          const contents = args.path === 'actual-store-actions'
++            ? actualStoreSource(root)
++            : testModules[args.path]
++          if (typeof contents !== 'string') throw Error(`UNKNOWN_TEST_MODULE: ${args.path}`)
++          return { contents, loader: 'ts', resolveDir: root }
++        })
+       }
+     }
+   ]
+--- a/core/core-frontend/tests/filter-copy-mvp-renderers/check.mjs
++++ b/core/core-frontend/tests/filter-copy-mvp-renderers/check.mjs
+@@ -9,6 +9,7 @@
+ import ts from 'typescript'
+ import * as Vue from 'vue'
+ import * as lodash from 'lodash-es'
++import { loadActualG2LabelGuard } from '../quality/s049-legacy-regression/actual-lifecycle-loader.mjs'
+ 
+ // 真实完整 SFC + Vue render/flush；图表库、DOM host、Store 是显式替身。
+ const root = fileURLToPath(new URL('../../', import.meta.url))
+@@ -257,11 +258,6 @@
+     listenerTooltipShow: noop,
+     configEmptyDataStyle: noop
+   }
+-  const carousel = {
+-    getInstanceByContainerId: () => null,
+-    destroyByContainer: noop,
+-    dequeueResize: noop
+-  }
+   const cache = new Map()
+   function moduleAt(filename) {
+     if (cache.has(filename)) return cache.get(filename)
+@@ -276,6 +272,10 @@
+     const m = { exports: {} }
+     cache.set(filename, m.exports)
+     const importModule = spec => {
++      if (spec === 'crypto-js' || spec === 'crypto-js/crypto-js') return require(spec)
++      if (spec === 'element-plus-secondary') return { ElMessage: { error: value => trace.push(['message:error', value]) } }
++      if (spec.endsWith('/panel/types/impl/g2')) return loadActualG2LabelGuard(root)
++      if (spec === '@antv/l7') return { ExportImage: class { constructor() { throw new Error('UNEXPECTED_EXPORT_IMAGE') } } }
+       if (spec === 'vue') return Vue
+       if (spec === 'lodash-es') return lodash
+       if (spec === 'pinia')
+@@ -291,8 +291,11 @@
+         return { default: { getChartView: () => chartView }, __esModule: true }
+       if (spec.endsWith('/panel/types'))
+         return { ChartLibraryType: { G2: 'G2', L7: 'L7', L7_PLOT: 'L7_PLOT' } }
+-      if (spec.endsWith('/G2TooltipCarousel')) return { default: carousel, __esModule: true }
++      if (spec.endsWith('/G2TooltipCarousel'))
++        return moduleAt(path.join(root, 'src/views/chart/components/js/G2TooltipCarousel.ts'))
+       if (spec.endsWith('/dvMain')) return { dvMainStoreWithOut: () => store }
++      if (spec.endsWith('/modules/map'))
++        return { useMapStoreWithOut: () => ({ mapKeyLoaded: false, mapCache: {} }) }
+       if (spec.endsWith('/app')) return { useAppStoreWithOut: () => ({}) }
+       if (spec.endsWith('/useI18n')) return { useI18n: () => ({ t: value => value }) }
+       if (spec.endsWith('/useEmitt'))
+@@ -315,12 +318,32 @@
+             return input
+           }
+         }
+-      if (spec.endsWith('.vue')) return { default: { render: () => null }, __esModule: true }
++      if ([
++        '@/components/visualization/ViewTrackBar.vue',
++        '@/views/chart/components/views/components/ChartError.vue'
++      ].includes(spec)) return { default: { render: () => null }, __esModule: true }
+       if (spec === './chart-refresh-mock') return { createChartRefreshMock: () => undefined }
+-      if (Object.keys(helper).some(key => contents.includes(key))) return helper
+-      return {}
++      if (
++        spec.endsWith('/common_antv') ||
++        spec.includes('g2-assist-line') ||
++        spec.includes('g2-legend') ||
++        spec.endsWith('/barUtil')
++      ) return helper
++      const resolved = spec.startsWith('@/')
++        ? path.join(root, 'src', spec.slice(2))
++        : spec.startsWith('.')
++        ? path.resolve(path.dirname(filename), spec)
++        : null
++      if (resolved) {
++        const full = path.extname(resolved) ? resolved : resolved + '.ts'
++        if (require('node:fs').existsSync(full)) return moduleAt(full)
++      }
++      throw new Error(`UNDECLARED_RENDERER_IMPORT: ${spec} from ${filename}`)
+     }
+     vm.runInNewContext(`(function(require,module,exports){${code}\n})`, {
++      queueMicrotask,
++      Error,
++      window: { setTimeout, clearTimeout },
+       console: { ...console, error: (...args) => trace.push(['error', ...args]) },
+       setTimeout: (fn, ms) => setTimeout(fn, ms >= 10000 ? 700 : ms === 300 ? 0 : ms),
+       clearTimeout,
+--- a/core/core-frontend/tests/filter-copy-mvp-tooltip/check.mjs
++++ b/core/core-frontend/tests/filter-copy-mvp-tooltip/check.mjs
+@@ -3,11 +3,13 @@
+ import path from 'node:path'
+ import vm from 'node:vm'
+ import { fileURLToPath } from 'node:url'
++import { createRequire } from 'node:module'
+ import { createHash } from 'node:crypto'
+ import ts from 'typescript'
+ import { parse, compileScript } from '@vue/compiler-sfc'
+ import * as lodash from 'lodash-es'
+ 
++const nativeRequire = createRequire(import.meta.url)
+ const root = fileURLToPath(new URL('../../', import.meta.url))
+ const owner = fs
+   .readdirSync(path.resolve(root, '../../Dashboard/Artifacts'))
+@@ -29,7 +31,12 @@
+   common: 'src/views/chart/components/js/panel/common/common_antv.ts',
+   carousel: 'src/views/chart/components/js/G2TooltipCarousel.ts',
+   copy: 'src/utils/utils.ts',
+-  guard: 'src/views/chart/components/js/panel/common/filter-paste-interaction.ts'
++  guard: 'src/views/chart/components/js/panel/common/filter-paste-interaction.ts',
++  cleanup: 'src/custom-component/filter-copy/mvp-filter-paste-cleanup.ts',
++  chartDefaults: 'src/views/chart/components/editor/util/chart.ts',
++  refresh: 'src/views/chart/components/js/panel/types/impl/g2-data-refresh.ts',
++  scroll: 'src/views/chart/components/js/tooltip-carousel-scroll.ts',
++  formatter: 'src/views/chart/components/js/formatter.ts'
+ }
+ const sfc = 'src/views/chart/components/views/components/ChartComponentG2Plot.vue'
+ if (typesOnly) {
+@@ -288,6 +295,26 @@
+         : null
+       const actual = resolved && (path.extname(resolved) ? resolved : resolved + '.ts')
+       if (actual && declared.has(actual) && fs.existsSync(actual)) return load(actual)
++      if (spec === 'mathjs' || spec === '@turf/centroid') return nativeRequire(spec)
++      if (spec === '@antv/dom-util/esm/create-dom') return load(nativeRequire.resolve(spec))
++      const unusedMapPorts = new Set([
++        '@antv/l7plot', '@antv/l7plot/dist/lib/types/tooltip',
++        '@antv/l7plot/dist/esm/plots/choropleth/types',
++        '@antv/l7plot-component/dist/lib/types/legend',
++        '@antv/l7plot-component/dist/esm/legend/category/constants',
++        '@antv/l7-utils', '@antv/l7-scene', '@antv/l7-core', '@antv/l7-maps',
++        '@/views/chart/components/js/panel/charts/map/common',
++        '@/views/chart/components/js/panel/charts/map/custom-online-map',
++        '@/utils/onlineMap', '@antv/g-svg', '@antv/g-canvas',
++        '@/store/modules/data-visualization/dvMain', '../charts/map/tooltip-position',
++        './svg-gradient-plugin'
++      ])
++      if (unusedMapPorts.has(spec))
++        return new Proxy({}, { get() { throw new Error(`UNEXPECTED_MAP_PORT: ${spec}`) } })
++      if (spec === '@/utils/RemoteJs') return { loadScript: () => { throw new Error('UNEXPECTED_REMOTE_SCRIPT') } }
++      if (spec === 'element-plus-secondary') return { ElMessage: { error: value => events.push(['message:error', value]) } }
++      if (spec === 'dompurify' || spec === 'dingtalk-jsapi')
++        return new Proxy({}, { get() { throw new Error(`UNEXPECTED_HOST_PORT: ${spec}`) } })
+       if (spec === 'lodash-es') return lodash
+       if (spec === 'lodash-es/isEmpty') return { default: lodash.isEmpty, __esModule: true }
+       if (spec.endsWith('/useI18n')) return { useI18n: () => ({ t: value => value }) }
+@@ -306,9 +333,11 @@
+       if (spec.endsWith('/modules/link')) return { useLinkStoreWithOut: () => ({}) }
+       if (spec.endsWith('/g2-data-refresh')) return { isInstanceDataRefreshEnabled: () => false }
+       if (spec.endsWith('/tooltip-carousel-scroll')) return { scheduleTooltipCarousel: () => noop }
+-      return {}
++      throw new Error(`UNDECLARED_TOOLTIP_IMPORT: ${spec} from ${filename}`)
+     }
+     vm.runInNewContext(`(function(require,module,exports){${code}\n})`, {
++      queueMicrotask,
++      Error,
+       document,
+       window,
+       navigator: window.navigator,
+--- a/core/core-frontend/tests/g2-render-ownership/component-check.mjs
++++ b/core/core-frontend/tests/g2-render-ownership/component-check.mjs
+@@ -9,6 +9,7 @@
+ import { transform } from 'esbuild'
+ import * as vue from 'vue'
+ import * as lodash from 'lodash-es'
++import { createActualLifecycleLoader } from '../quality/s049-legacy-regression/actual-lifecycle-loader.mjs'
+ 
+ // 只在内存编译磁盘 SFC；唯一变换为 AST 定位的只读 snapshot getter。
+ // G2/API/Store/DOM/时钟都是具名显式 doubles，不复制 renderG2，不检测 helper 字样判通过。
+@@ -122,8 +123,22 @@
+   )
+   if (returns.length !== 1) throw new Error('RETURN_AST_ANCHOR_NOT_UNIQUE')
+   const injection = `Object.defineProperty(__returned__, '__g2OwnershipSnapshot', {enumerable: false, configurable: false, get: () => Object.freeze({myChart, activeG2Scope: typeof activeG2Scope === 'undefined' ? null : activeG2Scope, g2RenderVersion, chartComponentUnmounted})});\n`
+-  const at = returns[0].start,
+-    instrumented = script.slice(0, at) + injection + script.slice(at)
++  const cleanupObservers = []
++  walk(ast, n => {
++    if (n.type === 'VariableDeclarator' && n.id?.name === 'reportG2CleanupErrors')
++      cleanupObservers.push(n.init)
++  })
++  if (cleanupObservers.length !== 1 || cleanupObservers[0].body.type !== 'BlockStatement')
++    throw new Error('CLEANUP_OBSERVER_AST_ANCHOR_NOT_UNIQUE')
++  const cleanupObservation = '\n__observeCleanupErrors(errors);\n'
++  const insertions = [
++    { at: returns[0].start, text: injection },
++    { at: cleanupObservers[0].body.start + 1, text: cleanupObservation }
++  ].sort((a, b) => b.at - a.at)
++  let instrumented = script
++  for (const item of insertions)
++    instrumented = instrumented.slice(0, item.at) + item.text + instrumented.slice(item.at)
++  const at = returns[0].start
+   const output = await transform(instrumented, {
+     loader: 'ts',
+     format: 'cjs',
+@@ -172,7 +187,7 @@
+       compiled_script_sha256: sha(script),
+       instrumented_script_sha256: sha(instrumented),
+       transformation:
+-        'one insertion before AST-located setup return; all original bytes preserved in order'
++        'AST定位setup返回快照及真实cleanup反馈入口两处只读观察插入，生产原文和顺序保留'
+     }
+   }
+ }
+@@ -180,6 +195,7 @@
+   const h = {
+     events: [],
+     logs: [],
++    cleanupErrorBatches: [],
+     instances: new Map(),
+     drawPlans: [],
+     apiResponses: [],
+@@ -384,6 +400,9 @@
+           enqueueResize: (id, fn) => {
+             event('resize:enqueue', id)
+             h.queue.set(id, fn)
++            return () => {
++              if (h.queue.get(id) === fn) h.queue.delete(id)
++            }
+           },
+           dequeueResize: id => {
+             event('resize:dequeue', id)
+@@ -404,10 +423,48 @@
+     ['@/components/visualization/ViewTrackBar.vue', { default: {} }],
+     ['@/views/chart/components/views/components/ChartError.vue', { default: {} }]
+   ])
++  const lifecycleTimer = (fn, delay = 0) => {
++    const id = ++h.nextTimer
++    h.timers.set(id, { fn, at: h.now + delay })
++    return id
++  }
++  const lifecycleClear = id => h.timers.delete(id)
++  const lifecycle = createActualLifecycleLoader(frontend, new Map([
++    ...named,
++    ['lodash-es', lodash]
++  ]), {
++    queueMicrotask,
++    Error,
++    console: {
++      error: (...args) => h.logs.push({ channel: 'error', args }),
++      warn: (...args) => h.logs.push({ channel: 'warn', args })
++    },
++    setTimeout: lifecycleTimer,
++    clearTimeout: lifecycleClear,
++    document: { getElementById: () => container },
++    window: { setTimeout: lifecycleTimer, clearTimeout: lifecycleClear }
++  })
++  named.set('@/custom-component/filter-copy/mvp-filter-paste-cleanup',
++    lifecycle.load('@/custom-component/filter-copy/mvp-filter-paste-cleanup'))
++  const actualCarousel = lifecycle.load('@/views/chart/components/js/G2TooltipCarousel').default
++  const carouselPort = named.get('@/views/chart/components/js/G2TooltipCarousel').default
++  named.set('@/views/chart/components/js/G2TooltipCarousel', {
++    default: {
++      ...carouselPort,
++      // 原调度端口继续由案例控制，新增资源清理由真实类及其实际cache执行。
++      cleanupForChart: actualCarousel.cleanupForChart.bind(actualCarousel)
++    }
++  })
+   const helperModule = { exports: {} }
+   new vm.Script(helperCode, { filename: 'actual-g2-render-attempt.compiled.cjs' }).runInNewContext({
+     module: helperModule,
+     exports: helperModule.exports,
++    require: name => {
++      if (!named.has(name)) throw new Error(`UNDECLARED_HELPER_IMPORT: ${name}`)
++      return named.get(name)
++    },
++    console,
++    queueMicrotask,
+     Error
+   })
+   named.set('./g2-render-attempt', helperModule.exports)
+@@ -418,11 +475,15 @@
+     module: mapReadyModule,
+     exports: mapReadyModule.exports,
+     require: name => {
+-      if (name !== '@/store/modules/map') throw Error(`UNDECLARED_MAP_READY_PORT: ${name}`)
+-      return { useMapStoreWithOut: () => ({ mapKeyLoaded: false, mapCache: {} }) }
++      if (name === '@/store/modules/map')
++        return { useMapStoreWithOut: () => ({ mapKeyLoaded: false, mapCache: {} }) }
++      if (named.has(name)) return named.get(name)
++      throw Error(`UNDECLARED_MAP_READY_PORT: ${name}`)
+     },
+     setTimeout,
+     clearTimeout,
++    queueMicrotask,
++    console,
+     Error
+   })
+   named.set(
+@@ -437,6 +498,9 @@
+       if (!named.has(name)) throw new Error(`UNDECLARED_MODULE_DOUBLE: ${name}`)
+       return { __esModule: true, ...named.get(name) }
+     },
++    __observeCleanupErrors: errors => h.cleanupErrorBatches.push([...errors]),
++    queueMicrotask,
++    Error,
+     console: {
+       error: (...args) => h.logs.push({ channel: 'error', args }),
+       warn: (...args) => h.logs.push({ channel: 'warn', args })
+@@ -580,8 +644,9 @@
+   }
+   h.count = (name, id) =>
+     h.events.filter(e => e.name === name && (id === undefined || e.id === id)).length
+-  h.errorIds = () =>
+-    h.logs.flatMap(x =>
++  h.errorIds = () => [
++    ...h.cleanupErrorBatches.flatMap(errors => errors.map(error => error.testErrorId).filter(Boolean)),
++    ...h.logs.flatMap(x =>
+       x.args.flatMap(value =>
+         value?.testErrorId
+           ? [value.testErrorId]
+@@ -589,6 +654,7 @@
+             (Array.isArray(value) ? value.map(e => e.testErrorId).filter(Boolean) : [])
+       )
+     )
++  ]
+   h.errorCodes = () =>
+     h.logs.flatMap(x =>
+       x.args.flatMap(value =>
+--- a/core/core-frontend/tests/quality/s049-legacy-regression/actual-lifecycle-loader.mjs
++++ b/core/core-frontend/tests/quality/s049-legacy-regression/actual-lifecycle-loader.mjs
+@@ -0,0 +1,77 @@
++import fs from 'node:fs'
++import path from 'node:path'
++import vm from 'node:vm'
++import ts from 'typescript'
++
++const actualPaths = new Set([
++  'custom-component/filter-copy/mvp-filter-paste-cleanup.ts',
++  'views/chart/components/js/G2TooltipCarousel.ts',
++  'views/chart/components/js/panel/common/filter-paste-interaction.ts',
++  'views/chart/components/js/panel/types/impl/g2-data-refresh.ts',
++  'views/chart/components/js/tooltip-carousel-scroll.ts'
++])
++
++export function createActualLifecycleLoader(frontend, providers, globals = {}) {
++  const cache = new Map()
++  const sourceRoot = path.join(frontend, 'src')
++  const load = (specifier, importer = path.join(sourceRoot, 'entry.ts')) => {
++    const resolved = specifier.startsWith('@/')
++      ? path.join(sourceRoot, specifier.slice(2))
++      : specifier.startsWith('.')
++      ? path.resolve(path.dirname(importer), specifier)
++      : null
++    const filename = resolved && (path.extname(resolved) ? resolved : resolved + '.ts')
++    const relative = filename && path.relative(sourceRoot, filename)
++    if (!actualPaths.has(relative)) {
++      if (providers.has(specifier)) return providers.get(specifier)
++      throw new Error(`UNDECLARED_LIFECYCLE_IMPORT: ${specifier} from ${importer}`)
++    }
++    if (cache.has(filename)) return cache.get(filename).exports
++    const code = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
++      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
++    }).outputText
++    const module = { exports: {} }
++    cache.set(filename, module)
++    const context = {
++      Error,
++      console,
++      queueMicrotask,
++      ...globals,
++      module,
++      exports: module.exports,
++      require: dependency => load(dependency, filename)
++    }
++    new vm.Script(code, { filename }).runInNewContext(context)
++    return module.exports
++  }
++  return { load }
++}
++
++export function loadActualG2LabelGuard(frontend) {
++  const filename = path.join(frontend, 'src/views/chart/components/js/panel/types/impl/g2.ts')
++  const source = ts.createSourceFile(
++    filename,
++    fs.readFileSync(filename, 'utf8'),
++    ts.ScriptTarget.Latest,
++    true
++  )
++  const names = ['LARGE_DATA_LABEL_MARK_KEY_PREFIX', 'isLargeDataLabelMark']
++  const declarations = new Map()
++  for (const statement of source.statements) {
++    if (!ts.isVariableStatement(statement)) continue
++    for (const declaration of statement.declarationList.declarations) {
++      const name = declaration.name.getText(source)
++      if (names.includes(name)) declarations.set(name, declaration.getText(source))
++    }
++  }
++  const actual = names
++    .map(name => {
++      if (!declarations.has(name)) throw new Error(`MISSING_ACTUAL_LABEL_GUARD: ${name}`)
++      return `const ${declarations.get(name)};`
++    })
++    .join('\n')
++  const code = ts.transpileModule(actual + '\nreturn {isLargeDataLabelMark}', {
++    compilerOptions: { target: ts.ScriptTarget.ES2022 }
++  }).outputText
++  return new Function(code)()
++}
+--- a/core/core-frontend/tests/quality/s049-legacy-regression/actual-store-source.mjs
++++ b/core/core-frontend/tests/quality/s049-legacy-regression/actual-store-source.mjs
+@@ -0,0 +1,72 @@
++import fs from 'node:fs'
++import path from 'node:path'
++import ts from 'typescript'
++
++function methods(filename, names) {
++  const source = ts.createSourceFile(
++    filename,
++    fs.readFileSync(filename, 'utf8'),
++    ts.ScriptTarget.Latest,
++    true
++  )
++  const found = new Map()
++  const visit = node => {
++    if (ts.isMethodDeclaration(node) && names.includes(node.name.getText(source))) {
++      const name = node.name.getText(source)
++      if (found.has(name)) throw new Error(`AMBIGUOUS_ACTUAL_STORE_METHOD: ${name}`)
++      found.set(name, node.getText(source))
++    }
++    ts.forEachChild(node, visit)
++  }
++  visit(source)
++  return names
++    .map(name => {
++      if (!found.has(name)) throw new Error(`MISSING_ACTUAL_STORE_METHOD: ${name}`)
++      return found.get(name)
++    })
++    .join(',\n')
++}
++
++export function actualStoreSource(frontend) {
++  const actions = methods(path.join(frontend, 'src/store/modules/data-visualization/dvMain.ts'), [
++    'setLastViewRequestInfo',
++    'setViewDataDetails',
++    'setViewOriginData',
++    'setPureCanvasViewDataInfo',
++    'setViewPageInfo',
++    'setViewInstanceInfo',
++    'withFilterPasteDocumentEdit',
++    'markQuerySingleSelectDocumentEdited'
++  ])
++  const snapshot = methods(
++    path.join(frontend, 'src/store/modules/data-visualization/snapshot.ts'),
++    ['recordSnapshotCache']
++  )
++  return `
++import {reactive} from 'vue'
++import {createQuerySingleSelectLifecycleOwner} from '@/custom-component/filter-copy/query-single-select-session'
++import {filterPasteSnapshotQueue} from '@/custom-component/filter-copy/mvp-filter-paste-coordinator'
++export function attachActualStore(env) {
++  const querySingleSelectLifecycle=createQuerySingleSelectLifecycleOwner()
++  const actions={${actions}}
++  const labels={setLastViewRequestInfo:'last',setViewDataDetails:'details',setViewOriginData:'origin',setPureCanvasViewDataInfo:'pure',setViewPageInfo:'page',setViewInstanceInfo:'instance'}
++  for(const [name,label] of Object.entries(labels)) {
++    const actual=actions[name]
++    actions[name]=function(...args) {
++      env.writes.push({setter:label,id:args[0],value:args[1]})
++      return actual.apply(this,args)
++    }
++  }
++  Object.assign(env.dv,actions)
++  const dvMainStore=env.dv
++  const dataPrepareState={get value(){return env.dv.dataPrepareState}}
++  const snapshot=reactive({cacheViewIdInfo:{snapshotCacheViewCalc:[],snapshotCacheViewRender:[]},snapshotCacheTimes:0,${snapshot}})
++  const record=snapshot.recordSnapshotCache
++  snapshot.recordSnapshotCache=function(type,viewId='all',ownEditToken) {
++    env.snapshots.push([type,viewId])
++    return record.call(this,type,viewId,ownEditToken)
++  }
++  return snapshot
++}
++`
++}

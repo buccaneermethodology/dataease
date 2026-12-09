@@ -9,6 +9,7 @@ import { parse, compileScript } from '@vue/compiler-sfc'
 import ts from 'typescript'
 import * as Vue from 'vue'
 import * as lodash from 'lodash-es'
+import { loadActualG2LabelGuard } from '../quality/s049-legacy-regression/actual-lifecycle-loader.mjs'
 
 // 真实完整 SFC + Vue render/flush；图表库、DOM host、Store 是显式替身。
 const root = fileURLToPath(new URL('../../', import.meta.url))
@@ -257,11 +258,6 @@ async function load(kind, fault) {
     listenerTooltipShow: noop,
     configEmptyDataStyle: noop
   }
-  const carousel = {
-    getInstanceByContainerId: () => null,
-    destroyByContainer: noop,
-    dequeueResize: noop
-  }
   const cache = new Map()
   function moduleAt(filename) {
     if (cache.has(filename)) return cache.get(filename)
@@ -276,6 +272,10 @@ async function load(kind, fault) {
     const m = { exports: {} }
     cache.set(filename, m.exports)
     const importModule = spec => {
+      if (spec === 'crypto-js' || spec === 'crypto-js/crypto-js') return require(spec)
+      if (spec === 'element-plus-secondary') return { ElMessage: { error: value => trace.push(['message:error', value]) } }
+      if (spec.endsWith('/panel/types/impl/g2')) return loadActualG2LabelGuard(root)
+      if (spec === '@antv/l7') return { ExportImage: class { constructor() { throw new Error('UNEXPECTED_EXPORT_IMAGE') } } }
       if (spec === 'vue') return Vue
       if (spec === 'lodash-es') return lodash
       if (spec === 'pinia')
@@ -291,8 +291,11 @@ async function load(kind, fault) {
         return { default: { getChartView: () => chartView }, __esModule: true }
       if (spec.endsWith('/panel/types'))
         return { ChartLibraryType: { G2: 'G2', L7: 'L7', L7_PLOT: 'L7_PLOT' } }
-      if (spec.endsWith('/G2TooltipCarousel')) return { default: carousel, __esModule: true }
+      if (spec.endsWith('/G2TooltipCarousel'))
+        return moduleAt(path.join(root, 'src/views/chart/components/js/G2TooltipCarousel.ts'))
       if (spec.endsWith('/dvMain')) return { dvMainStoreWithOut: () => store }
+      if (spec.endsWith('/modules/map'))
+        return { useMapStoreWithOut: () => ({ mapKeyLoaded: false, mapCache: {} }) }
       if (spec.endsWith('/app')) return { useAppStoreWithOut: () => ({}) }
       if (spec.endsWith('/useI18n')) return { useI18n: () => ({ t: value => value }) }
       if (spec.endsWith('/useEmitt'))
@@ -315,12 +318,32 @@ async function load(kind, fault) {
             return input
           }
         }
-      if (spec.endsWith('.vue')) return { default: { render: () => null }, __esModule: true }
+      if ([
+        '@/components/visualization/ViewTrackBar.vue',
+        '@/views/chart/components/views/components/ChartError.vue'
+      ].includes(spec)) return { default: { render: () => null }, __esModule: true }
       if (spec === './chart-refresh-mock') return { createChartRefreshMock: () => undefined }
-      if (Object.keys(helper).some(key => contents.includes(key))) return helper
-      return {}
+      if (
+        spec.endsWith('/common_antv') ||
+        spec.includes('g2-assist-line') ||
+        spec.includes('g2-legend') ||
+        spec.endsWith('/barUtil')
+      ) return helper
+      const resolved = spec.startsWith('@/')
+        ? path.join(root, 'src', spec.slice(2))
+        : spec.startsWith('.')
+        ? path.resolve(path.dirname(filename), spec)
+        : null
+      if (resolved) {
+        const full = path.extname(resolved) ? resolved : resolved + '.ts'
+        if (require('node:fs').existsSync(full)) return moduleAt(full)
+      }
+      throw new Error(`UNDECLARED_RENDERER_IMPORT: ${spec} from ${filename}`)
     }
     vm.runInNewContext(`(function(require,module,exports){${code}\n})`, {
+      queueMicrotask,
+      Error,
+      window: { setTimeout, clearTimeout },
       console: { ...console, error: (...args) => trace.push(['error', ...args]) },
       setTimeout: (fn, ms) => setTimeout(fn, ms >= 10000 ? 700 : ms === 300 ? 0 : ms),
       clearTimeout,

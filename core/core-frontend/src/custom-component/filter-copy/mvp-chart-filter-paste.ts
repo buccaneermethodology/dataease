@@ -1,3 +1,5 @@
+import { notifyFilterPasteSubscribers } from './mvp-filter-paste-cleanup'
+import type { CleanupReport } from './mvp-filter-paste-cleanup'
 import { cloneDeep, isEqual } from 'lodash-es'
 import type { ShallowRef } from 'vue'
 import type { MvpFilterTree } from './mvp-chart-filter-copy'
@@ -37,7 +39,7 @@ export interface PreparedFilterPaste {
   readonly binding: PasteBinding
   readonly metadata: PreparedMetadata
   readonly instance: unknown
-  dispose(): void
+  dispose(): CleanupReport | void
 }
 export type PasteReady = { ok: true; handle: PreparedFilterPaste } | { ok: false; reason: string }
 export interface FilterPasteRendererPublic {
@@ -69,10 +71,19 @@ export function registerMvpPasteReceiver(
   if (emitter.all.get(key)?.length) return null
   const listener = (request: unknown) => receive(request as FilterPasteRequest)
   emitter.on(key, listener)
-  receiverListeners.forEach(listener => listener())
+  notifyFilterPasteSubscribers(receiverListeners, 'receiver')
+  let registered = true
+  let unregistering = false
   return () => {
-    emitter.off(key, listener)
-    receiverListeners.forEach(listener => listener())
+    if (!registered || unregistering) return
+    unregistering = true
+    try {
+      emitter.off(key, listener)
+      registered = false
+      notifyFilterPasteSubscribers(receiverListeners, 'receiver')
+    } finally {
+      unregistering = false
+    }
   }
 }
 export function hasMvpPasteReceiver(id: string | number) {

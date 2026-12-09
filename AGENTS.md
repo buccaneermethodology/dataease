@@ -4,12 +4,12 @@
 
 ## 项目治理技能与执行 Dashboard
 
-- 非平凡实现、验证、持久化状态或 Dashboard/KB 更新任务，先读取项目内 `.codex/skills/sge-governed-checkpoints/SKILL.md`，按其任务入口、上下文、验收、验证和收尾要求执行；该 Skill 是工作路由与证据边界，不替代本文件的 DataEase 工程规范。
+- 非平凡实现、验证、持久化状态或 Dashboard/KB 更新任务，先读取全局 `~/.codex/skills/sge-governed-checkpoints/SKILL.md`，按其任务入口、上下文、验收、验证和收尾要求执行；该 Skill 是工作路由与证据边界，不替代本文件的 DataEase 工程规范。
 - 每个请求的原始用户意图是 authority。任务范围、状态或结论发生变化时，保留原范围并记录差异、证据上限及后续动作；不能由测试、构建或自检代替独立验证。
 - `Dashboard/` 只记录执行状态、决策、阻塞、收尾证据和下一步；稳定产品知识与架构规则留在对应文档或 canonical KB。Repo 产品知识全景 `Docs/Dashboard/` 与项目执行台账 `Dashboard/` 含义不同，不共用状态。
 - 执行台账按 `Dashboard/README.md`、`Big_Ideas.md`、`Sessions.md`、`Decisions.md` 分面维护。Big Idea 和 Session 均填写 Topic、Scope、Purpose；Session 另记录唯一归属、Status、Delivery State、Claim Ceiling、Authority / Blocker、Evidence、Next。
 - 当前项目未提供 Session registry/reconcile/validate 工具；不得声称通过程序化注册表校验。若后续引入工具，需明确权威记录与派生索引，按工具规定先 check、再修复并复验。
-- 本项目级 Skill 的确定性脚本从 `.codex/skills/sge-governed-checkpoints/scripts/` 调用；依赖未安装或能力不可用时，先报告并按 Skill 的 core fallback/阻断规则处理，不静默安装依赖或扩大权限。
+- 全局 SGE Skill 的确定性脚本从 `~/.codex/skills/sge-governed-checkpoints/scripts/` 调用；依赖未安装或能力不可用时，先报告并按 Skill 的 core fallback/阻断规则处理，不静默安装依赖或扩大权限。
 
 ### 本地 SGE 优化的持续观察
 

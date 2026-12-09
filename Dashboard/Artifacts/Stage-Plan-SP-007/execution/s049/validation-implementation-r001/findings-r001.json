@@ -1,0 +1,873 @@
+{
+  "schema_version": "s049_implementation_findings_v1",
+  "card_sha256": "27d4471396169656e1358046ecdce8f49cc0f43ad24bf331760688cce4b9fa29",
+  "production_version": "r007",
+  "production_archive_sha256": "7d34ba32b6a5e09721e0fda7af09c27d05b367f840051f38d8924213e176b3fa",
+  "reviewed_at": "2026-11-17T08:56:10.390493+00:00",
+  "verdict": "requires_repair",
+  "blocking_count": 1,
+  "nonblocking_count": 0,
+  "questions": [],
+  "findings": [
+    {
+      "id": "S049-IMPL-r001-F01",
+      "priority": "P2",
+      "blocking": true,
+      "classification": "current_contract_implementation_defect",
+      "title": "普通地图刷新在退役和后继代之间缺少统一所有权，晚到实例漏清理并覆盖后继",
+      "original_cr_ids": [
+        "CR-07",
+        "CR-05"
+      ],
+      "original_qac_ids": [
+        "QAC-04",
+        "QAC-08"
+      ],
+      "source": {
+        "path": "core/core-frontend/src/views/chart/components/views/components/ChartComponentG2Plot.vue",
+        "sha256": "625e8dd6a50676bc6b05894107ffcd66c49757e727bbfd6af8194b95fa6d91a8",
+        "primary_lines": [
+          1140,
+          1161
+        ],
+        "related_line_ranges": [
+          [
+            649,
+            703
+          ],
+          [
+            1110,
+            1137
+          ],
+          [
+            1614,
+            1700
+          ],
+          [
+            1914,
+            1919
+          ]
+        ]
+      },
+      "trigger": "合法DEV桩MVP地图已prepare并采用，随后普通renderChart/resize/取数刷新进入renderL7或renderL7Plot，安排timer或await真实drawChart期间发生handle退役/卸载，或同组件后继刷新先返回。",
+      "current_implementation_fact": "createComponentCleanup首次只捕获mapTimer、当前myChart/map桥并永久captured。独立mapL7Timer未捕获，两个普通callback在drawChart await前后均没有卸载/代次资格检查。晚到对象被直接赋给myChart且callback/resetLoading继续发出。原scope已终结，重复dispose不会再捕获该对象。",
+      "observed_windows": [
+        {
+          "window": "L7定时器尚未进入",
+          "failures": 3,
+          "control_passes": 1,
+          "fixtures": [
+            "map-flow",
+            "map-heat",
+            "map-symbolic"
+          ],
+          "control": "map-polygon普通L7Plot的未进入mapTimer成功被取消",
+          "result": "旧Scene destroy1，卸载后新增Scene destroy0，原dispose和重复dispose都terminal=true。"
+        },
+        {
+          "window": "真实drawChart已完成创建但await返回被显式持有",
+          "failures": 7,
+          "fixtures": [
+            "map-flow",
+            "map-heat",
+            "map-symbolic",
+            "map-polygon",
+            "bubble-map-polygon",
+            "map-point",
+            "bubble-map-point"
+          ],
+          "result": "卸载后释放原返回，新L7 Scene或L7Plot Plot均destroy0，原及重复dispose仍terminal=true。"
+        },
+        {
+          "window": "同组件首刷新返回被持有，第二刷新先采用",
+          "failures": 7,
+          "result": "callback顺序先second再first。晚到首结果覆盖后继引用，最终dispose只销毁旧/首结果，真正后继Scene/Plot destroy0。"
+        }
+      ],
+      "impact": "用户切换/关闭图表或快速连续刷新时仍有存活地图对象，旧回调可作用于后继，报告已terminal却没有记录该晚到资源的释放/unknown事实。此项是已采用地图同family既有调用链的CR07完整性，原S041–S046延期边界保持。",
+      "evidence_layer": "真实冻结Vue SFC与真实5个map handlers/L7Wrapper控制流；复用原legacy显式DOM/SDK seam。Promise gate只控制真实handler返回边界，未替换生产清理逻辑；没有真实浏览器或vendor内部释放证明。",
+      "minimum_repair": [
+        "在ChartComponentG2Plot的真实renderChart分派入口统一使普通刷新generation演进或失效，后继切换G2或另一地图library也覆盖。将普通L7/L7Plot两个timer及实际刷新generation纳入同一组件退役所有权，捕获和取消mapL7Timer，卸载/handle退役同步失活。",
+        "在实际callback进入及每次drawChart返回后核该刷新代资格，过期返回不覆盖myChart或通知后继。真实晚到新资源需进入既有有限cleanup/report路径，SDK已进入一次及partial_unknown语义保持。",
+        "按照实际returned wrapper/plot及底层Scene所有权去重，不能对共享旧Scene的新wrapper盲目再次destroy。undefined/空返回仍可正确结算。",
+        "补未进入timer、已进入晚到、后继先返回三窗口的7fixture回归。原733/147分母保留，新增反例另列。"
+      ],
+      "minimum_write_scope": [
+        "core/core-frontend/src/views/chart/components/views/components/ChartComponentG2Plot.vue",
+        "受影响当前地图回归测试与其清单/输入摘要"
+      ],
+      "review_cost": "一个生产组件内的局部生命周期修复及地图回归增量；实际耗时未知。",
+      "verification_required": [
+        "L7 pending timer退役后不再draw，L7Plot原取消正常行为保持",
+        "7fixture真实draw返回晚到资源无发布，按实际身份释放至多一次，报告准确区分api_returned/partial_unknown/exhausted",
+        "同组件后继先完成时引用、callback/resetLoading及后继实例存活不被旧代污染",
+        "正常普通刷新/resize、空结果、底层Scene复用与metadata旧handle失效继续保持",
+        "同源当前733/147、旧地图/renderer回归及正式adapter后续验证分别绑定",
+        "同组件旧map回调在后继renderChart切到G2或另一map library后不能恢复发布、覆盖myChart或通知后继，继续原MVP类型切换边界。"
+      ],
+      "probes": [
+        {
+          "id": "S049-IMPL-r001-map-pending",
+          "temporary_script_sha256": "684e795e143aca6f694745c6d65d9d22a0d024e60c0cfb7e02254d3b8f700a33",
+          "derived_from": {
+            "path": "core/core-frontend/tests/filter-copy-mvp-maps/check.mjs",
+            "sha256": "3a4cd8e0e3ab5f6c5f99042558340c67e5c63ef5ec458c5c30914eb1b2ff5aff",
+            "role": "冻结legacy真实SFC/实际map handlers loader"
+          },
+          "derivation": {
+            "prefix_boundary": "保留原文件中let passed = 0,之前全部内容",
+            "root_override": "将const root = fileURLToPath(new URL('../../', import.meta.url))替换为独立冻结frontend目录的const root字符串",
+            "provider_gate": null,
+            "appended_source": "const complete=s=>{if(s.layers.length)for(const layer of s.layers)layer.emit('inited');else{for(const plot of s.plots)plot.emit('loaded');for(const dot of s.dots){dot.emit('add');dot.emit('loaded')}}};\nconst results=[];\nfor(const id of ['map-flow','map-heat','map-symbolic','map-polygon']) {\n const s=await load(id,'normal',{realScene:true});\n try {\n  const pending=s.prepare();await sleep(15);complete(s);const prepared=await pending;\n  assert.equal(prepared.ok,true);\n  s.binding.current.value={...s.binding.current.value,phase:'active'};\n  const oldCount=s.scenes.length+s.plots.length;\n  await s.proxy.renderChart(s.response);\n  const retirementReport=prepared.handle.dispose();s.unmount();\n  await sleep(30);\n  const repeatedReport=prepared.handle.dispose();\n  results.push({id,retirementTerminal:retirementReport.terminal,repeatedTerminal:repeatedReport.terminal,oldCount,afterCount:s.scenes.length+s.plots.length,scenes:s.scenes.map(x=>({destroyed:x.destroyed,destroyCount:x.destroyCount})),plots:s.plots.map(x=>({destroyed:x.destroyed,destroyCount:x.destroyCount})),error:s.error()?.message??null,trace:s.trace.filter(x=>Array.isArray(x)&&x[0]==='error')});\n }finally{s.unmount()}\n}\nconsole.log(JSON.stringify({scenario:'ordinary-refresh-scheduled-then-immediate-retirement',results},null,2));\n"
+          },
+          "result_sha256": "0578d6fa5cd670392d221478ebef8d08975f80d666712c0a47f32fa7b576e222",
+          "observations": {
+            "scenario": "ordinary-refresh-scheduled-then-immediate-retirement",
+            "results": [
+              {
+                "id": "map-flow",
+                "retirementTerminal": true,
+                "repeatedTerminal": true,
+                "oldCount": 1,
+                "afterCount": 2,
+                "scenes": [
+                  {
+                    "destroyed": true,
+                    "destroyCount": 1
+                  },
+                  {
+                    "destroyed": false,
+                    "destroyCount": 0
+                  }
+                ],
+                "plots": [],
+                "error": null,
+                "trace": []
+              },
+              {
+                "id": "map-heat",
+                "retirementTerminal": true,
+                "repeatedTerminal": true,
+                "oldCount": 1,
+                "afterCount": 2,
+                "scenes": [
+                  {
+                    "destroyed": true,
+                    "destroyCount": 1
+                  },
+                  {
+                    "destroyed": false,
+                    "destroyCount": 0
+                  }
+                ],
+                "plots": [],
+                "error": null,
+                "trace": []
+              },
+              {
+                "id": "map-symbolic",
+                "retirementTerminal": true,
+                "repeatedTerminal": true,
+                "oldCount": 1,
+                "afterCount": 2,
+                "scenes": [
+                  {
+                    "destroyed": true,
+                    "destroyCount": 1
+                  },
+                  {
+                    "destroyed": false,
+                    "destroyCount": 0
+                  }
+                ],
+                "plots": [],
+                "error": null,
+                "trace": []
+              },
+              {
+                "id": "map-polygon",
+                "retirementTerminal": true,
+                "repeatedTerminal": true,
+                "oldCount": 2,
+                "afterCount": 2,
+                "scenes": [
+                  {
+                    "destroyed": false,
+                    "destroyCount": 0
+                  }
+                ],
+                "plots": [
+                  {
+                    "destroyed": true,
+                    "destroyCount": 1
+                  }
+                ],
+                "error": null,
+                "trace": []
+              }
+            ]
+          }
+        },
+        {
+          "id": "S049-IMPL-r001-map-inflight",
+          "temporary_script_sha256": "3de8133744ede1e5dc01d3a8725f70ae77c425ed70e846ab8a9f28fac3c314b8",
+          "derived_from": {
+            "path": "core/core-frontend/tests/filter-copy-mvp-maps/check.mjs",
+            "sha256": "3a4cd8e0e3ab5f6c5f99042558340c67e5c63ef5ec458c5c30914eb1b2ff5aff",
+            "role": "冻结legacy真实SFC/实际map handlers loader"
+          },
+          "derivation": {
+            "prefix_boundary": "保留原文件中let passed = 0,之前全部内容",
+            "root_override": "将const root = fileURLToPath(new URL('../../', import.meta.url))替换为独立冻结frontend目录的const root字符串",
+            "provider_gate": "仅包装loader构建的实际handler.drawChart，先调用真实方法，gateNext时在真实方法返回后持有其结果直到releaseGate，保持this、参数、原异常与原返回对象。load返回gateNextDraw与releaseGate两个测试端口。",
+            "appended_source": "const complete=s=>{if(s.layers.length)for(const layer of s.layers)layer.emit('inited');else{for(const plot of s.plots)plot.emit('loaded');for(const dot of s.dots){dot.emit('add');dot.emit('loaded')}}};\nconst results=[];\nfor(const id of ['map-flow','map-heat','map-symbolic','map-polygon','bubble-map-polygon','map-point','bubble-map-point']) {\n const s=await load(id,'normal',{realScene:true});\n try {\n  const pending=s.prepare();await sleep(15);complete(s);const prepared=await pending;assert.equal(prepared.ok,true);\n  s.binding.current.value={...s.binding.current.value,phase:'active'};\n  const arrived=s.gateNextDraw();await s.proxy.renderChart(s.response);await arrived;\n  const retirementReport=prepared.handle.dispose();s.unmount();s.releaseGate();await sleep(30);\n  const repeatedReport=prepared.handle.dispose();\n  results.push({id,retirementTerminal:retirementReport.terminal,repeatedTerminal:repeatedReport.terminal,scenes:s.scenes.map(x=>({destroyed:x.destroyed,destroyCount:x.destroyCount})),plots:s.plots.map(x=>({destroyed:x.destroyed,destroyCount:x.destroyCount})),error:s.error()?.message??null});\n }finally{s.unmount()}\n}\nconsole.log(JSON.stringify({scenario:'ordinary-refresh-draw-completed-but-await-return-held-then-retirement',results},null,2));\n",
+            "exact_gate_patches": [
+              {
+                "find": "  let drawOptions",
+                "replace": "  let gateNext=false,drawEnteredResolve,releaseGate;\n  let drawOptions"
+              },
+              {
+                "find": "return new (moduleAt(\n                path.join(root, 'src/views/chart/components/js/panel/charts/map/' + n[0] + '.ts')\n              )[n[1]])()",
+                "replace": "const handler=new (moduleAt(path.join(root,'src/views/chart/components/js/panel/charts/map/'+n[0]+'.ts'))[n[1]])();\n              const actual=handler.drawChart.bind(handler);\n              handler.drawChart=async (...args)=>{const result=await actual(...args);if(gateNext){gateNext=false;drawEnteredResolve();await new Promise(resolve=>releaseGate=resolve)}return result};return handler"
+              },
+              {
+                "find": "    proxy,\n",
+                "replace": "    proxy,\n    gateNextDraw:()=>{gateNext=true;return new Promise(resolve=>drawEnteredResolve=resolve)},\n    releaseGate:()=>releaseGate(),\n",
+                "occurrence": 1
+              }
+            ]
+          },
+          "result_sha256": "99649ff0f05f894138b8a8f8b99fceb7137103cdc1ba8465457861d4071c2203",
+          "observations": {
+            "scenario": "ordinary-refresh-draw-completed-but-await-return-held-then-retirement",
+            "results": [
+              {
+                "id": "map-flow",
+                "retirementTerminal": true,
+                "repeatedTerminal": true,
+                "scenes": [
+                  {
+                    "destroyed": true,
+                    "destroyCount": 1
+                  },
+                  {
+                    "destroyed": false,
+                    "destroyCount": 0
+                  }
+                ],
+                "plots": [],
+                "error": null
+              },
+              {
+                "id": "map-heat",
+                "retirementTerminal": true,
+                "repeatedTerminal": true,
+                "scenes": [
+                  {
+                    "destroyed": true,
+                    "destroyCount": 1
+                  },
+                  {
+                    "destroyed": false,
+                    "destroyCount": 0
+                  }
+                ],
+                "plots": [],
+                "error": null
+              },
+              {
+                "id": "map-symbolic",
+                "retirementTerminal": true,
+                "repeatedTerminal": true,
+                "scenes": [
+                  {
+                    "destroyed": true,
+                    "destroyCount": 1
+                  },
+                  {
+                    "destroyed": false,
+                    "destroyCount": 0
+                  }
+                ],
+                "plots": [],
+                "error": null
+              },
+              {
+                "id": "map-polygon",
+                "retirementTerminal": true,
+                "repeatedTerminal": true,
+                "scenes": [
+                  {
+                    "destroyed": false,
+                    "destroyCount": 0
+                  },
+                  {
+                    "destroyed": false,
+                    "destroyCount": 0
+                  }
+                ],
+                "plots": [
+                  {
+                    "destroyed": true,
+                    "destroyCount": 1
+                  },
+                  {
+                    "destroyed": false,
+                    "destroyCount": 0
+                  }
+                ],
+                "error": null
+              },
+              {
+                "id": "bubble-map-polygon",
+                "retirementTerminal": true,
+                "repeatedTerminal": true,
+                "scenes": [
+                  {
+                    "destroyed": false,
+                    "destroyCount": 0
+                  },
+                  {
+                    "destroyed": false,
+                    "destroyCount": 0
+                  }
+                ],
+                "plots": [
+                  {
+                    "destroyed": true,
+                    "destroyCount": 1
+                  },
+                  {
+                    "destroyed": false,
+                    "destroyCount": 0
+                  }
+                ],
+                "error": null
+              },
+              {
+                "id": "map-point",
+                "retirementTerminal": true,
+                "repeatedTerminal": true,
+                "scenes": [
+                  {
+                    "destroyed": false,
+                    "destroyCount": 0
+                  },
+                  {
+                    "destroyed": false,
+                    "destroyCount": 0
+                  }
+                ],
+                "plots": [
+                  {
+                    "destroyed": true,
+                    "destroyCount": 1
+                  },
+                  {
+                    "destroyed": false,
+                    "destroyCount": 0
+                  }
+                ],
+                "error": null
+              },
+              {
+                "id": "bubble-map-point",
+                "retirementTerminal": true,
+                "repeatedTerminal": true,
+                "scenes": [
+                  {
+                    "destroyed": false,
+                    "destroyCount": 0
+                  },
+                  {
+                    "destroyed": false,
+                    "destroyCount": 0
+                  }
+                ],
+                "plots": [
+                  {
+                    "destroyed": true,
+                    "destroyCount": 1
+                  },
+                  {
+                    "destroyed": false,
+                    "destroyCount": 0
+                  }
+                ],
+                "error": null
+              }
+            ]
+          }
+        },
+        {
+          "id": "S049-IMPL-r001-map-successor",
+          "temporary_script_sha256": "6f23cea9b3defad2d59ccc5881d926b3361759b29c2925d63cc1f66646952348",
+          "derived_from": {
+            "path": "core/core-frontend/tests/filter-copy-mvp-maps/check.mjs",
+            "sha256": "3a4cd8e0e3ab5f6c5f99042558340c67e5c63ef5ec458c5c30914eb1b2ff5aff",
+            "role": "冻结legacy真实SFC/实际map handlers loader"
+          },
+          "derivation": {
+            "prefix_boundary": "保留原文件中let passed = 0,之前全部内容",
+            "root_override": "将const root = fileURLToPath(new URL('../../', import.meta.url))替换为独立冻结frontend目录的const root字符串",
+            "provider_gate": "仅包装loader构建的实际handler.drawChart，先调用真实方法，gateNext时在真实方法返回后持有其结果直到releaseGate，保持this、参数、原异常与原返回对象。load返回gateNextDraw与releaseGate两个测试端口。",
+            "appended_source": "const complete=s=>{if(s.layers.length)for(const layer of s.layers)layer.emit('inited');else{for(const plot of s.plots)plot.emit('loaded');for(const dot of s.dots){dot.emit('add');dot.emit('loaded')}}};\nconst results=[];\nfor(const id of ['map-flow','map-heat','map-symbolic','map-polygon','bubble-map-polygon','map-point','bubble-map-point']) {\n const s=await load(id,'normal',{realScene:true});const callbacks=[];\n try {\n  const pending=s.prepare();await sleep(15);complete(s);const prepared=await pending;assert.equal(prepared.ok,true);\n  s.binding.current.value={...s.binding.current.value,phase:'active'};\n  const arrived=s.gateNextDraw();await s.proxy.renderChart(s.response,()=>callbacks.push('first'));await arrived;\n  await s.proxy.renderChart(s.response,()=>callbacks.push('second'));await sleep(15);\n  const callbacksBeforeLate=[...callbacks];s.releaseGate();await sleep(15);\n  const report=prepared.handle.dispose();s.unmount();await sleep(15);\n  results.push({id,callbacksBeforeLate,callbacksAfterLate:callbacks,retirementTerminal:report.terminal,scenes:s.scenes.map(x=>({destroyed:x.destroyed,destroyCount:x.destroyCount})),plots:s.plots.map(x=>({destroyed:x.destroyed,destroyCount:x.destroyCount})),error:s.error()?.message??null});\n }finally{s.unmount()}\n}\nconsole.log(JSON.stringify({scenario:'ordinary-refresh-first-await-held-second-adopted-first-late-then-retirement',results},null,2));\n",
+            "exact_gate_patches": [
+              {
+                "find": "  let drawOptions",
+                "replace": "  let gateNext=false,drawEnteredResolve,releaseGate;\n  let drawOptions"
+              },
+              {
+                "find": "return new (moduleAt(\n                path.join(root, 'src/views/chart/components/js/panel/charts/map/' + n[0] + '.ts')\n              )[n[1]])()",
+                "replace": "const handler=new (moduleAt(path.join(root,'src/views/chart/components/js/panel/charts/map/'+n[0]+'.ts'))[n[1]])();\n              const actual=handler.drawChart.bind(handler);\n              handler.drawChart=async (...args)=>{const result=await actual(...args);if(gateNext){gateNext=false;drawEnteredResolve();await new Promise(resolve=>releaseGate=resolve)}return result};return handler"
+              },
+              {
+                "find": "    proxy,\n",
+                "replace": "    proxy,\n    gateNextDraw:()=>{gateNext=true;return new Promise(resolve=>drawEnteredResolve=resolve)},\n    releaseGate:()=>releaseGate(),\n",
+                "occurrence": 1
+              }
+            ]
+          },
+          "result_sha256": "34d51c9d279a9865c4e75314226fa9c992a9ad26710b84d6373b7be1a520c2c4",
+          "observations": {
+            "scenario": "ordinary-refresh-first-await-held-second-adopted-first-late-then-retirement",
+            "results": [
+              {
+                "id": "map-flow",
+                "callbacksBeforeLate": [
+                  "second"
+                ],
+                "callbacksAfterLate": [
+                  "second",
+                  "first"
+                ],
+                "retirementTerminal": true,
+                "scenes": [
+                  {
+                    "destroyed": true,
+                    "destroyCount": 1
+                  },
+                  {
+                    "destroyed": true,
+                    "destroyCount": 1
+                  },
+                  {
+                    "destroyed": false,
+                    "destroyCount": 0
+                  }
+                ],
+                "plots": [],
+                "error": null
+              },
+              {
+                "id": "map-heat",
+                "callbacksBeforeLate": [
+                  "second"
+                ],
+                "callbacksAfterLate": [
+                  "second",
+                  "first"
+                ],
+                "retirementTerminal": true,
+                "scenes": [
+                  {
+                    "destroyed": true,
+                    "destroyCount": 1
+                  },
+                  {
+                    "destroyed": true,
+                    "destroyCount": 1
+                  },
+                  {
+                    "destroyed": false,
+                    "destroyCount": 0
+                  }
+                ],
+                "plots": [],
+                "error": null
+              },
+              {
+                "id": "map-symbolic",
+                "callbacksBeforeLate": [
+                  "second"
+                ],
+                "callbacksAfterLate": [
+                  "second",
+                  "first"
+                ],
+                "retirementTerminal": true,
+                "scenes": [
+                  {
+                    "destroyed": true,
+                    "destroyCount": 1
+                  },
+                  {
+                    "destroyed": true,
+                    "destroyCount": 1
+                  },
+                  {
+                    "destroyed": false,
+                    "destroyCount": 0
+                  }
+                ],
+                "plots": [],
+                "error": null
+              },
+              {
+                "id": "map-polygon",
+                "callbacksBeforeLate": [
+                  "second"
+                ],
+                "callbacksAfterLate": [
+                  "second",
+                  "first"
+                ],
+                "retirementTerminal": true,
+                "scenes": [
+                  {
+                    "destroyed": false,
+                    "destroyCount": 0
+                  },
+                  {
+                    "destroyed": false,
+                    "destroyCount": 0
+                  },
+                  {
+                    "destroyed": false,
+                    "destroyCount": 0
+                  }
+                ],
+                "plots": [
+                  {
+                    "destroyed": true,
+                    "destroyCount": 1
+                  },
+                  {
+                    "destroyed": true,
+                    "destroyCount": 1
+                  },
+                  {
+                    "destroyed": false,
+                    "destroyCount": 0
+                  }
+                ],
+                "error": null
+              },
+              {
+                "id": "bubble-map-polygon",
+                "callbacksBeforeLate": [
+                  "second"
+                ],
+                "callbacksAfterLate": [
+                  "second",
+                  "first"
+                ],
+                "retirementTerminal": true,
+                "scenes": [
+                  {
+                    "destroyed": false,
+                    "destroyCount": 0
+                  },
+                  {
+                    "destroyed": false,
+                    "destroyCount": 0
+                  },
+                  {
+                    "destroyed": false,
+                    "destroyCount": 0
+                  }
+                ],
+                "plots": [
+                  {
+                    "destroyed": true,
+                    "destroyCount": 1
+                  },
+                  {
+                    "destroyed": true,
+                    "destroyCount": 1
+                  },
+                  {
+                    "destroyed": false,
+                    "destroyCount": 0
+                  }
+                ],
+                "error": null
+              },
+              {
+                "id": "map-point",
+                "callbacksBeforeLate": [
+                  "second"
+                ],
+                "callbacksAfterLate": [
+                  "second",
+                  "first"
+                ],
+                "retirementTerminal": true,
+                "scenes": [
+                  {
+                    "destroyed": false,
+                    "destroyCount": 0
+                  },
+                  {
+                    "destroyed": false,
+                    "destroyCount": 0
+                  },
+                  {
+                    "destroyed": false,
+                    "destroyCount": 0
+                  }
+                ],
+                "plots": [
+                  {
+                    "destroyed": true,
+                    "destroyCount": 1
+                  },
+                  {
+                    "destroyed": true,
+                    "destroyCount": 1
+                  },
+                  {
+                    "destroyed": false,
+                    "destroyCount": 0
+                  }
+                ],
+                "error": null
+              },
+              {
+                "id": "bubble-map-point",
+                "callbacksBeforeLate": [
+                  "second"
+                ],
+                "callbacksAfterLate": [
+                  "second",
+                  "first"
+                ],
+                "retirementTerminal": true,
+                "scenes": [
+                  {
+                    "destroyed": false,
+                    "destroyCount": 0
+                  },
+                  {
+                    "destroyed": false,
+                    "destroyCount": 0
+                  },
+                  {
+                    "destroyed": false,
+                    "destroyCount": 0
+                  }
+                ],
+                "plots": [
+                  {
+                    "destroyed": true,
+                    "destroyCount": 1
+                  },
+                  {
+                    "destroyed": true,
+                    "destroyCount": 1
+                  },
+                  {
+                    "destroyed": false,
+                    "destroyCount": 0
+                  }
+                ],
+                "error": null
+              }
+            ]
+          }
+        }
+      ],
+      "budget_note": "本轮首轮完整实现审查r001发现，同根因三个窗口合并一项，不增加原CR或重置旧设计/oracle审查预算。"
+    }
+  ],
+  "source_constraints": [
+    {
+      "trace_id": "S049-CAPABILITY-DEV-PERMISSION/production",
+      "original_predicate": "deferred_modules_wired",
+      "original_expected": false,
+      "actual": false,
+      "evidence_role": "independent_source_constraint_review",
+      "status": "independently_supported_at_fixed_r007",
+      "source_scope": [
+        "固定r007全部2334生产源的版本核验及全部22路径完整diff",
+        "真实wrapper、useChartFilterCopyMvp、capability、renderer、copy/paste及user.clear/cacheUtil调用链",
+        "全部src中候选query重建/跨context管线模块具名import消费者检索",
+        "本轮22路径无新增真实权限服务或候选通用query管线接线"
+      ],
+      "source_facts": "useChartFilterCopyMvp.visible和enabled由DEV及严格flag决定，wrapper receiver也有DEV门。本次生产fixture实际dispatch0，原业务query与DEV桩界面不向生产权限服务接线。",
+      "runtime_contribution": {
+        "actual_dispatch_count": 0,
+        "production_permission_service_calls": 0,
+        "ui_status": "disabled",
+        "paste_reason": "disabled"
+      },
+      "owner": "/root/s049_validator，固定r007首轮完整实现独立审查",
+      "checked_at": "2026-11-17T08:56:10.390493+00:00",
+      "checkpoints": [
+        "本轮S049生产实现独立审查",
+        "后续每次生产源码变更后重新绑定",
+        "S049最终窄Delta与S053完整包对账"
+      ],
+      "uncovered_entries": [
+        "真实权限后端/实际授权配置",
+        "真实跨context完整协议",
+        "浏览器插件动态装载内部",
+        "S041–S046原延期能力的运行验收"
+      ],
+      "runtime_report_unchanged": true
+    },
+    {
+      "trace_id": "S049-CAPABILITY-DEV-PERMISSION/dev-flag-false",
+      "original_predicate": "deferred_modules_wired",
+      "original_expected": false,
+      "actual": false,
+      "evidence_role": "independent_source_constraint_review",
+      "status": "independently_supported_at_fixed_r007",
+      "source_scope": [
+        "固定r007全部2334生产源的版本核验及全部22路径完整diff",
+        "真实wrapper、useChartFilterCopyMvp、capability、renderer、copy/paste及user.clear/cacheUtil调用链",
+        "全部src中候选query重建/跨context管线模块具名import消费者检索",
+        "本轮22路径无新增真实权限服务或候选通用query管线接线"
+      ],
+      "source_facts": "wrapper沿原DEV receiver注册规则，UI enabled还要求flag字符串true。flag关闭时baseReason先disabled，实际dispatch0，未增加候选管线或权限调用。",
+      "runtime_contribution": {
+        "actual_dispatch_count": 0,
+        "production_permission_service_calls": 0,
+        "ui_status": "disabled",
+        "paste_reason": "disabled"
+      },
+      "owner": "/root/s049_validator，固定r007首轮完整实现独立审查",
+      "checked_at": "2026-11-17T08:56:10.390493+00:00",
+      "checkpoints": [
+        "本轮S049生产实现独立审查",
+        "后续每次生产源码变更后重新绑定",
+        "S049最终窄Delta与S053完整包对账"
+      ],
+      "uncovered_entries": [
+        "真实权限后端/实际授权配置",
+        "真实跨context完整协议",
+        "浏览器插件动态装载内部",
+        "S041–S046原延期能力的运行验收"
+      ],
+      "runtime_report_unchanged": true
+    },
+    {
+      "trace_id": "S049-CAPABILITY-DEV-PERMISSION/unknown",
+      "original_predicate": "deferred_modules_wired",
+      "original_expected": false,
+      "actual": false,
+      "evidence_role": "independent_source_constraint_review",
+      "status": "independently_supported_at_fixed_r007",
+      "source_scope": [
+        "固定r007全部2334生产源的版本核验及全部22路径完整diff",
+        "真实wrapper、useChartFilterCopyMvp、capability、renderer、copy/paste及user.clear/cacheUtil调用链",
+        "全部src中候选query重建/跨context管线模块具名import消费者检索",
+        "本轮22路径无新增真实权限服务或候选通用query管线接线"
+      ],
+      "source_facts": "三角色permissions初值unknown，computed仅在三项均allow时允许，baseReason在请求前返回permission_unknown。实际dispatch0。",
+      "runtime_contribution": {
+        "actual_dispatch_count": 0,
+        "production_permission_service_calls": 0,
+        "ui_status": "permission_unknown",
+        "paste_reason": "permission_unknown"
+      },
+      "owner": "/root/s049_validator，固定r007首轮完整实现独立审查",
+      "checked_at": "2026-11-17T08:56:10.390493+00:00",
+      "checkpoints": [
+        "本轮S049生产实现独立审查",
+        "后续每次生产源码变更后重新绑定",
+        "S049最终窄Delta与S053完整包对账"
+      ],
+      "uncovered_entries": [
+        "真实权限后端/实际授权配置",
+        "真实跨context完整协议",
+        "浏览器插件动态装载内部",
+        "S041–S046原延期能力的运行验收"
+      ],
+      "runtime_report_unchanged": true
+    },
+    {
+      "trace_id": "S049-CAPABILITY-DEV-PERMISSION/deny",
+      "original_predicate": "deferred_modules_wired",
+      "original_expected": false,
+      "actual": false,
+      "evidence_role": "independent_source_constraint_review",
+      "status": "independently_supported_at_fixed_r007",
+      "source_scope": [
+        "固定r007全部2334生产源的版本核验及全部22路径完整diff",
+        "真实wrapper、useChartFilterCopyMvp、capability、renderer、copy/paste及user.clear/cacheUtil调用链",
+        "全部src中候选query重建/跨context管线模块具名import消费者检索",
+        "本轮22路径无新增真实权限服务或候选通用query管线接线"
+      ],
+      "source_facts": "任一deny优先于unknown，baseReason在请求前返回permission_denied。实际dispatch0。",
+      "runtime_contribution": {
+        "actual_dispatch_count": 0,
+        "production_permission_service_calls": 0,
+        "ui_status": "permission_denied",
+        "paste_reason": "permission_denied"
+      },
+      "owner": "/root/s049_validator，固定r007首轮完整实现独立审查",
+      "checked_at": "2026-11-17T08:56:10.390493+00:00",
+      "checkpoints": [
+        "本轮S049生产实现独立审查",
+        "后续每次生产源码变更后重新绑定",
+        "S049最终窄Delta与S053完整包对账"
+      ],
+      "uncovered_entries": [
+        "真实权限后端/实际授权配置",
+        "真实跨context完整协议",
+        "浏览器插件动态装载内部",
+        "S041–S046原延期能力的运行验收"
+      ],
+      "runtime_report_unchanged": true
+    },
+    {
+      "trace_id": "S049-CAPABILITY-DEV-PERMISSION/all-allow",
+      "original_predicate": "deferred_modules_wired",
+      "original_expected": false,
+      "actual": false,
+      "evidence_role": "independent_source_constraint_review",
+      "status": "independently_supported_at_fixed_r007",
+      "source_scope": [
+        "固定r007全部2334生产源的版本核验及全部22路径完整diff",
+        "真实wrapper、useChartFilterCopyMvp、capability、renderer、copy/paste及user.clear/cacheUtil调用链",
+        "全部src中候选query重建/跨context管线模块具名import消费者检索",
+        "本轮22路径无新增真实权限服务或候选通用query管线接线"
+      ],
+      "source_facts": "三角色allow且DEV+flag启用时沿原requestMvpFilterPaste→wrapper→getData→具体renderer链dispatch1。能力helper只归并既有7library到5family，未引入真实权限或通用query复制/跨context模块。",
+      "runtime_contribution": {
+        "actual_dispatch_count": 1,
+        "production_permission_service_calls": 0,
+        "ui_status": "pasted",
+        "paste_reason": null
+      },
+      "owner": "/root/s049_validator，固定r007首轮完整实现独立审查",
+      "checked_at": "2026-11-17T08:56:10.390493+00:00",
+      "checkpoints": [
+        "本轮S049生产实现独立审查",
+        "后续每次生产源码变更后重新绑定",
+        "S049最终窄Delta与S053完整包对账"
+      ],
+      "uncovered_entries": [
+        "真实权限后端/实际授权配置",
+        "真实跨context完整协议",
+        "浏览器插件动态装载内部",
+        "S041–S046原延期能力的运行验收"
+      ],
+      "runtime_report_unchanged": true
+    }
+  ],
+  "known_pending_without_new_finding": [
+    "正式八条F03 oracle adapter及原完整入口运行待其他Builder交付与后续窄Delta",
+    "S049最终状态/实际closeout绑定与S053完整包对账待root推进"
+  ],
+  "original_obligations_preserved": {
+    "cr_count": 24,
+    "qac_count": 11,
+    "session_count": 7,
+    "closed_cr_count": 10,
+    "closed_qac_ids": [
+      "QAC-02"
+    ]
+  }
+}

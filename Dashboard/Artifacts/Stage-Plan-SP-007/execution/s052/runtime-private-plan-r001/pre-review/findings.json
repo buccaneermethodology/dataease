@@ -1,0 +1,80 @@
+{
+  "schema_version": "s052_private_h2_design_pre_review_findings_v1",
+  "at": "2026-11-26T07:27:49.734137+00:00",
+  "reviewer": "/root/s052_smoke_independent_validation",
+  "round": 1,
+  "blocking": [],
+  "non_blocking": [
+    {
+      "id": "S052-PRIVATE-PRE1-N01",
+      "classification": "non-blocking cleanup",
+      "title": "明确标准Playwright时间字段的真实键名映射",
+      "location": {
+        "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-private-plan-r001/design/completion-contract.json",
+        "json_pointers": [
+          "/start_template/webServer/timeout_ms",
+          "/start_template/webServer/gracefulShutdown/timeout_ms"
+        ]
+      },
+      "evidence": {
+        "installed_framework": "core/core-frontend/tests/quality/s052-tooling/node_modules/playwright/lib/runner/index.js",
+        "startup_timeout_read": "this._options.timeout || 60 * 1e3",
+        "shutdown_timeout_read": "const { signal, timeout = 0 } = this._options.gracefulShutdown",
+        "planned_values_preserved": {
+          "startup_ms": 180000,
+          "shutdown_ms": 10000
+        }
+      },
+      "impact": "当前为自定义Design字段，不是已执行配置，时间语义清楚；若下一Builder直接把该对象当标准webServer配置，timeout_ms不会被框架消费。",
+      "requested_fix": "在Design或下一精确Builder卡明确标准配置webServer.timeout=180000、gracefulShutdown.timeout=10000；不要把timeout_ms原样传框架。保留既定时间、oracle、数据写入与停止责任。",
+      "blocks_design_freeze": false,
+      "before_execution": "在匹配准入的实际配置核验中确定该映射；可确定性短查，不重开全基线。"
+    }
+  ],
+  "questions": [],
+  "checks": [
+    {
+      "id": "PRIVATE-PATHS",
+      "result": "design_supported",
+      "observations": "28项配置映射；ConfigUtils user.home固定文件与Spring显式配置两链分开；desktop、tmp=null、H2 metadata/engine分离、JCache、logs、resource与credential文件权限/生成副作用均有实际来源。"
+    },
+    {
+      "id": "LOCAL-IDENTITY",
+      "result": "design_supported_runtime_unknown",
+      "observations": "社区条件loginServer/真实dekey+localLogin签名token/exp0与id1 oid1可由核心契约支持；真实缓存序列化和新origin storageState候选不伪造Store/model；编辑器可达不等于DEV session或请求uid可用。"
+    },
+    {
+      "id": "OWNED-FIXTURE",
+      "result": "design_supported_runtime_unknown",
+      "observations": "产品CSV upload/save/extract→dataset/create→真实字段目录与原生完整树；setup与业务窗口分账，MAIN_EDIT可能snapshot写入明确；未知正常DTO以首次UI观察取得，不猜。"
+    },
+    {
+      "id": "FROZEN-ORACLE",
+      "result": "design_supported",
+      "observations": "三source SHA、expected/action_contract全部独立重算匹配；gauge1/1保存500、history0与last_saved全树恢复、save-failure1/0发送前abort和bubble200保持。"
+    },
+    {
+      "id": "MINIMAL-ENTRY",
+      "result": "supported_pending_binding",
+      "observations": "首片4源/request-only单Java标准webServer，无browser/CSV/业务save，无新manager；当前新Jar/Java/port/source receipt未绑定，不能发实际启动准入。"
+    }
+  ],
+  "runtime_prerequisites": [
+    "另一独立source-build实际新Jar/SDK及相关前端来源receipt与摘要；不得以旧Jar填值",
+    "精确Java21绝对路径/身份、全新0700 run root、新未占用loopback端口和精确固定命令",
+    "配置双路径全部私有，实际配置使用标准timeout键；私有credential预建{}0600，task目录0700，无symlink/已有资源覆盖",
+    "未来Builder card/admission与实际topology、action/target、配置/写面/启动副作用匹配；启动前静态核命令/路径/receipt",
+    "本次spawn/进程命令/监听与Jar绑定形成可观察归属；model/userinfo内容只作候选身份信息，HTTP403或端口ready不替代",
+    "实际冷启动后迁移/资源/日志/监听观察；Java stop code/signal/时序若标准框架不暴露就null/Unknown，不从CLI0或Node toy补值"
+  ],
+  "unchecked_domains": [
+    "新Jar/Java/新端口实际身份与SOURCE构建结果：另一lane尚待实际绑定",
+    "H2实际迁移兼容、resource写入/后台任务目标、实际listener身份：未启动，按Design前置观察",
+    "正常auth state消费、request uid、CSV字段推断、合法图表、3业务场景：当前只Design，各后续小片实际验",
+    "Java退出code/signal/stop时序：标准框架可见性有限，不可见保持Unknown；不以toy代证"
+  ],
+  "same_family_residuals": "同类标准timeout字段两处，已集中覆盖；未发现其它已知配置字段会改变既定oracle。",
+  "repair_admission_forecast": "N01明确标准键名后仅需确定性检查；待实际source/Java/port/root及匹配card/admission形成，可进入request-only首片。不因未来GREEN缺失重开Design，不顺带启动CSV/业务。",
+  "design_freeze_validity": "PASS_WITH_MINOR_FIX",
+  "implementation_entry_readiness": "NOT_ADMITTED_PENDING_EXACT_RUNTIME_BINDINGS_AND_STANDARD_CONFIG_KEY_MAPPING"
+}

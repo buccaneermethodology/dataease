@@ -1,0 +1,83 @@
+--- a/core/core-frontend/src/views/chart/components/views/components/ChartComponentG2Plot.vue
++++ b/core/core-frontend/src/views/chart/components/views/components/ChartComponentG2Plot.vue
+@@ -1609,18 +1609,17 @@
+ const createComponentCleanup = () => {
+   const cleanup = createFilterPasteCleanupScope()
+   let captured = false
+-  let ownedScope: G2RenderScope<G2Chart> | null = null
+-  let ownedMap: FilterPasteMapReady | undefined
+   const reports: Array<() => CleanupReport> = []
+   return () => {
+     if (!captured) {
+       captured = true
+       g2RenderVersion++
+-      ownedScope = activeG2Scope
++      const ownedScope = activeG2Scope
+       const chart = myChart
+       activeG2Scope = null
+       myChart = null
+-      ownedMap = mapPasteReady
++      const ownedMap = mapPasteReady
++      const mapOwnsChart = !!ownedMap && chart === mapPasteInstance
+       const cancelMap = cancelMapPreparation
+       cancelMapPreparation = undefined
+       mapPasteReady = undefined
+@@ -1682,7 +1681,7 @@
+           carousel()
+         })
+         reports.push(retainFilterPasteCleanupReport(() => carousel.cleanupReport()))
+-        if (chart && !ownedMap)
++        if (chart && !mapOwnsChart)
+           cleanup.add('chart:sdk', invocation => {
+             invocation.enterVendor()
+             chart.destroy()
+--- a/core/core-frontend/src/views/chart/components/views/components/g2-render-attempt.ts
++++ b/core/core-frontend/src/views/chart/components/views/components/g2-render-attempt.ts
+@@ -128,25 +128,26 @@
+     return reportCleanupErrors(scope.errors().map(cleanupError))
+   }
+   const replaceCleanup = (key: string, cleanup: G2RenderCleanup): Error[] => {
+-    const errors = removeCleanup(key)
++    const errors: Error[] = []
++    // 逐个接住清理时重入的新登记，外层接管前不能覆盖任何一代。
++    let previous = cleanups.get(key)
++    while (previous) {
++      cleanups.delete(key)
++      retired.push(previous)
++      previous.dispose()
++      errors.push(...previous.errors().map(cleanupError))
++      previous = cleanups.get(key)
++    }
+     const scope = createFilterPasteCleanupScope()
+     if (cleanup.cleanupReport)
+       childReports.push(retainFilterPasteCleanupReport(() => cleanup.cleanupReport!()))
+     scope.add(`g2:${key}:${++cleanupSequence}`, cleanup)
+-    // 重入登记的新代也独立退役，不覆盖它的资源引用。
+-    const nested = cleanups.get(key)
+-    if (nested) {
+-      cleanups.delete(key)
+-      retired.push(nested)
+-      nested.dispose()
+-      errors.push(...nested.errors().map(cleanupError))
+-    }
+     if (closed) {
+       retired.push(scope)
+       scope.dispose()
+       errors.push(...scope.errors().map(cleanupError))
+     } else cleanups.set(key, scope)
+-    return errors
++    return reportCleanupErrors(errors)
+   }
+   const release = () => reportCleanupErrors(dispose())
+   const terminal = (status: 'empty' | 'stale'): G2RenderAttemptResult<T> => {
+@@ -185,9 +186,7 @@
+     if (created.kind === 'empty') return terminal('empty')
+ 
+     const scope: G2RenderScope<T> = {
+-      get instance() {
+-        return instance!
+-      },
++      instance: created.instance,
+       get closed() {
+         return closed
+       },

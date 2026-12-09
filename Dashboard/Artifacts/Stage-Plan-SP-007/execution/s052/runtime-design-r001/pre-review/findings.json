@@ -1,0 +1,68 @@
+{
+  "schema_version": "s052_minimal_runtime_pre_review.v1",
+  "reviewer": "/root/s052_webserver_api_pre_review",
+  "round": 1,
+  "card_sha256": "99468b2a707550d581f30dd9ae6f0d692658c769af3ba297f8b37bcd9ce7ae86",
+  "design_freeze_validity": "FAIL",
+  "design_freeze_validity_zh": "首片不必要手管生命周期须先收敛。",
+  "implementation_entry_readiness": "NOT_READY_AS_WRITTEN",
+  "implementation_entry_readiness_zh": "不能按当前冻结设计直接签首片实施准入；修订后有最小路径。",
+  "blocking_findings": [
+    {
+      "id": "S052-RUNTIME-PRE1-B01",
+      "priority": "P2",
+      "blocking_for": [
+        "Design Freeze Validity",
+        "当前RUNTIME-SMOKE实施准入"
+      ],
+      "topic": "首片无必要性依据地手管persistent context/profile生命周期",
+      "evidence": [
+        "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-design-r001/design/design.md#首片",
+        "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-design-r001/design/completion-contract.json#first_builder_slice/fixture",
+        "core/core-frontend/tests/quality/s052-tooling/node_modules/playwright/lib/index.js:211-233,366-447",
+        "core/core-frontend/tests/quality/s052-tooling/node_modules/playwright-core/lib/coreBundle.js:41568-41583"
+      ],
+      "reason": "两技术案无持久状态需求，标准browser/context/page已有隔离与收尾，却冻结额外profile/逐casebrowser清理证明；缺成熟复用能力缺口依据。",
+      "minimal_repair": "改标准fixtures+channel chrome；仅小HTTP fixture自管server；明确撤回不必要profile路径/物理删除/逐casebrowser断连派生承诺，保留2案真实身份交互截图oracle。",
+      "repair_coupling": "修复转标准fixtures时拒绝PW_TEST_CONNECT_WS_ENDPOINT/PW_TEST_REUSE_CONTEXT/SELENIUM_REMOTE_URL等具体连接/复用控制输入，不读取或打印值；无需泛化环境平台。",
+      "source_of_extra_obligation": "本runtime Design派生技术选择，非原Goal点名要求。",
+      "requires_user_scope_exception": false,
+      "changes_parent_denominator": false,
+      "owner": "独立Design作者修订，root冻结与准入",
+      "status": "open",
+      "repair_verification": "相关字段/新摘要/标准fixture的短Delta；不重跑不变矩阵。"
+    }
+  ],
+  "non_blocking_and_later_entry_notes": [
+    {
+      "id": "S052-RUNTIME-PRE1-N01",
+      "blocking_first_browser_slice": false,
+      "blocking_later_entry_until_resolved": "CURRENT-SOURCE构建读取外部settings的隔离前置",
+      "topic": "仅private maven.repo.local不能阻止Maven读默认用户/全局settings",
+      "evidence": [
+        "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-design-r001/design/completion-contract.json#later_slices/CURRENT-SOURCE/future_commands"
+      ],
+      "required_before_later_entry": "对应精确卡固定自有无凭据-s/-gs及必要环境/绝对路径，不复制也不默认读取用户settings；使用标准Maven，不修全局。",
+      "current_external_settings_read": false
+    }
+  ],
+  "questions": [],
+  "criteria": {
+    "RUNTIME-SMOKE": "2技术oracle/公开API可行，生命周期选型被B01阻断",
+    "CURRENT-SOURCE": "隔离当前SDK/backend路线合理；构建closure及N01尚待下一入口",
+    "PRIVATE-H2": "路径/副作用已识别，精确有效输入与实际启动未验",
+    "CR21-ENTRY": "3原身份/expected/action SHA与56集合保持，产品fixture未准入",
+    "RESTRAINED-REGRESSION": "分层复用/按影响验证且不缩原分母"
+  },
+  "repaired_entry_prediction": "标准fixtures与对应技术承诺/环境控制修订后，可短Delta审并准备匹配独立Builder准入；不要求产品Unknown或先有GREEN。",
+  "runtime_executed": false,
+  "admission_issued": false,
+  "goal_denominator": {
+    "CR": 24,
+    "QAC": 11,
+    "sessions": 7,
+    "closed_CR": 20
+  },
+  "closes_CR_session_goal": false,
+  "next": "作者集中修B01并落实修复联动，root绑定有效版本后短Delta复验；后续Maven入口处理N01。"
+}

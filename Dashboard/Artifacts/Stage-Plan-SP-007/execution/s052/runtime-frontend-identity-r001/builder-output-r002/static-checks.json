@@ -1,0 +1,104 @@
+{
+  "schema_version": "s052_fi_r2_source_static_checks_v1",
+  "at_UTC": "2026-11-27 09:23:12 UTC",
+  "layer": "author_static_only_pending_independent",
+  "checks": [
+    {
+      "id": "syntax:prepare-owned-frontend.mjs",
+      "command": "/usr/bin/env -i PATH=/usr/bin:/bin /Users/xiaomei/.nvm/versions/node/v24.21.0/bin/node --check core/core-frontend/tests/quality/s052-tooling/frontend-identity/prepare-owned-frontend.mjs",
+      "exit_code": 0,
+      "stdout": "",
+      "expected_exit": 0
+    },
+    {
+      "id": "syntax:playwright.config.mjs",
+      "command": "/usr/bin/env -i PATH=/usr/bin:/bin /Users/xiaomei/.nvm/versions/node/v24.21.0/bin/node --check core/core-frontend/tests/quality/s052-tooling/frontend-identity/playwright.config.mjs",
+      "exit_code": 0,
+      "stdout": "",
+      "expected_exit": 0
+    },
+    {
+      "id": "syntax:identity.spec.mjs",
+      "command": "/usr/bin/env -i PATH=/usr/bin:/bin /Users/xiaomei/.nvm/versions/node/v24.21.0/bin/node --check core/core-frontend/tests/quality/s052-tooling/frontend-identity/identity.spec.mjs",
+      "exit_code": 0,
+      "stdout": "",
+      "expected_exit": 0
+    },
+    {
+      "id": "plain_import",
+      "command": "/usr/bin/env -i PATH=/usr/bin:/bin /Users/xiaomei/.nvm/versions/node/v24.21.0/bin/node --input-type=module -e 'await import(\"./core/core-frontend/tests/quality/s052-tooling/frontend-identity/prepare-owned-frontend.mjs\"); console.log(\"PLAIN_IMPORT_NO_ACTION\")'",
+      "exit_code": 0,
+      "stdout": "PLAIN_IMPORT_NO_ACTION\n",
+      "expected_exit": 0
+    },
+    {
+      "id": "readonly_inputs",
+      "command": "/usr/bin/env -i PATH=/usr/bin:/bin /Users/xiaomei/.nvm/versions/node/v24.21.0/bin/node core/core-frontend/tests/quality/s052-tooling/frontend-identity/prepare-owned-frontend.mjs --check-inputs",
+      "exit_code": 0,
+      "stdout": "{\"sourceCount\":2411,\"directDependencies\":137,\"packageEntries\":1127,\"phaseCreated\":false}\n",
+      "expected_exit": 0
+    }
+  ],
+  "pure_controls": {
+    "command": "/usr/bin/env -i PATH=/usr/bin:/bin /Users/xiaomei/.nvm/versions/node/v24.21.0/bin/node --input-type=module <<'JS'\nimport { readFileSync, existsSync } from 'node:fs'\nimport vm from 'node:vm'\nimport { loadRuntime, loadDesign, expectedOptimizerIncludes } from './core/core-frontend/tests/quality/s052-tooling/frontend-identity/prepare-owned-frontend.mjs'\nconst requireFixed = value => { if (!value) throw new Error('S052_STATIC_CONTROL_FAILED') }\nconst { contract, manifest } = loadDesign()\nrequireFixed(!existsSync(contract.paths.phase_root))\nconst includes = expectedOptimizerIncludes(contract)\nrequireFixed(includes.length === 147 && new Set(includes).size === 140 && manifest.optimizer_recovery.count === 139)\nconst bindingCases = [\n  [null, null, 'S052_FI_EXPLICIT_BINDING_PATH_AND_SHA_REQUIRED'],\n  [contract.standard_runner.command.env_exact.S052_FRONTEND_IDENTITY_BINDING_PATH, 'bad', 'S052_FI_EXPLICIT_BINDING_PATH_AND_SHA_REQUIRED'],\n  ['/private/tmp/S052-not-current-binding.json', '0'.repeat(64), 'S052_FI_BINDING_PATH_MISMATCH']\n]\nfor (const [path, digest, expected] of bindingCases) {\n  delete process.env.S052_FRONTEND_IDENTITY_BINDING_PATH\n  delete process.env.S052_FRONTEND_IDENTITY_BINDING_SHA256\n  if (path !== null) process.env.S052_FRONTEND_IDENTITY_BINDING_PATH = path\n  if (digest !== null) process.env.S052_FRONTEND_IDENTITY_BINDING_SHA256 = digest\n  let observed = null\n  try { loadRuntime() } catch (error) { observed = error.message }\n  requireFixed(observed === expected)\n}\nconst source = readFileSync('./core/core-frontend/tests/quality/s052-tooling/frontend-identity/identity.spec.mjs', 'utf8')\nconst begin = source.indexOf('function classifyPrimaryFailure(error) {')\nconst end = source.indexOf('\\nfunction privateRegular(', begin)\nrequireFixed(begin >= 0 && end > begin)\nconst classify = vm.runInNewContext(source.slice(begin, end) + '\\nclassifyPrimaryFailure')\nconst diagnostics = [\n  [{ message: 'page.evaluate: Execution context was destroyed, most likely because of a navigation' }, 'execution_context_replaced'],\n  ['Execution context was destroyed; private-value-not-for-output', 'execution_context_replaced'],\n  [{ message: 'page.evaluate: Target page, context or browser has been closed' }, 'page_or_context_closed'],\n  [{ message: 'browserContext.newPage: Target page, context or browser has been closed' }, 'page_or_context_closed'],\n  [{ name: 'TimeoutError', message: 'private-value-not-for-output' }, 'playwright_timeout'],\n  [{ name: 'PrivateErrorName', message: 'private-value-not-for-output' }, 'unclassified'],\n  ['private-value-not-for-output', 'unclassified'],\n  [null, 'unclassified'],\n  [{ message: 'prefix Execution context was destroyed private-value-not-for-output' }, 'unclassified'],\n  [{ name: 'TimeoutErrorExtra', message: 'private-value-not-for-output' }, 'unclassified']\n]\nconst allowed = new Set(contract.recovery_policy.diagnostic_policy.allowed_output_values)\nfor (const [input, expected] of diagnostics) {\n  const actual = classify(input)\n  requireFixed(actual === expected && allowed.has(actual) && !actual.includes('private-value-not-for-output'))\n}\nrequireFixed(source.includes('primaryFailureKind: null') && !existsSync(contract.paths.phase_root))\nconsole.log(JSON.stringify({ bindingNegativeControls: 3, diagnosticPureControls: diagnostics.length, diagnosticsFixedEnumOnly: true, optimizerOverlay: 139, expectedResolvedIncludes: includes.length, uniqueLiteralIncludes: new Set(includes).size, specImportedOrTestsRegistered: false, phaseExistsAfter: false }))\nJS",
+    "exit_code": 0,
+    "stdout": "{\"bindingNegativeControls\":3,\"diagnosticPureControls\":10,\"diagnosticsFixedEnumOnly\":true,\"optimizerOverlay\":139,\"expectedResolvedIncludes\":147,\"uniqueLiteralIncludes\":140,\"specImportedOrTestsRegistered\":false,\"phaseExistsAfter\":false}\n",
+    "expected_exit": 0,
+    "binding_negative_controls": 3,
+    "diagnostic_controls": 10,
+    "spec_imported": false,
+    "tests_registered_or_run": false
+  },
+  "invariants": {
+    "invariant_function_bytes": {
+      "ownPassword": true,
+      "startupLogGate": true,
+      "backendReadiness": true,
+      "guardedContext": true,
+      "assertNetwork": true,
+      "closeContext": true,
+      "bootstrap": true,
+      "realLogin": true,
+      "wrapperSource": true,
+      "playwright_config_bytes": true
+    },
+    "Java8_unchanged": true,
+    "R2_phase_absent": true,
+    "whitespace_bad": [],
+    "after_sources": [
+      {
+        "path": "/Users/xiaomei/Documents/projects/dataease/core/core-frontend/tests/quality/s052-tooling/frontend-identity/prepare-owned-frontend.mjs",
+        "sha256": "e7a6547cf2c5e0dc1c4a266a43cab6ba98fb5fe4a32ef56664237245d36ac14f",
+        "bytes": 19713,
+        "changed": true,
+        "snapshot": "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-frontend-identity-r001/builder-output-r002/after/prepare-owned-frontend.mjs"
+      },
+      {
+        "path": "/Users/xiaomei/Documents/projects/dataease/core/core-frontend/tests/quality/s052-tooling/frontend-identity/playwright.config.mjs",
+        "sha256": "9c8b90d7a55f39f2d1aba26c74c1117e68e18d00e91dedb69f4ee2ce2ba6edd5",
+        "bytes": 1069,
+        "changed": false,
+        "snapshot": "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-frontend-identity-r001/builder-output-r002/after/playwright.config.mjs"
+      },
+      {
+        "path": "/Users/xiaomei/Documents/projects/dataease/core/core-frontend/tests/quality/s052-tooling/frontend-identity/identity.spec.mjs",
+        "sha256": "4166fe6256d1804a38239987adb0cfb9af1ff4e315b28546a3d70111e701c7ec",
+        "bytes": 21200,
+        "changed": true,
+        "snapshot": "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-frontend-identity-r001/builder-output-r002/after/identity.spec.mjs"
+      },
+      {
+        "path": "/Users/xiaomei/Documents/projects/dataease/core/core-frontend/tests/quality/s052-tooling/frontend-identity/README.md",
+        "sha256": "d68b58e8bb134d82a5dd15661cd95d00441981eca39e6d997d00ed1e65a17347",
+        "bytes": 8488,
+        "changed": true,
+        "snapshot": "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-frontend-identity-r001/builder-output-r002/after/README.md"
+      }
+    ]
+  },
+  "limitations": [
+    "未实际加载Vite配置或createServer；147/140为静态预期和未来真实resolved guard，不是实测resolved结果。",
+    "未创建run-r002、controls、包链接、backend/config/credentials/DB，未运行CLI/服务/browser/网络/信号。",
+    "不执行1007/754/296；不重扫无关历史或全包保护。"
+  ]
+}

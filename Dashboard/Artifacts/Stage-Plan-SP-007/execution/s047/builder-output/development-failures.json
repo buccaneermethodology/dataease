@@ -1,0 +1,28 @@
+{
+  "scope": "实现过程纠错记录；不改写baseline-runs、设计RED或历史fixture",
+  "events": [
+    {
+      "observed_failure": "严格import白名单首次检出两个旧的async Vue入口未声明",
+      "resolution": "逐项核对真实SFC并显式列入OpenHandler/ViewCategoryHandler，未加通配空mock"
+    },
+    {
+      "observed_failure": "同进程mount失败后，原防抖timer在globals恢复后回调导致TypeError",
+      "resolution": "scope追踪并清理本轮timeout/interval；最终同进程、cleanup和并发检查均通过",
+      "early_full_log_retained": false,
+      "evidence_limit": "最初同名harness-contract.log被后续运行覆盖；此条是工具输出诊断摘要，不冒称原完整失败日志"
+    },
+    {
+      "observed_failure": "formatter将expect-error与实际报错属性分离，类型检查准确非零",
+      "resolution": "将每个指令放到对应属性行前；保留type-format-failure.log，r003类型正例/两个定点mutation再通过"
+    },
+    {
+      "observed_failure": "首次定向lint发现包装函数引入大量缩进style差异及新代码格式",
+      "resolution": "两原witness函数使用prettier-ignore保持原assertions字节区域；新代码定向格式/empty mount修正，最终eslint-r003.log零退出",
+      "evidence": [
+        "eslint.log",
+        "eslint-r002.log",
+        "eslint-r003.log"
+      ]
+    }
+  ]
+}

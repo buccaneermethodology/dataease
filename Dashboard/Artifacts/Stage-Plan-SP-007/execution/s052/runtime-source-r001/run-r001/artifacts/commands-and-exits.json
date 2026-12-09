@@ -1,0 +1,44 @@
+{
+  "prepare": {
+    "argv": [
+      "/usr/bin/python3",
+      "-I",
+      "-c",
+      "from pathlib import Path\nimport hashlib,json,shutil,os\nrepo=Path('/Users/xiaomei/Documents/projects/dataease')\nmanifest=repo/'Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-source-plan-r001/design/input-manifest.json'\nraw=manifest.read_bytes()\nif hashlib.sha256(raw).hexdigest()!='7e5faecb6616471e75d7f71cd5b0a17ac53d5dd1ff2604a5c34ee461dab24784': raise RuntimeError('frozen manifest drift')\nm=json.loads(raw);root=Path(m['task_private_root'])\nif root.exists(): raise RuntimeError('task root already exists; root must assign new revision/card')\nroot.mkdir(mode=0o700,parents=True,exist_ok=False)\nfor key in ['source','m2','home','tmp','logs','artifacts']:\n Path(m['paths'][key]).mkdir(mode=0o700)\n(root/'control').mkdir(mode=0o700)\ndef copy_one(src,dst,expected):\n if src.is_symlink() or not src.is_file(): raise RuntimeError('non-regular source '+str(src))\n if hashlib.sha256(src.read_bytes()).hexdigest()!=expected: raise RuntimeError('input drift '+str(src))\n dst.parent.mkdir(mode=0o700,parents=True,exist_ok=True)\n if dst.exists(): raise RuntimeError('duplicate copy target '+str(dst))\n shutil.copy2(src,dst)\n if hashlib.sha256(dst.read_bytes()).hexdigest()!=expected: raise RuntimeError('copy mismatch')\nfor row in m['source_files']:\n rel=Path(row['private_relative_path'])\n if rel.is_absolute() or '..' in rel.parts: raise RuntimeError('unsafe source path')\n copy_one(repo/row['path'],Path(m['paths']['source'])/rel,row['sha256'])\nfor row in m['initial_seed_files']:\n rel=Path(row['relative_to_private_m2'])\n if rel.is_absolute() or '..' in rel.parts: raise RuntimeError('unsafe cache path')\n copy_one(Path(row['path']),Path(m['paths']['m2'])/rel,row['sha256'])\n(Path(m['paths']['source'])/'core/core-frontend/dist').mkdir(mode=0o700,parents=True)\nsettings='<?xml version=\"1.0\" encoding=\"UTF-8\"?>\\n<settings xmlns=\"http://maven.apache.org/SETTINGS/1.2.0\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:schemaLocation=\"http://maven.apache.org/SETTINGS/1.2.0 https://maven.apache.org/xsd/settings-1.2.0.xsd\"/>\\n'\nfor key in ['settings_user','settings_global']:\n fd=os.open(m['paths'][key],os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)\n with os.fdopen(fd,'w') as f: f.write(settings)\nfor name,rows in [('source-copy-manifest.json',m['source_files']),('cache-seed-manifest.json',m['initial_seed_files'])]:\n (Path(m['paths']['artifacts'])/name).write_text(json.dumps(rows,ensure_ascii=False,indent=2)+'\\n')\n(Path(m['paths']['artifacts'])/'private-paths.json').write_text(json.dumps({'root':str(root),'paths':m['paths'],'environment_keys':sorted(m['env_exact']),'source_count':m['source_count'],'cache_file_count':m['initial_seed_file_count']},ensure_ascii=False,indent=2)+'\\n')\nprint('fixed private source/cache preparation complete; no Maven executed')\n"
+    ],
+    "cwd": "/Users/xiaomei/Documents/projects/dataease",
+    "started_at": "2026-11-26T06:59:48.889728+00:00",
+    "finished_at": "2026-11-26T06:59:49.420864+00:00",
+    "exit": 0,
+    "executor": "/root/s052_independent_builder"
+  },
+  "SDK-INSTALL": {
+    "command_ref": {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-source-r001/builder-output-r001/SDK-INSTALL-command.json",
+      "sha256": "1d97cf820b229d6283fde9b2b06c0f4315116e8cf96c62655bb1553db241a423",
+      "bytes": 2150
+    },
+    "exit": {
+      "pid": 71907,
+      "started_at": "2026-11-26T06:59:49.420961+00:00",
+      "finished_at": "2026-11-26T06:59:52.101593+00:00",
+      "exit": 1,
+      "stage": "SDK-INSTALL",
+      "backend_executed": false
+    },
+    "stdout_ref": {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-source-r001/run-r001/logs/sdk-install.stdout.txt",
+      "sha256": "f003fe0040f5db9e8dc730955eda558d5196aeb9e392efe922a0ab1bca92abac",
+      "bytes": 27282
+    },
+    "stderr_ref": {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-source-r001/run-r001/logs/sdk-install.stderr.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    }
+  },
+  "BACKEND-PACKAGE": {
+    "status": "not_run",
+    "reason": "SDK-INSTALL exit1，未满足前置；无产物来源可绑定"
+  }
+}

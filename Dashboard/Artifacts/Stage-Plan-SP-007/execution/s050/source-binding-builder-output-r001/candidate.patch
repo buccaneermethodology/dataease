@@ -1,0 +1,660 @@
+--- before/core/core-frontend/tests/quality/s049-paste-reliability/check.mjs
++++ candidate/core/core-frontend/tests/quality/s049-paste-reliability/check.mjs
+@@ -1,4 +1,6 @@
+ import assert from 'node:assert/strict'
++import { resolveS048SourceBinding } from './s048-source-binding.mjs'
++import { runS048SourceBindingControls } from './check-s048-source-binding.mjs'
+ import { isDirectExecution } from '../run.mjs'
+ import { randomUUID } from 'node:crypto'
+ import {
+@@ -38,6 +40,9 @@
+   return result
+ }
+ const checkChild = async (trace, registry) => {
++  let s048SourceBinding
++  const sourceBindingControls =
++    trace.case_id === 'S049-REGRESSION-S048' ? await runS048SourceBindingControls(root) : null
+   const [command, ...args] = trace.child_argv
+   const child = spawnSync(command === 'node' ? process.execPath : command, args, {
+     cwd: frontend,
+@@ -135,11 +140,7 @@
+     if (trace.case_id === 'S049-REGRESSION-S048') {
+       check('case_count', childReport.results?.length, 39)
+       check('denominator', childReport.denominator, 39)
+-      assert.equal(
+-        sha(await readFile(path.join(root, registry.s048_regression.source.path))),
+-        registry.s048_regression.source.sha256,
+-        'S048_SOURCE_DRIFT'
+-      )
++      s048SourceBinding = await resolveS048SourceBinding(root, registry.s048_regression)
+       check('case_sha256', childReport.case_sha256, registry.s048_regression.case_sha256)
+       const actualLabels = childReport.results.map(row => ({
+         case_id: row.id,
+@@ -176,6 +177,8 @@
+   return {
+     observations: {
+       ...observedChecks,
++      ...(s048SourceBinding ? { s048_source_binding: s048SourceBinding.identity } : {}),
++      ...(sourceBindingControls ? { s048_source_binding_controls: sourceBindingControls } : {}),
+       child_argv: trace.child_argv,
+       exit: child.status,
+       report: childReport,
+@@ -187,7 +190,14 @@
+     cleanup: { child_exited: true },
+     source_refs:
+       trace.case_id === 'S049-REGRESSION-S048'
+-        ? [registry.s048_regression.source, registry.s048_regression.readback]
++        ? [
++            ...new Map(
++              [...s048SourceBinding.source_refs, ...sourceBindingControls.source_refs].map(ref => [
++                JSON.stringify([ref.path, ref.sha256]),
++                ref
++              ])
++            ).values()
++          ]
+         : []
+   }
+ }
+@@ -493,6 +503,7 @@
+     }
+     if (error.qualityReport) row.cleanup = error.qualityReport
+     if (error.observations) row.observations = error.observations
++    if (error.sourceRefs) row.source_refs = error.sourceRefs
+   }
+   row.elapsed_ms = Date.now() - started
+   return row
+@@ -581,6 +592,9 @@
+ export async function readTestSources(registry) {
+   const files = [
+     'registry.mjs',
++    's048-source-binding.mjs',
++    's048-source-evolution-r001.json',
++    'check-s048-source-binding.mjs',
+     'harness.mjs',
+     'wrapper-traces.mjs',
+     'notification-traces.mjs',
+--- before/core/core-frontend/tests/quality/s049-paste-reliability/s048-source-binding.mjs
++++ candidate/core/core-frontend/tests/quality/s049-paste-reliability/s048-source-binding.mjs
+@@ -0,0 +1,113 @@
++import assert from 'node:assert/strict'
++import { readFile, lstat, realpath } from 'node:fs/promises'
++import { createHash } from 'node:crypto'
++import { fileURLToPath } from 'node:url'
++import path from 'node:path'
++
++const SOURCE_PATH = 'core/core-frontend/tests/quality/s048-lifecycle-save/check.mjs'
++const OLD_SHA = '77f257b4767f11beef33c1918aa5e77c9095902c9c8e74a346751cca47757c09'
++const NEW_SHA = 'e153448473e1be73efc0f5ed4a54f979f6ee88f8fdc5b2dc849cfd9b6e35dacc'
++const READBACK_PATH =
++  'Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/s048-final-count-readback-r001.json'
++const READBACK_SHA = 'c48d10c81c1734a87d5e0351c3ab40e48f4b8fa6f7337435fb6be424a8c6e59a'
++const RECORD_SHA = '2f99a7d1ff4efe971594d5298e5e7df4e8f492b2be425dcdfa71ec0e00e6bee1'
++const sha = value => createHash('sha256').update(value).digest('hex')
++const demand = (condition, detail) => assert.ok(condition, 'S048_SOURCE_DRIFT:' + detail)
++
++async function readLocal(root, relative, detail) {
++  demand(typeof relative === 'string' && !path.isAbsolute(relative), detail + '_PATH')
++  demand(!relative.split(/[\\/]/).includes('..'), detail + '_PATH')
++  const filename = path.resolve(root, relative)
++  try {
++    const stat = await lstat(filename)
++    demand(stat.isFile() && !stat.isSymbolicLink(), detail + '_FILE')
++    const canonicalRoot = await realpath(root)
++    demand((await realpath(filename)).startsWith(canonicalRoot + path.sep), detail + '_ROOT')
++    return await readFile(filename)
++  } catch (error) {
++    if (error.code === 'ENOENT') demand(false, detail + '_MISSING')
++    throw error
++  }
++}
++
++/** Resolves one fixed maintenance evolution while preserving the frozen parent object. */
++export async function resolveS048SourceBinding(root, original) {
++  demand(
++    original.source.path === SOURCE_PATH && original.source.sha256 === OLD_SHA,
++    'PARENT_SOURCE'
++  )
++  demand(
++    original.readback.path === READBACK_PATH && original.readback.sha256 === READBACK_SHA,
++    'PARENT_READBACK'
++  )
++  const parentBytes = await readLocal(root, READBACK_PATH, 'READBACK')
++  demand(sha(parentBytes) === READBACK_SHA, 'READBACK_BYTES')
++  const parent = JSON.parse(parentBytes)
++  demand(parent.source.path === SOURCE_PATH && parent.source.sha256 === OLD_SHA, 'READBACK_SOURCE')
++  const bytes = await readLocal(root, SOURCE_PATH, 'SOURCE')
++  const actualSha = sha(bytes)
++  const actualSource = { path: SOURCE_PATH, sha256: actualSha }
++  const parentRef = { path: READBACK_PATH, sha256: READBACK_SHA }
++  if (actualSha === OLD_SHA) {
++    return {
++      source: actualSource,
++      source_refs: [actualSource, parentRef],
++      identity: {
++        version: 's048-original',
++        parent_source: original.source,
++        executed_source: actualSource
++      }
++    }
++  }
++  demand(actualSha === NEW_SHA, 'UNKNOWN_BYTES')
++  const recordPath = path
++    .relative(root, fileURLToPath(new URL('./s048-source-evolution-r001.json', import.meta.url)))
++    .split(path.sep)
++    .join('/')
++  const recordBytes = await readLocal(root, recordPath, 'EVOLUTION_RECORD')
++  demand(sha(recordBytes) === RECORD_SHA, 'EVOLUTION_RECORD_IDENTITY')
++  const record = JSON.parse(recordBytes)
++  demand(
++    record.schema_version === 's049_s048_source_evolution_v1' &&
++      record.source_path === SOURCE_PATH &&
++      record.old_sha256 === OLD_SHA &&
++      record.new_sha256 === NEW_SHA,
++    'EVOLUTION_BINDING'
++  )
++  const refs = [actualSource, parentRef, { path: recordPath, sha256: RECORD_SHA }]
++  for (const ref of [
++    record.original_bytes,
++    record.before_manifest,
++    record.patch,
++    ...record.authorization_refs
++  ]) {
++    demand(ref.serialization === 'raw_bytes', 'REF_SERIALIZATION')
++    const refBytes = await readLocal(root, ref.path, 'EVOLUTION_REF')
++    demand(sha(refBytes) === ref.sha256, 'EVOLUTION_REF_BYTES')
++    refs.push({ path: ref.path, sha256: ref.sha256 })
++  }
++  const originalBytes = await readLocal(root, record.original_bytes.path, 'ORIGINAL')
++  demand(sha(originalBytes) === OLD_SHA, 'ORIGINAL_BYTES')
++  const anchor = Buffer.from(record.change.anchor_line)
++  const insertion = Buffer.from(record.change.insert_line)
++  const position = originalBytes.indexOf(anchor)
++  demand(position >= 0 && originalBytes.indexOf(anchor, position + 1) === -1, 'INSERT_ANCHOR')
++  demand(record.change.insertions === 1 && record.change.deletions === 0, 'INSERT_COUNT')
++  const expectedNew = Buffer.concat([
++    originalBytes.subarray(0, position + anchor.length),
++    insertion,
++    originalBytes.subarray(position + anchor.length)
++  ])
++  demand(sha(expectedNew) === NEW_SHA && bytes.equals(expectedNew), 'EXACT_ONE_LINE')
++  return {
++    source: actualSource,
++    source_refs: refs,
++    identity: {
++      version: record.evolution_id,
++      parent_source: original.source,
++      executed_source: actualSource,
++      record: { path: recordPath, sha256: RECORD_SHA },
++      exact_one_line: true
++    }
++  }
++}
+--- before/core/core-frontend/tests/quality/s049-paste-reliability/s048-source-evolution-r001.json
++++ candidate/core/core-frontend/tests/quality/s049-paste-reliability/s048-source-evolution-r001.json
+@@ -0,0 +1,51 @@
++{
++  "schema_version": "s049_s048_source_evolution_v1",
++  "evolution_id": "SP007-S050-S048-COPY-QUERY-JSON-DATA-r001",
++  "source_path": "core/core-frontend/tests/quality/s048-lifecycle-save/check.mjs",
++  "old_sha256": "77f257b4767f11beef33c1918aa5e77c9095902c9c8e74a346751cca47757c09",
++  "new_sha256": "e153448473e1be73efc0f5ed4a54f979f6ee88f8fdc5b2dc849cfd9b6e35dacc",
++  "parent_readback": {
++    "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/s048-final-count-readback-r001.json",
++    "serialization": "raw_bytes",
++    "sha256": "c48d10c81c1734a87d5e0351c3ab40e48f4b8fa6f7337435fb6be424a8c6e59a"
++  },
++  "original_bytes": {
++    "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/copy-dependency-repair-before-r001/check.mjs",
++    "serialization": "raw_bytes",
++    "sha256": "77f257b4767f11beef33c1918aa5e77c9095902c9c8e74a346751cca47757c09"
++  },
++  "before_manifest": {
++    "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/copy-dependency-repair-before-r001/manifest.json",
++    "serialization": "raw_bytes",
++    "sha256": "10c0a73af2960afcb1c63976004aede8ff81e8033097e59388f0a850305c584e"
++  },
++  "patch": {
++    "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/builder-copy-dependency-repair-r001/single-file.patch",
++    "serialization": "raw_bytes",
++    "sha256": "6574d5b87846311a0d7354f130b5a846501a76d8f57d16fbde5cef418662cbcd"
++  },
++  "authorization_refs": [
++    {
++      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/authority.md",
++      "serialization": "raw_bytes",
++      "sha256": "04ef2ae70f69f869d8dcc7ffcdeb38602f508c0bd51ca6220d500c5f06213c5f"
++    },
++    {
++      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/goal-r001.md",
++      "serialization": "raw_bytes",
++      "sha256": "24ecad601989a34cf67559601a20deb9b18ddbec9c4ffde3e8df5a1539b721f4"
++    },
++    {
++      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/copy-dependency-repair-admission-r001.json",
++      "serialization": "raw_bytes",
++      "sha256": "5287328a7de06ce6a34c5e800fd64995d181a651e99a14ed947c4032df26fb4d"
++    }
++  ],
++  "change": {
++    "anchor_line": "    'core/core-frontend/src/custom-component/filter-copy/query-single-select-carrier.ts',\n",
++    "insert_line": "    'core/core-frontend/src/custom-component/filter-copy/query-json-data.ts',\n",
++    "insertions": 1,
++    "deletions": 0
++  },
++  "claim_ceiling": "只识别已授权单行复制依赖维护源版本；原39案/184子轨迹/九演进负控及业务oracle由各自原入口验证"
++}
+--- before/core/core-frontend/tests/quality/s049-paste-reliability/check-s048-source-binding.mjs
++++ candidate/core/core-frontend/tests/quality/s049-paste-reliability/check-s048-source-binding.mjs
+@@ -0,0 +1,228 @@
++import assert from 'node:assert/strict'
++import { readFile, writeFile, mkdir, mkdtemp, rm, symlink, realpath } from 'node:fs/promises'
++import { createHash } from 'node:crypto'
++import { fileURLToPath, pathToFileURL } from 'node:url'
++import path from 'node:path'
++
++import { tmpdir } from 'node:os'
++
++export async function runS048SourceBindingControls(root) {
++  const casesBytes = await readFile(
++    path.join(
++      root,
++      'Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/source-binding-cases-r001.json'
++    ),
++    'utf8'
++  )
++  assert.equal(
++    createHash('sha256').update(casesBytes).digest('hex'),
++    '6cefafd4b1e66b549e6e97eb1a294446f754f685c19f2308a35411367fc1a87d',
++    'FROZEN_BINDING_CASE_DRIFT'
++  )
++  const cases = JSON.parse(casesBytes)
++  const recordBytes = await readFile(
++    fileURLToPath(new URL('./s048-source-evolution-r001.json', import.meta.url))
++  )
++  const record = JSON.parse(recordBytes)
++  const sha = value => createHash('sha256').update(value).digest('hex')
++  assert.equal(sha(recordBytes), cases.record.sha256)
++  const oldBytes = await readFile(path.join(root, record.original_bytes.path))
++  const anchor = Buffer.from(record.change.anchor_line)
++  const position = oldBytes.indexOf(anchor)
++  assert.ok(position >= 0 && oldBytes.indexOf(anchor, position + 1) === -1, 'FROZEN_NEW_ANCHOR')
++  const newBytes = Buffer.concat([
++    oldBytes.subarray(0, position + anchor.length),
++    Buffer.from(record.change.insert_line),
++    oldBytes.subarray(position + anchor.length)
++  ])
++  assert.equal(sha(newBytes), record.new_sha256, 'FROZEN_NEW_BYTES')
++  const parent = {
++    source: { path: record.source_path, sha256: record.old_sha256 },
++    readback: { path: record.parent_readback.path, sha256: record.parent_readback.sha256 }
++  }
++  const moduleRelative =
++    'core/core-frontend/tests/quality/s049-paste-reliability/s048-source-binding.mjs'
++  const recordRelative = path.posix.join(
++    path.posix.dirname(moduleRelative),
++    's048-source-evolution-r001.json'
++  )
++  const pristine = new Map()
++  const results = []
++  const persistentFiles = [
++    fileURLToPath(import.meta.url),
++    fileURLToPath(new URL('./s048-source-binding.mjs', import.meta.url)),
++    fileURLToPath(new URL('./s048-source-evolution-r001.json', import.meta.url)),
++    path.join(
++      root,
++      'Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/source-binding-cases-r001.json'
++    ),
++    ...[
++      record.parent_readback,
++      record.original_bytes,
++      record.before_manifest,
++      record.patch,
++      ...record.authorization_refs
++    ].map(ref => path.join(root, ref.path))
++  ]
++  const sourceRefs = []
++  for (const filename of new Set(persistentFiles))
++    sourceRefs.push({ path: path.relative(root, filename), sha256: sha(await readFile(filename)) })
++  const testedHelper = sourceRefs.find(ref => ref.path.endsWith('/s048-source-binding.mjs'))
++  const rawTemp = await mkdtemp(path.join(tmpdir(), 's049-source-binding-controls-'))
++  let temp = rawTemp
++  let currentCase
++  let currentInputSha
++  let failure
++  let cleaned = false
++  try {
++    temp = await realpath(rawTemp)
++    for (const ref of [
++      record.parent_readback,
++      record.original_bytes,
++      record.before_manifest,
++      record.patch,
++      ...record.authorization_refs
++    ])
++      pristine.set(ref.path, await readFile(path.join(root, ref.path)))
++    pristine.set(
++      moduleRelative,
++      await readFile(fileURLToPath(new URL('./s048-source-binding.mjs', import.meta.url)))
++    )
++    pristine.set(recordRelative, recordBytes)
++    for (const [relative, bytes] of pristine) {
++      await mkdir(path.dirname(path.join(temp, relative)), { recursive: true })
++      await writeFile(path.join(temp, relative), bytes)
++    }
++    await mkdir(path.dirname(path.join(temp, record.source_path)), { recursive: true })
++    const { resolveS048SourceBinding } = await import(
++      pathToFileURL(path.join(temp, moduleRelative))
++    )
++    for (const item of cases.cases) {
++      currentCase = item.id
++      for (const [relative, bytes] of pristine) {
++        await rm(path.join(temp, relative), { force: true })
++        await writeFile(path.join(temp, relative), bytes)
++      }
++      await rm(path.join(temp, record.source_path), { force: true })
++      await writeFile(
++        path.join(temp, record.source_path),
++        item.source_variant === 'old' ? oldBytes : newBytes
++      )
++      const original = structuredClone(parent)
++      const mutation = item.mutation
++      if (mutation) {
++        let relative
++        if (mutation.target === 'source') relative = record.source_path
++        else if (mutation.target === 'record') relative = recordRelative
++        else if (mutation.target === 'readback') relative = record.parent_readback.path
++        else if (mutation.target.startsWith('authorization_refs.'))
++          relative = record.authorization_refs[Number(mutation.target.split('.')[1])].path
++        else if (mutation.target !== 'parent') relative = record[mutation.target].path
++        const filename = relative && path.join(temp, relative)
++        if (mutation.operation === 'delete') await rm(filename)
++        else if (mutation.operation === 'append-newline')
++          await writeFile(filename, Buffer.concat([await readFile(filename), Buffer.from('\n')]))
++        else if (mutation.operation === 'replace') {
++          const text = await readFile(filename, 'utf8')
++          assert.equal(text.split(mutation.old).length, 2, 'MUTATION_ANCHOR_DRIFT')
++          await writeFile(filename, text.replace(mutation.old, mutation.new))
++        } else if (mutation.operation === 'json-set') {
++          const value =
++            mutation.target === 'parent' ? original : JSON.parse(await readFile(filename))
++          const target = mutation.path.slice(0, -1).reduce((current, key) => current[key], value)
++          target[mutation.path.at(-1)] = mutation.value
++          if (mutation.target !== 'parent') await writeFile(filename, JSON.stringify(value))
++        } else if (mutation.operation === 'symlink-same-bytes') {
++          const bytes = await readFile(filename)
++          const target = filename + '.same-bytes-target'
++          await writeFile(target, bytes)
++          await rm(filename)
++          await symlink(target, filename)
++        } else throw Error('UNKNOWN_MUTATION')
++      }
++      currentInputSha = sha(await readFile(path.join(temp, record.source_path)))
++      const parentBefore = JSON.stringify(original)
++      let accepted
++      let error
++      try {
++        accepted = await resolveS048SourceBinding(temp, original)
++      } catch (caught) {
++        error = caught
++      }
++      assert.equal(JSON.stringify(original), parentBefore, 'PARENT_MUTATION')
++      if (item.expected.accepted) {
++        assert.equal(error, undefined, item.id)
++        assert.equal(accepted.source.sha256, item.expected.source_sha256)
++        assert.equal(accepted.identity.version, item.expected.version)
++        if (item.expected.exact_one_line) assert.equal(accepted.identity.exact_one_line, true)
++        for (const ref of accepted.source_refs)
++          assert.equal(sha(await readFile(path.join(temp, ref.path))), ref.sha256)
++      } else {
++        assert.ok(error, item.id + ':MISSING_REJECTION')
++        assert.ok(
++          error.message.includes(item.expected.error_prefix + item.expected.error_detail),
++          error.message
++        )
++      }
++      results.push({
++        id: item.id,
++        input_sha256: currentInputSha,
++        contract_verdict: 'valid',
++        execution_verdict: 'ok',
++        behavior_verdict: 'pass',
++        actual: accepted
++          ? { accepted: true, identity: accepted.identity }
++          : { accepted: false, error_name: error.name, fingerprint: error.message }
++      })
++    }
++  } catch (error) {
++    failure = error
++    results.push({
++      id: currentCase,
++      input_sha256: currentInputSha,
++      contract_verdict: 'valid',
++      execution_verdict: 'ok',
++      behavior_verdict: 'fail',
++      fingerprint: error.message
++    })
++  } finally {
++    await rm(rawTemp, { recursive: true, force: true })
++    cleaned = true
++  }
++
++  const report = {
++    expected_count: 23,
++    executed: results.length,
++    passed: results.filter(row => row.behavior_verdict === 'pass').length,
++    results,
++    tested_helper: testedHelper,
++    source_refs: sourceRefs,
++    fixture_new_sha256: sha(newBytes),
++    cleanup: { temp_removed: cleaned }
++  }
++  for (const ref of sourceRefs)
++    assert.equal(
++      sha(await readFile(path.join(root, ref.path))),
++      ref.sha256,
++      'CONTROL_PERSISTENT_SOURCE_DRIFT'
++    )
++  if (failure) {
++    failure.observations = { s048_source_binding_controls: report }
++    failure.qualityReport = report.cleanup
++    failure.sourceRefs = sourceRefs
++    throw failure
++  }
++  assert.equal(report.executed, 23, 'SOURCE_BINDING_CONTROL_OMISSION')
++  assert.equal(report.passed, 23, 'SOURCE_BINDING_CONTROL_FAILED')
++  return report
++}
++if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
++  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../..')
++  try {
++    console.log(JSON.stringify(await runS048SourceBindingControls(root)))
++  } catch (error) {
++    console.error(error)
++    console.error(JSON.stringify(error.observations || {}))
++    process.exitCode = 1
++  }
++}
+--- before/core/core-frontend/tests/quality/create-replay.py
++++ candidate/core/core-frontend/tests/quality/create-replay.py
+@@ -124,6 +124,57 @@
+             'case_ids_match': True, 'raw_bytes_match': True}
+ 
+ 
++S048_BINDING_GROUP_SHA256 = 'be47e58732e95d6eed351c485d78cb684e1c96a7653eca54e67d53ae4007faa0'
++
++
++def validate_s048_source_binding_inputs(repo, inputs):
++    group = inputs.get('s050_s048_source_binding_inputs_r001')
++    if not isinstance(group, dict) or group.get('schema_version') != 'quality_replay_s050_s048_source_binding_v1':
++        raise RuntimeError('S048_BINDING_INPUT_SCHEMA')
++    if canonical_sha(group) != S048_BINDING_GROUP_SHA256:
++        raise RuntimeError('S048_BINDING_INPUT_GROUP_DRIFT')
++    files = group['files']
++    paths = [row['path'] for row in files]
++    if len(paths) != 13 or len(set(paths)) != 13:
++        raise RuntimeError('S048_BINDING_INPUT_IDENTITY')
++    for row in files:
++        relative = Path(row['path'])
++        if relative.is_absolute() or '..' in relative.parts:
++            raise RuntimeError('S048_BINDING_INPUT_UNSAFE_PATH')
++        source = repo / relative
++        if row.get('serialization') != 'raw_bytes' or source.is_symlink() or not source.is_file():
++            raise RuntimeError('S048_BINDING_INPUT_MISSING: ' + row['path'])
++        if sha(source) != row['sha256']:
++            raise RuntimeError('S048_BINDING_INPUT_BYTE_DRIFT: ' + row['path'])
++    script = """
++import assert from 'node:assert/strict'
++import { readFile } from 'node:fs/promises'
++import { createHash } from 'node:crypto'
++import { pathToFileURL } from 'node:url'
++import path from 'node:path'
++const root = process.argv[1]
++const sha = value => createHash('sha256').update(value).digest('hex')
++const parent = JSON.parse(await readFile(path.join(root, 'Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/s048-final-count-readback-r001.json')))
++const original = { source: parent.source, readback: { path: 'Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/s048-final-count-readback-r001.json', sha256: 'c48d10c81c1734a87d5e0351c3ab40e48f4b8fa6f7337435fb6be424a8c6e59a' } }
++const before = JSON.stringify(original)
++const modulePath = path.join(root, 'core/core-frontend/tests/quality/s049-paste-reliability/s048-source-binding.mjs')
++const { resolveS048SourceBinding } = await import(pathToFileURL(modulePath))
++const binding = await resolveS048SourceBinding(root, original)
++assert.equal(JSON.stringify(original), before, 'S048_BINDING_PARENT_MUTATION')
++assert.equal(binding.source.path, 'core/core-frontend/tests/quality/s048-lifecycle-save/check.mjs')
++assert.equal(binding.source.sha256, 'e153448473e1be73efc0f5ed4a54f979f6ee88f8fdc5b2dc849cfd9b6e35dacc')
++for (const ref of binding.source_refs) assert.equal(sha(await readFile(path.join(root, ref.path))), ref.sha256)
++console.log(JSON.stringify({ binding, tested_helper: { path: path.relative(root, modulePath), sha256: sha(await readFile(modulePath)) }, parent_unchanged: true, actual_refs_match: true }))
++"""
++    child = subprocess.run(['node', '--input-type=module', '-e', script, str(repo)],
++                           cwd=repo, capture_output=True, text=True)
++    if child.returncode:
++        raise RuntimeError('S048_BINDING_RESOLVER_EXECUTION: ' + child.stderr)
++    resolved = json.loads(child.stdout)
++    return {'paths': paths, 'group_sha256': canonical_sha(group), 'file_count': len(files),
++            'raw_bytes_match': True, 'actual_resolver': resolved}
++
++
+ def main():
+     parser = argparse.ArgumentParser()
+     parser.add_argument('--output', required=True, type=Path)
+@@ -153,6 +204,8 @@
+         if not isinstance(values, list) or not values:
+             raise RuntimeError('缺少重放输入分组: ' + key)
+         selected.update(values)
++    s048_binding_validation = validate_s048_source_binding_inputs(repo, inputs)
++    selected.update(s048_binding_validation['paths'])
+     s050_validation = validate_s050_inputs(repo, inputs)
+     selected.update(s050_validation['paths'])
+     r005_validation = validate_r005_inputs(repo, inputs)
+@@ -191,6 +244,7 @@
+                         'source': 'tracked current workspace bytes (HEAD plus explicit candidate changes)' if name in tracked else 'explicit untracked/ignored candidate bytes'})
+     r005_replay_validation = validate_r005_inputs(output, inputs)
+     s050_replay_validation = validate_s050_inputs(output, inputs)
++    s048_binding_replay_validation = validate_s048_source_binding_inputs(output, inputs)
+     # The source archive contains bytes only; node_modules is a declared pre-existing dependency,
+     # never a hidden fixture route back into the original workspace.
+     with tarfile.open(args.archive_output, 'w:gz') as archive:
+@@ -212,6 +266,7 @@
+               'files': records,
+               'r005_dependency_validation': {'source': r005_validation, 'candidate': r005_replay_validation},
+               's050_dependency_validation': {'source': s050_validation, 'candidate': s050_replay_validation},
++              's048_source_binding_validation': {'source': s048_binding_validation, 'candidate': s048_binding_replay_validation},
+               'prepared_dependencies': {'node': subprocess.check_output(['node', '--version']).decode().strip(),
+                                         'node_modules': str(dependencies), 'package_versions': {key: value['version'] for key, value in json.loads(dependency_versions).items()},
+                                         'package_sources': json.loads(dependency_versions),
+--- before/core/core-frontend/tests/quality/replay-inputs-r001.json
++++ candidate/core/core-frontend/tests/quality/replay-inputs-r001.json
+@@ -450,5 +450,79 @@
+       "S050-CTRL-IMPORT",
+       "S050-CTRL-ASSERT"
+     ]
++  },
++  "s050_s048_source_binding_inputs_r001": {
++    "schema_version": "quality_replay_s050_s048_source_binding_v1",
++    "files": [
++      {
++        "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/authority.md",
++        "serialization": "raw_bytes",
++        "sha256": "04ef2ae70f69f869d8dcc7ffcdeb38602f508c0bd51ca6220d500c5f06213c5f"
++      },
++      {
++        "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/goal-r001.md",
++        "serialization": "raw_bytes",
++        "sha256": "24ecad601989a34cf67559601a20deb9b18ddbec9c4ffde3e8df5a1539b721f4"
++      },
++      {
++        "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/s048-final-count-readback-r001.json",
++        "serialization": "raw_bytes",
++        "sha256": "c48d10c81c1734a87d5e0351c3ab40e48f4b8fa6f7337435fb6be424a8c6e59a"
++      },
++      {
++        "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/builder-copy-dependency-repair-r001/single-file.patch",
++        "serialization": "raw_bytes",
++        "sha256": "6574d5b87846311a0d7354f130b5a846501a76d8f57d16fbde5cef418662cbcd"
++      },
++      {
++        "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/copy-dependency-repair-admission-r001.json",
++        "serialization": "raw_bytes",
++        "sha256": "5287328a7de06ce6a34c5e800fd64995d181a651e99a14ed947c4032df26fb4d"
++      },
++      {
++        "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/copy-dependency-repair-before-r001/check.mjs",
++        "serialization": "raw_bytes",
++        "sha256": "77f257b4767f11beef33c1918aa5e77c9095902c9c8e74a346751cca47757c09"
++      },
++      {
++        "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/copy-dependency-repair-before-r001/manifest.json",
++        "serialization": "raw_bytes",
++        "sha256": "10c0a73af2960afcb1c63976004aede8ff81e8033097e59388f0a850305c584e"
++      },
++      {
++        "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/source-binding-cases-r001.json",
++        "serialization": "raw_bytes",
++        "sha256": "6cefafd4b1e66b549e6e97eb1a294446f754f685c19f2308a35411367fc1a87d"
++      },
++      {
++        "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/source-binding-design-intake-r001.md",
++        "serialization": "raw_bytes",
++        "sha256": "be5002c8cc975635e03508601329a201a8fc12e0a4edf584d4528af3ee136698"
++      },
++      {
++        "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/source-binding-design-r001.md",
++        "serialization": "raw_bytes",
++        "sha256": "e52731a82cfd1fdf2e3ccd67ccf73c259e4b70e290277860a47f5392cdef254e"
++      },
++      {
++        "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/source-binding-output-r001/prototype/s048-source-evolution-r001.json",
++        "serialization": "raw_bytes",
++        "sha256": "2f99a7d1ff4efe971594d5298e5e7df4e8f492b2be425dcdfa71ec0e00e6bee1"
++      },
++      {
++        "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/source-binding-source-trace-r001.json",
++        "serialization": "raw_bytes",
++        "sha256": "b32a52c5b306a81e3ec5ae0aed0ee311e43b6e2def3306b056b2883b96fc20a5"
++      },
++      {
++        "path": "core/core-frontend/tests/quality/s049-paste-reliability/s048-source-evolution-r001.json",
++        "serialization": "raw_bytes",
++        "sha256": "2f99a7d1ff4efe971594d5298e5e7df4e8f492b2be425dcdfa71ec0e00e6bee1"
++      }
++    ],
++    "source_path": "core/core-frontend/tests/quality/s048-lifecycle-save/check.mjs",
++    "old_sha256": "77f257b4767f11beef33c1918aa5e77c9095902c9c8e74a346751cca47757c09",
++    "new_sha256": "e153448473e1be73efc0f5ed4a54f979f6ee88f8fdc5b2dc849cfd9b6e35dacc",
++    "record_sha256": "2f99a7d1ff4efe971594d5298e5e7df4e8f492b2be425dcdfa71ec0e00e6bee1"
+   }
+ }
+--- before/core/core-frontend/tests/quality/README.md
++++ candidate/core/core-frontend/tests/quality/README.md
+@@ -98,3 +98,14 @@
+ 在前端目录执行 `node tests/quality/s050-query-rebuild/check.mjs`、`node tests/quality/s050-query-observation/check.mjs`、`node tests/quality/s050-query-types/check.mjs`。第一入口覆盖冻结159函数、55兼容、7工具和4组合案，并重跑5个原fixture入口。第二入口直接消费60个冻结轨迹及5控制身份（含8次控制见证）：真实完整Select SFC隔离挂载，组件适配域、交集域及模型独立域分别判定，不能把组件事件适配等同模型全部identity。SDK/Store/UI/平台工具为显式mock，cascade-utils/componentUtils及新增内部helper按真实路径解析，未知import立即失败。每次挂载finally卸载、恢复descriptor、取消计时器并删除专属tmp。第三入口用TypeScript compiler API验证合法类型及只有目标契约非法的六个反例。stdout含argv、源码/fixture摘要、逐case结果及清理信息；不代表独立验收、浏览器视觉或服务器持久化。
+ 
+ 重放输入新增独立 `s050_frozen_inputs_r001`，绑定r002 Design/cases/source-trace和两份fixture的原始字节及全部290稳定身份。create-replay在源树及空候选树分别复算，失败非零；不重写冻结expected，不从原工作区挂载fixture。原S049 r005物化、依赖前提及后端预备字节边界继续适用。新增正式入口可在空重放树使用相同argv执行。
++
++
++## S050 S048精确源绑定及默认维护控制
++
++当前默认仍为57入口；S049原733轨迹里的 `S049-REGRESSION-S048/default` 会先实际执行23个源绑定维护控制，成功后继续原S04839案、184子轨迹及九演进拒绝。单独定向执行 `node tests/quality/s049-paste-reliability/check.mjs --case S049-REGRESSION-S048 --trace S049-REGRESSION-S048/default`；手工控制入口为 `node tests/quality/s049-paste-reliability/check-s048-source-binding.mjs`。控制模块导入本身不执行；原inventory、CLI、案例ID、argv、限额和290/733/57分母不变。23控制及两路由集成见证另行计数。
++
++实际维护解析器只识别唯一S048入口的原77f257…和获准e15344…两个raw字节版本。后一版本必须由固定演进record、原件、before manifest、patch和原授权出处核定，并从旧字节唯一插入helper行逐字节重建。record原始SHA固定，不允许通过重新格式化和改expected接受新字节。父registry/readback保持旧身份，observations分别记录parent_source和executed_source；source_refs只返回实际源码及其持久来源，临时变异目录不进入持久引用。
++
++控制读取相邻实际维护helper字节作为UUT；3正例和20反例直接消费冻结source-binding-cases。合法new输入从旧原件及固定record重建。其默认执行结果放入observations.s048_source_binding_controls；失败为维护execution_error并沿原run可靠退出2，不当作业务RED。持久输入读取先于临时目录取得，mkdtemp之后的realpath和初始化都受finally保护；缺helper仍ENOENT且零目录残留。
++
++重放独立组 `s050_s048_source_binding_inputs_r001` 固定13份原始字节和canonical组摘要。create-replay在源树及空候选树调用实际维护解析器、核实际source_refs与父对象不变；原r005及S050290组保留。源码读集包括新helper、固定record及控制入口。完整57/733、独立Validation及最终状态绑定仍须另外执行；上述定向证据不替代产品浏览器、持久化、权限或发布验证。

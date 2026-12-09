@@ -9,6 +9,7 @@ import { parse as parseAst } from '@babel/parser'
 import { transform } from 'esbuild'
 import * as vue from 'vue'
 import * as lodash from 'lodash-es'
+import { createActualLifecycleLoader } from '../quality/s049-legacy-regression/actual-lifecycle-loader.mjs'
 
 // 只在内存编译磁盘 SFC；唯一变换为 AST 定位的只读 snapshot getter。
 // G2/API/Store/DOM/时钟都是具名显式 doubles，不复制 renderG2，不检测 helper 字样判通过。
@@ -83,7 +84,7 @@ const bounded = async (label, execute) => {
     clearTimeout(timer)
   }
 }
-let compiledCode, helperCode, contract
+let compiledCode, helperCode, mapReadyCode, contract
 function walk(node, visit) {
   if (!node || typeof node !== 'object') return
   if (node.type) visit(node)
@@ -122,8 +123,22 @@ async function compileActualSfc() {
   )
   if (returns.length !== 1) throw new Error('RETURN_AST_ANCHOR_NOT_UNIQUE')
   const injection = `Object.defineProperty(__returned__, '__g2OwnershipSnapshot', {enumerable: false, configurable: false, get: () => Object.freeze({myChart, activeG2Scope: typeof activeG2Scope === 'undefined' ? null : activeG2Scope, g2RenderVersion, chartComponentUnmounted})});\n`
-  const at = returns[0].start,
-    instrumented = script.slice(0, at) + injection + script.slice(at)
+  const cleanupObservers = []
+  walk(ast, n => {
+    if (n.type === 'VariableDeclarator' && n.id?.name === 'reportG2CleanupErrors')
+      cleanupObservers.push(n.init)
+  })
+  if (cleanupObservers.length !== 1 || cleanupObservers[0].body.type !== 'BlockStatement')
+    throw new Error('CLEANUP_OBSERVER_AST_ANCHOR_NOT_UNIQUE')
+  const cleanupObservation = '\n__observeCleanupErrors(errors);\n'
+  const insertions = [
+    { at: returns[0].start, text: injection },
+    { at: cleanupObservers[0].body.start + 1, text: cleanupObservation }
+  ].sort((a, b) => b.at - a.at)
+  let instrumented = script
+  for (const item of insertions)
+    instrumented = instrumented.slice(0, item.at) + item.text + instrumented.slice(item.at)
+  const at = returns[0].start
   const output = await transform(instrumented, {
     loader: 'ts',
     format: 'cjs',
@@ -141,6 +156,15 @@ async function compileActualSfc() {
       target: 'es2022',
       sourcefile: helperPath
     })
+  ).code
+  mapReadyCode = (
+    await transform(
+      await fs.readFile(
+        path.join(frontend, 'src/views/chart/components/js/panel/charts/map/filter-paste-ready.ts'),
+        'utf8'
+      ),
+      { loader: 'ts', format: 'cjs', target: 'es2022' }
+    )
   ).code
   report.actual_sfc_compiled = true
   report.identity = {
@@ -163,7 +187,7 @@ async function compileActualSfc() {
       compiled_script_sha256: sha(script),
       instrumented_script_sha256: sha(instrumented),
       transformation:
-        'one insertion before AST-located setup return; all original bytes preserved in order'
+        'AST定位setup返回快照及真实cleanup反馈入口两处只读观察插入，生产原文和顺序保留'
     }
   }
 }
@@ -171,6 +195,7 @@ function environment(type = 'line') {
   const h = {
     events: [],
     logs: [],
+    cleanupErrorBatches: [],
     instances: new Map(),
     drawPlans: [],
     apiResponses: [],
@@ -375,6 +400,9 @@ function environment(type = 'line') {
           enqueueResize: (id, fn) => {
             event('resize:enqueue', id)
             h.queue.set(id, fn)
+            return () => {
+              if (h.queue.get(id) === fn) h.queue.delete(id)
+            }
           },
           dequeueResize: id => {
             event('resize:dequeue', id)
@@ -395,13 +423,73 @@ function environment(type = 'line') {
     ['@/components/visualization/ViewTrackBar.vue', { default: {} }],
     ['@/views/chart/components/views/components/ChartError.vue', { default: {} }]
   ])
+  const lifecycleTimer = (fn, delay = 0) => {
+    const id = ++h.nextTimer
+    h.timers.set(id, { fn, at: h.now + delay })
+    return id
+  }
+  const lifecycleClear = id => h.timers.delete(id)
+  const lifecycle = createActualLifecycleLoader(frontend, new Map([
+    ...named,
+    ['lodash-es', lodash]
+  ]), {
+    queueMicrotask,
+    Error,
+    console: {
+      error: (...args) => h.logs.push({ channel: 'error', args }),
+      warn: (...args) => h.logs.push({ channel: 'warn', args })
+    },
+    setTimeout: lifecycleTimer,
+    clearTimeout: lifecycleClear,
+    document: { getElementById: () => container },
+    window: { setTimeout: lifecycleTimer, clearTimeout: lifecycleClear }
+  })
+  named.set('@/custom-component/filter-copy/mvp-filter-paste-cleanup',
+    lifecycle.load('@/custom-component/filter-copy/mvp-filter-paste-cleanup'))
+  const actualCarousel = lifecycle.load('@/views/chart/components/js/G2TooltipCarousel').default
+  const carouselPort = named.get('@/views/chart/components/js/G2TooltipCarousel').default
+  named.set('@/views/chart/components/js/G2TooltipCarousel', {
+    default: {
+      ...carouselPort,
+      // 原调度端口继续由案例控制，新增资源清理由真实类及其实际cache执行。
+      cleanupForChart: actualCarousel.cleanupForChart.bind(actualCarousel)
+    }
+  })
   const helperModule = { exports: {} }
   new vm.Script(helperCode, { filename: 'actual-g2-render-attempt.compiled.cjs' }).runInNewContext({
     module: helperModule,
     exports: helperModule.exports,
+    require: name => {
+      if (!named.has(name)) throw new Error(`UNDECLARED_HELPER_IMPORT: ${name}`)
+      return named.get(name)
+    },
+    console,
+    queueMicrotask,
     Error
   })
   named.set('./g2-render-attempt', helperModule.exports)
+  const mapReadyModule = { exports: {} }
+  new vm.Script(mapReadyCode, {
+    filename: 'actual-filter-paste-ready.compiled.cjs'
+  }).runInNewContext({
+    module: mapReadyModule,
+    exports: mapReadyModule.exports,
+    require: name => {
+      if (name === '@/store/modules/map')
+        return { useMapStoreWithOut: () => ({ mapKeyLoaded: false, mapCache: {} }) }
+      if (named.has(name)) return named.get(name)
+      throw Error(`UNDECLARED_MAP_READY_PORT: ${name}`)
+    },
+    setTimeout,
+    clearTimeout,
+    queueMicrotask,
+    console,
+    Error
+  })
+  named.set(
+    '@/views/chart/components/js/panel/charts/map/filter-paste-ready',
+    mapReadyModule.exports
+  )
   const module = { exports: {} }
   const context = vm.createContext({
     module,
@@ -410,6 +498,9 @@ function environment(type = 'line') {
       if (!named.has(name)) throw new Error(`UNDECLARED_MODULE_DOUBLE: ${name}`)
       return { __esModule: true, ...named.get(name) }
     },
+    __observeCleanupErrors: errors => h.cleanupErrorBatches.push([...errors]),
+    queueMicrotask,
+    Error,
     console: {
       error: (...args) => h.logs.push({ channel: 'error', args }),
       warn: (...args) => h.logs.push({ channel: 'warn', args })
@@ -553,8 +644,9 @@ function environment(type = 'line') {
   }
   h.count = (name, id) =>
     h.events.filter(e => e.name === name && (id === undefined || e.id === id)).length
-  h.errorIds = () =>
-    h.logs.flatMap(x =>
+  h.errorIds = () => [
+    ...h.cleanupErrorBatches.flatMap(errors => errors.map(error => error.testErrorId).filter(Boolean)),
+    ...h.logs.flatMap(x =>
       x.args.flatMap(value =>
         value?.testErrorId
           ? [value.testErrorId]
@@ -562,6 +654,7 @@ function environment(type = 'line') {
             (Array.isArray(value) ? value.map(e => e.testErrorId).filter(Boolean) : [])
       )
     )
+  ]
   h.errorCodes = () =>
     h.logs.flatMap(x =>
       x.args.flatMap(value =>

@@ -1,0 +1,84 @@
+{
+  "schema_version": "s049_metadata_invalidation_findings_v1",
+  "task_id": "SP007-S049-METADATA-INVALIDATION-REVIEW-r001",
+  "verdict": "original_regression_confirmed_bounded_repair_supported",
+  "verdict_zh": "原14失活兼容回归成立，支持单路径有界修复；完整验收保持后续",
+  "production_sha256": "c72edd3fbb614fe6c823ac86731b6a07013f74ce3504b4e535d2124ea9e5d566",
+  "test_snapshot_sha256": "4b310fdb3e7c0079badbf734509f3321e102506b5aaa52963d477397e7c9ec95",
+  "findings": [
+    {
+      "id": "S049-MI-F01",
+      "severity": "blocking_original_compatibility",
+      "title": "cleanup detach后metadata getter失去本handle失活门",
+      "support": [
+        "固定r006+adaptation-r005原maps317输出303pass/14fail/0execution，dispose/unmount各七地图原throws断言失败",
+        "dispose先alive=false，createComponentCleanup清mapPasteReady",
+        "metadata getter只assertMapPreparation；字段空时该函数直接返回，无alive/chartComponentUnmounted/原isCurrent检查",
+        "stale七条不清bridge，原bridge.check保留失活检查，原断言通过"
+      ],
+      "counterevidence": [
+        "原active metadata重复读取身份保持",
+        "已有地图错误/destroy事件在bridge仍存在时由原check拒绝，本轮317其它303断言保持"
+      ],
+      "minimum_direction": "仅ChartComponentG2Plot.vue，在本次prepare闭包的metadata getter先校验alive、chartComponentUnmounted和原isCurrent()，再保留地图bridge已知失败检查。沿用原地图paste_map_cancelled语义，保持合法candidate/active读取与metadata对象身份。保持detach和SDK原预算，不重新强持有bridge。"
+    },
+    {
+      "id": "S049-MI-F02",
+      "severity": "same_root_identity_constraint",
+      "title": "旧handle可借后继全局bridge/current重新提供metadata",
+      "support": [
+        "真实SFC同组件控制中，map-flow旧handle stale时先抛paste_map_cancelled，下一次prepare完成后旧handle再次返回同一metadata",
+        "旧handle dispose后在后继prepare前后均仍返回metadata",
+        "G2同getter在dispose/stale后也返回metadata"
+      ],
+      "counterevidence": [
+        "当前wrapper调用metadata发生于ready后发布前，实际传入isCurrent对active使用node.retired/activeKey/unmount资格而不依赖已settled请求",
+        "合法active控制中requestCurrent=false但原wrapper资格仍true，map与G2均可读同一metadata且effects=0"
+      ],
+      "minimum_direction": "失活判断必须使用该handle原prepare自己的alive与isCurrent闭包，不能改成读取全局后继pasteIsCurrent。G2与地图合法read保持，失活异常保持现有取消语义；地图原14断言不得改。"
+    },
+    {
+      "id": "S049-MI-N01",
+      "severity": "evidence_record_limit",
+      "title": "原maps运行后处理分类错误已纠正，子进程退出码/耗时未持久化",
+      "support": [
+        "原Node输出完整317records且stderr为空",
+        "自有后处理用C2V001-handle-前缀误包含before-adopt14条，导致assert中断运行摘要写出",
+        "改按dispose/unmount/stale三action精确选择，从原完整stdout恢复21条，原输出和oracle保持"
+      ],
+      "impact": "outer执行exit1已观测，原Node子进程实际returncode和耗时未落盘，均保留null。原runner源码按failed14设置exit1，但本轮不冒充已持久化子进程exit证据。独立317行为输出与14原断言复现仍成立。"
+    }
+  ],
+  "admission_prediction": {
+    "supported": true,
+    "single_path": "core/core-frontend/src/views/chart/components/views/components/ChartComponentG2Plot.vue",
+    "preserve": [
+      "原21条handle-action断言",
+      "原metadata只读结构和稳定对象身份",
+      "地图已知失败门与原paste_map_cancelled",
+      "G2正常及采用后合法调用",
+      "原cleanup detach/SDK unknown与有限预算",
+      "原公共API和持久化契约"
+    ],
+    "next_verification": [
+      "同冻结旧maps入口317",
+      "旧handle dispose/stale后后继prepare仍不得复活",
+      "map及G2 adopted-request-settled合法metadata读取",
+      "匹配新源码的原S049受影响资源回归"
+    ]
+  },
+  "fixture_binding": {
+    "path": "Dashboard/Artifacts/DT_DM-478391 【2026年8月】仪表盘-功能优化合集/S02-F01/MVP-20261027/UiC234ConcreteFixtures-r001.json",
+    "baseline_archive_sha256": "003bba8306de72777125355f80445ff04e00ae4c1f852258a79fb9fcc99bcf32",
+    "sha256": "cdec6ed17380d4cc62eba495c4edd785d12178fd4758a5cfb993dd530426f4d5",
+    "current_same_bytes": true,
+    "producer_input_individual_fixture_digest": null
+  },
+  "unknown": [
+    "真实浏览器DOM/SDK初始化/内存效果",
+    "新增修复实现与匹配运行",
+    "G2原测试尚无失活metadata错误文本的独立固定断言，本轮保持现有取消语义边界"
+  ],
+  "architecture_budget_reset": false,
+  "closure_changed": false
+}

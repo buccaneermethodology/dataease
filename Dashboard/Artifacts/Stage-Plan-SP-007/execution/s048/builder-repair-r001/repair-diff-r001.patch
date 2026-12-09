@@ -1,0 +1,723 @@
+--- previous/core/core-frontend/src/custom-component/filter-copy/query-single-select-session.ts
++++ candidate/core/core-frontend/src/custom-component/filter-copy/query-single-select-session.ts
+@@ -244,24 +244,24 @@
+ export function classifyQuerySingleSelectConfirmationShape(queryRoot: unknown, queryCount: number) {
+   if (!isRecord(queryRoot) || !Array.isArray(queryRoot.propValue))
+     return 'managed_candidate' as const
++  const publicShapeInvalid = queryRoot.propValue.some(
++    condition =>
++      !isRecord(condition) ||
++      typeof condition.displayType !== 'string' ||
++      !['0', '1', '2', '5', '7', '8', '9', '22'].includes(condition.displayType) ||
++      (isRecord(condition.field) &&
++        (typeof condition.field.deType !== 'number' ||
++          ![0, 1, 2, 3, 4, 5, 6, 7].includes(condition.field.deType)))
++  )
++  if (publicShapeInvalid) return 'managed_candidate' as const
+   if (queryCount !== 1 || queryRoot.propValue.length !== 1) return 'legacy_shape' as const
+   const condition = queryRoot.propValue[0]
+   if (!isRecord(condition)) return 'managed_candidate' as const
+   if (
+-    typeof condition.displayType !== 'string' ||
+-    !['0', '1', '2', '5', '7', '8', '9', '22'].includes(condition.displayType)
+-  )
+-    return 'managed_candidate' as const
+-  if (
+-    isRecord(condition.field) &&
+-    (typeof condition.field.deType !== 'number' ||
+-      ![0, 1, 2, 3, 4, 5, 6, 7].includes(condition.field.deType))
+-  )
+-    return 'managed_candidate' as const
+-  if (
+     (Array.isArray(queryRoot.cascade) && queryRoot.cascade.length > 0) ||
+     condition.multiple === true ||
+-    ['1', '2', '5', '7', '8', '9', '22'].includes(condition.displayType) ||
++    (typeof condition.displayType === 'string' &&
++      ['1', '2', '5', '7', '8', '9', '22'].includes(condition.displayType)) ||
+     (isRecord(condition.field) &&
+       typeof condition.field.deType === 'number' &&
+       [1, 2, 3, 4, 5, 6, 7].includes(condition.field.deType))
+@@ -328,7 +328,7 @@
+   let session: Session | null = null
+   let currentCapsule: Capsule | null = null
+   let currentComponent: object | null = null
+-  let saveOverlap = false
++  const overlappingScopes = new Set<string>()
+   let epochSequence = 0
+   let saveSequence = 0
+   const archivedAcks = new Map<number, { resourceId: unknown; scope: string }>()
+@@ -345,6 +345,18 @@
+       uid: application.tuple[3],
+       oid: application.tuple[4]
+     })
++  const hasPendingInScope = (scope: string) =>
++    [...pending.values()].some(token => token.scope === scope)
++  const hasUnknownInScope = (scope: string) =>
++    [...unknown.values()].some(token => token.scope === scope)
++  const retireScopeOverlap = (scope: string) => {
++    if (!hasPendingInScope(scope) && !hasUnknownInScope(scope)) overlappingScopes.delete(scope)
++  }
++  const lastAckInScope = (scope: string) =>
++    [...archivedAcks.entries()].reduce(
++      (seq, [candidate, ack]) => (ack.scope === scope ? Math.max(seq, candidate) : seq),
++      0
++    )
+   const sameApplication = (token: SaveToken, application?: CanvasSaveActivation) =>
+     !application ||
+     (token.applicationGeneration === application.generation &&
+@@ -398,7 +410,6 @@
+       if ([...unknown.values()].some(token => !nextScope || token.scope === nextScope))
+         return fail('OUTCOME_UNKNOWN_PRESERVED')
+       if (session && session.phase !== 'unmanaged') return fail('SESSION_ALREADY_STARTED')
+-      saveOverlap = false
+       currentCapsule = null
+       currentComponent = null
+       session = {
+@@ -658,8 +669,6 @@
+         session.scope && session.scopeGeneration === application.generation
+           ? session.scope
+           : scopeFor(captured.value.payload, application)
+-      session.scope = scope
+-      session.scopeGeneration = application.generation
+       if (
+         captured.value.method === 'saveCanvas' &&
+         [...pending.values()].some(
+@@ -676,8 +685,16 @@
+         [...unknown.values()].some(token => token.isCreate && token.scope === scope)
+       )
+         return fail('BUSY_CREATE_OUTCOME_UNKNOWN')
+-      if ([...pending.values()].some(token => token.epoch === session!.epoch)) {
+-        saveOverlap = true
++      if (session.scope !== scope || session.scopeGeneration !== application.generation) {
++        session.targetId = captured.value.method === 'updateCanvas' ? captured.value.targetId : null
++        session.lastAckSeq = lastAckInScope(scope)
++        session.dirty = true
++        session.saveOrderUncertain = overlappingScopes.has(scope) || hasUnknownInScope(scope)
++      }
++      session.scope = scope
++      session.scopeGeneration = application.generation
++      if (hasPendingInScope(scope)) {
++        overlappingScopes.add(scope)
+         session.saveOrderUncertain = true
+         session.dirty = true
+       }
+@@ -789,7 +806,7 @@
+         )
+       if (result.status === 'definitely_not_written') {
+         if (applies) session!.dirty = true
+-        if (pending.size === 0 && unknown.size === 0) saveOverlap = false
++        retireScopeOverlap(active.scope)
+         return {
+           ok: true as const,
+           outcome: 'not_written' as const,
+@@ -803,13 +820,15 @@
+         resourceId: result.resourceId ?? active.targetId,
+         scope: active.scope
+       })
+-      if (!applies)
++      if (!applies) {
++        retireScopeOverlap(active.scope)
+         return {
+           ok: true as const,
+           outcome: 'success' as const,
+           application: 'none' as const,
+           dirty: true
+         }
++      }
+       session!.lastAckSeq = Math.max(session!.lastAckSeq, active.seq)
+       if (active.isCreate && session!.targetId == null) {
+         session!.targetId = result.resourceId
+@@ -826,17 +845,14 @@
+         active.editGeneration === session!.editGeneration &&
+         currentIntentDigest === active.intentDigest &&
+         targetMatches
+-      const currentUnknown = [...unknown.values()].some(token => token.scope === active.scope)
+-      const currentPending = [...pending.values()].some(
+-        token =>
+-          token.epoch === active.epoch &&
+-          token.applicationGeneration === active.applicationGeneration
+-      )
+-      const canClear = !currentUnknown && !currentPending && !saveOverlap && unchanged
++      const currentUnknown = hasUnknownInScope(active.scope)
++      const currentPending = hasPendingInScope(active.scope)
++      const overlap = overlappingScopes.has(active.scope)
++      const canClear = !currentUnknown && !currentPending && !overlap && unchanged
+       session!.dirty = !canClear
+       if (canClear) session!.saveOrderUncertain = false
+-      else if (saveOverlap) session!.saveOrderUncertain = true
+-      if (!currentPending && !currentUnknown) saveOverlap = false
++      else if (overlap) session!.saveOrderUncertain = true
++      retireScopeOverlap(active.scope)
+       return {
+         ok: true as const,
+         outcome: 'success' as const,
+@@ -860,6 +876,9 @@
+             ? session.scope
+             : scopeFor(dvInfo, application)
+           : session.scope
++      const currentApplication =
++        !application ||
++        (session.scopeGeneration === application.generation && session.scope === currentScope)
+       return {
+         phase: session.phase,
+         saveAuthenticated: session.saveActive,
+@@ -877,10 +896,21 @@
+         editGeneration: session.editGeneration,
+         pending: [...pending.keys()],
+         outcomeUnknown: [...unknown.keys()],
+-        lastAckSeq: session.lastAckSeq,
+-        saveOrderUncertain: session.saveOrderUncertain,
+-        dirty: session.dirty,
+-        targetId: session.targetId,
++        lastAckSeq: currentApplication
++          ? session.lastAckSeq
++          : currentScope
++          ? lastAckInScope(currentScope)
++          : 0,
++        saveOrderUncertain: currentApplication
++          ? session.saveOrderUncertain
++          : !!currentScope &&
++            (overlappingScopes.has(currentScope) || hasUnknownInScope(currentScope)),
++        dirty: currentApplication ? session.dirty : true,
++        targetId: currentApplication
++          ? session.targetId
++          : dvInfo?.id != null && dvInfo.optType !== 'copy'
++          ? dvInfo.id
++          : null,
+         archivedAckSeqs: [...archivedAcks.keys()]
+       }
+     },
+--- previous/core/core-frontend/src/utils/canvasUtils.ts
++++ candidate/core/core-frontend/src/utils/canvasUtils.ts
+@@ -898,18 +898,22 @@
+     callbackStarted: false
+   }
+   let reported = false
+-  const reportCanvasSaveTerminalFailure = (error?: unknown) => {
++  const reportCanvasSaveTerminalFailure = (
++    error?: unknown,
++    origin: 'local' | 'request' = 'local'
++  ) => {
+     if (reported) return
+     reported = true
+     const record =
+       error !== null && typeof error === 'object'
+         ? (error as { response?: unknown; message?: unknown })
+         : null
+-    // Axios already reports business string rejections, HTTP errors and timeouts.
++    // Only actual request-boundary rejections may reuse known Axios reporting behavior.
+     const axiosReported =
+-      typeof error === 'string' ||
+-      !!record?.response ||
+-      (typeof record?.message === 'string' && record.message.includes('timeout of'))
++      origin === 'request' &&
++      (typeof error === 'string' ||
++        !!record?.response ||
++        (typeof record?.message === 'string' && record.message.includes('timeout of')))
+     if (!axiosReported) ElMessage.error(t('commons.save_failed'))
+     console.error('canvas_save_terminal_failure', outcome.error ?? 'transport')
+   }
+@@ -986,8 +990,10 @@
+       if (token)
+         dvMainStore.settleQuerySingleSelectSave(token, { status: 'definitely_not_written' })
+     }
++    let precheckOrigin: 'local' | 'request' = 'local'
+     try {
+       if (capture.appCanvasNameCheck) {
++        precheckOrigin = 'request'
+         const response = await appCanvasNameCheck(capture.appCanvasNameCheck)
+         if (response.data === 'repeat') {
+           retireUnsent()
+@@ -998,10 +1004,14 @@
+         }
+       }
+       if (!managed) {
++        precheckOrigin = 'local'
+         nameTrim(curDvInfo.value, t('components.length_1_64_characters'))
+         if (capture.dvNameCheck) capture.dvNameCheck.name = curDvInfo.value.name
+       }
+-      if (capture.dvNameCheck) await dvNameCheck(capture.dvNameCheck)
++      if (capture.dvNameCheck) {
++        precheckOrigin = 'request'
++        await dvNameCheck(capture.dvNameCheck)
++      }
+     } catch (error) {
+       retireUnsent()
+       outcome.error = 'precheck'
+@@ -1011,7 +1021,7 @@
+         error.message === t('components.length_1_64_characters')
+       )
+         reported = true
+-      reportCanvasSaveTerminalFailure(error)
++      reportCanvasSaveTerminalFailure(error, precheckOrigin)
+       rejectPublic(error)
+       return
+     }
+@@ -1035,7 +1045,7 @@
+       if (token) dvMainStore.settleQuerySingleSelectSave(token, { status: 'unknown' })
+       outcome.remote = 'unknown'
+       outcome.error = 'transport'
+-      reportCanvasSaveTerminalFailure(error)
++      reportCanvasSaveTerminalFailure(error, 'request')
+       rejectPublic(error)
+       return
+     }
+--- previous/core/core-frontend/tests/quality/README.md
++++ candidate/core/core-frontend/tests/quality/README.md
+@@ -45,3 +45,7 @@
+ 原 56 个源条目、50 个当前检查及 2 个维护入口保持原顺序与 fingerprint。`extensions_r001` 追加 S048 的 1 个默认 component 入口，因此当前默认共 53 个入口。`node tests/quality/s048-lifecycle-save/check.mjs` 运行冻结的 39 案身份；request 是明确边界，真实生产 API wrapper、Pinia、snapshot、owner、canvasUtils 和从原 template AST 编译的确认按钮执行。它不证明浏览器保存重开、认证 header 的真实发送、数据库持久化或最终独立验收，后续由 S053 负责。
+ 
+ S048 历史原字节基线不随默认测试修改；`--baseline` 仅供治理工作区读取明确备份回放，不在干净候选包中充当隐藏依赖。默认及干净候选运行只读取已列出的四份冻结输入和合成 carrier fixture。新 harness 复用 `harness-scope.mjs`，未知导入 fail closed，临时目录和 mount/global/timer 按作用域清理。
++
++S048 首轮独立复验后的维护矩阵继续使用原 39 个 case ID：先检查每个条件的公共 displayType/deType 类型，再做窄/普通分流；普通形态的额外字段保持兼容，窄 carrier 的未知字段仍拒绝。保存错误按实际 request/local 阶段报告，scope 的旧 pending/unknown/ACK 与当前应用状态分开，覆盖五轴跨范围及同范围 ABA/乱序保护。
++
++当前报告中 `RED` 仅表示断言失败。只有携带显式原按钮/实际保存终态证据的 `business_oracle_failure` 才作为本轮业务反例；结构缺项、未分类 witness 断言和执行错误分开，不能从 ctx 存在或 ERR_ASSERTION 推导全部历史案例均有可信业务 RED。历史报告和归档不重写。
+--- previous/core/core-frontend/tests/quality/s048-lifecycle-save/check.mjs
++++ candidate/core/core-frontend/tests/quality/s048-lifecycle-save/check.mjs
+@@ -660,6 +660,12 @@
+     parent.subtraces.push({
+       label,
+       verdict: error.code === 'ERR_ASSERTION' ? 'RED' : 'EXECUTION_ERROR',
++      evidence_classification:
++        c?.repairEvidence && error.code === 'ERR_ASSERTION'
++          ? 'business_oracle_failure'
++          : error.code === 'ERR_ASSERTION'
++          ? 'witness_assertion_unclassified'
++          : 'execution_error',
+       actual: error.message,
+       observations: c ? observations(c) : null
+     })
+@@ -1725,8 +1731,398 @@
+     }
+   })
+ )
++// Repair matrices only label business RED after an actual original entry/terminal was observed.
++const repairMatrix = async (parent, finding, variants, scenario, settingsFor = () => ({})) => {
++  const failures = []
++  for (const variant of variants) {
++    let proof
++    try {
++      await fresh(
++        parent,
++        finding + '/' + JSON.stringify(variant),
++        async ctx => {
++          await scenario(ctx, variant, evidence => {
++            ctx.repairEvidence = evidence
++            proof = evidence
++          })
++        },
++        settingsFor(variant)
++      )
++    } catch (error) {
++      if (error.code !== 'ERR_ASSERTION' || !proof) throw error
++      failures.push({ variant, actual: error.message, actual_execution: proof })
++    }
++  }
++  if (failures.length) {
++    try {
++      assert.equal(failures.length, 0, finding + '_BUSINESS_ORACLE_FAILURE')
++    } catch (error) {
++      error.s048BusinessOracle = { finding, failures }
++      throw error
++    }
++  }
++}
++const ordinaryDraft = shape => {
++  const q = clone(fixtures.query.propValue)
++  if (shape === 'date') {
++    q[0].displayType = '1'
++    q[0].field.deType = 1
++    q[0].defaultValueCheck = false
++  }
++  if (shape === 'multiple') {
++    q[0].multiple = true
++    q[0].defaultValueCheck = false
++    q[0].defaultMapValue = []
++  }
++  if (shape === 'multi') q.push({ ...clone(q[0]), id: 'repair-q2' })
++  return q
++}
++extend('CONFIRM-MANAGED-REJECT', async parent => {
++  const variants = []
++  for (const shape of ['date', 'multiple', 'multi', 'cascade'])
++    for (const fault of ['unknown-display', 'numeric-display', 'string-deType', 'unknown-deType'])
++      for (const index of shape === 'multi' ? [0, 1] : [0]) variants.push({ shape, fault, index })
++  await repairMatrix(parent, 'S048-VR-B01', variants, async (ctx, v, mark) => {
++    const q = ordinaryDraft(v.shape)
++    if (v.fault === 'unknown-display') q[v.index].displayType = 'not-known'
++    if (v.fault === 'numeric-display') q[v.index].displayType = 1
++    if (v.fault === 'string-deType') q[v.index].field.deType = '1'
++    if (v.fault === 'unknown-deType') q[v.index].field.deType = 999
++    const m = ctx.mount(q)
++    if (v.shape === 'cascade')
++      m.state.cascadeArr = [[{ datasetId: '201--q1', selectValue: [], currentSelectValue: [] }]]
++    const before = clone(ctx.dv.componentData)
++    m.click()
++    await drain(ctx.api)
++    mark({
++      event: 'original_confirm_button_executed',
++      submitted: q,
++      dialog: m.state.dialogVisible,
++      events: clone(ctx.port.events),
++      messages: clone(ctx.port.messages),
++      actual_root: clone(ctx.dv.componentData)
++    })
++    assert.equal(m.state.dialogVisible, true)
++    assert.deepEqual(clone(ctx.dv.componentData), before)
++    assert.deepEqual(ctx.port.events, [])
++    assert.ok(ctx.port.messages.length > 0)
++  })
++})
++extend('CONFIRM-MULTI-CONDITION', async parent => {
++  for (const shape of ['date', 'multiple', 'multi', 'cascade'])
++    await fresh(parent, 'ordinary-extra-field-compatible/' + shape, async ctx => {
++      const q = ordinaryDraft(shape)
++      q[0].ordinaryExtraField = { retain: true }
++      if (q[1]) q[1].ordinaryExtraField = 'second'
++      const m = ctx.mount(q)
++      if (shape === 'cascade')
++        m.state.cascadeArr = [[{ datasetId: '201--q1', selectValue: [], currentSelectValue: [] }]]
++      m.click()
++      await drain(ctx.api)
++      assert.equal(m.state.dialogVisible, false)
++      assert.deepEqual(ctx.port.events, ['reRenderAll', 'queryData'])
++      assert.deepEqual(ctx.dv.componentData[0].propValue[0].ordinaryExtraField, { retain: true })
++      if (q[1]) assert.equal(ctx.dv.componentData[0].propValue[1].ordinaryExtraField, 'second')
++    })
++})
++extend('LOCAL-THROW', async parent => {
++  const variants = []
++  for (const mode of ['managed', 'legacy'])
++    for (const asynchronous of [false, true])
++      for (const faultKind of ['string', 'response-object', 'timeout-message'])
++        variants.push({ mode, asynchronous, faultKind })
++  await repairMatrix(
++    parent,
++    'S048-VR-B02',
++    variants,
++    async (ctx, v, mark) => {
++      const fault =
++        v.faultKind === 'string'
++          ? 'local failure'
++          : v.faultKind === 'response-object'
++          ? { response: {}, message: 'local failure' }
++          : Error('local timeout of unrelated operation')
++      const logs = []
++      const descriptor = Object.getOwnPropertyDescriptor(console, 'error')
++      console.error = (...args) => logs.push(args)
++      let callbacks = 0
++      try {
++        const e = start(ctx, () => {
++          callbacks++
++          if (v.asynchronous) return Promise.reject(fault)
++          throw fault
++        })
++        const result = await finish(e)
++        mark({
++          event: 'actual_save_and_local_terminal',
++          terminal: result.terminal,
++          messages: clone(ctx.port.messages),
++          console: clone(logs),
++          callbacks,
++          public_rejected: result.error === fault
++        })
++        assert.equal(result.terminal.remote, 'success')
++        assert.equal(result.terminal.local, 'error')
++        assert.equal(callbacks, 1)
++        assert.equal(ctx.port.messages.length, 1)
++        assert.equal(logs.length, 1)
++        assert.deepEqual(state(ctx).pending ?? [], [])
++        assert.deepEqual(state(ctx).outcomeUnknown ?? [], [])
++        assert.equal(result.error === fault, v.mode === 'managed' && !v.asynchronous)
++        assert.equal(
++          ctx.trace.filter(x => x.action === 'settleQuerySingleSelectSave' && x.event === 'end')
++            .length,
++          v.mode === 'managed' ? 1 : 0
++        )
++      } finally {
++        Object.defineProperty(console, 'error', descriptor)
++      }
++    },
++    v => ({ managed: v.mode === 'managed' })
++  )
++})
++extend('SAVE-COMPATIBILITY', async parent => {
++  for (const mode of ['managed', 'legacy'])
++    for (const stage of ['precheck', 'http'])
++      for (const faultKind of ['string', 'response-object', 'timeout-message'])
++        await fresh(
++          parent,
++          'request-already-reported/' + mode + '/' + stage + '/' + faultKind,
++          async ctx => {
++            if (stage === 'precheck')
++              ctx.dv.appData = { datasetFolderPid: 'folder', datasetFolderName: 'datasets' }
++            const fault =
++              faultKind === 'string'
++                ? 'server rejection'
++                : faultKind === 'response-object'
++                ? { response: {}, message: 'server rejection' }
++                : Error('timeout of request')
++            const original = ctx.port.request
++            ctx.port.request = async o => {
++              if (o.url.endsWith(stage === 'precheck' ? '/appCanvasNameCheck' : '/saveCanvas')) {
++                ctx.port.messages.push(['request-layer-reported'])
++                throw fault
++              }
++              return original(o)
++            }
++            const result = await finish(start(ctx))
++            assert.equal(ctx.port.messages.length, 1)
++            assert.equal(result.terminal.remote, stage === 'precheck' ? 'not_sent' : 'unknown')
++            assert.equal(result.terminal.local, 'ok')
++          },
++          { managed: mode === 'managed' }
++        )
++})
++extend('UNKNOWN-SCOPE', async parent => {
++  const variants = []
++  for (const axis of ['uid', 'oid', 'type', 'resource', 'copy'])
++    for (const order of ['B_then_A', 'A_then_B'])
++      for (const outcomeA of ['success', 'unknown']) variants.push({ axis, order, outcomeA })
++  await repairMatrix(parent, 'S048-VR-B03', variants, async (ctx, v, mark) => {
++    const aGate = deferred(),
++      bGate = deferred()
++    let n = 0,
++      callbackA = 0,
++      callbackB = 0
++    ctx.port.request = o => {
++      ctx.port.requests.push(clone(o))
++      if (/\/(saveCanvas|updateCanvas)$/.test(o.url))
++        return ++n === 1 ? aGate.promise : bGate.promise
++      return Promise.resolve({ data: 'success' })
++    }
++    const a = start(ctx, () => callbackA++)
++    await drain(ctx.api)
++    const seqA = state(ctx).pending[0]
++    if (v.axis === 'uid') ctx.user.setUid('user-b')
++    if (v.axis === 'oid') ctx.user.setOid('org-b')
++    if (v.axis === 'type') ctx.dv.dvInfo.type = 'dataV'
++    if (v.axis === 'resource') ctx.dv.dvInfo.id = 'B-resource'
++    if (v.axis === 'copy') {
++      ctx.dv.dvInfo.id = 'copy-source'
++      ctx.dv.dvInfo.optType = 'copy'
++    }
++    const b = start(ctx, () => callbackB++)
++    await drain(ctx.api)
++    assert.equal(n, 2, 'CROSS_SCOPE_FIXTURE_MUST_SEND_BOTH_REQUESTS')
++    const finishA = async () => {
++      if (v.outcomeA === 'success') aGate.resolve({ data: 'A-id' })
++      else aGate.reject(Error('A transport unknown'))
++      return finish(a)
++    }
++    const finishB = async () => {
++      bGate.resolve({ data: v.axis === 'resource' ? { status: 2 } : 'B-id' })
++      return finish(b)
++    }
++    let ar, br, afterFirst
++    if (v.order === 'B_then_A') {
++      br = await finishB()
++      afterFirst = clone(state(ctx))
++      ar = await finishA()
++    } else {
++      ar = await finishA()
++      afterFirst = clone(state(ctx))
++      br = await finishB()
++    }
++    const final = clone(state(ctx))
++    mark({
++      event: 'both_actual_requests_terminated',
++      axis: v.axis,
++      order: v.order,
++      outcomeA: v.outcomeA,
++      callbackA,
++      callbackB,
++      terminalA: ar.terminal,
++      terminalB: br.terminal,
++      afterFirst,
++      final,
++      dvInfo: clone(ctx.dv.dvInfo)
++    })
++    assert.equal(br.terminal.remote, 'success')
++    assert.equal(br.terminal.application, 'clean')
++    assert.equal(callbackB, 1)
++    assert.equal(callbackA, 0)
++    assert.equal(final.dirty, false)
++    assert.equal(final.saveOrderUncertain, false)
++    assert.equal(final.targetId, v.axis === 'resource' ? 'B-resource' : 'B-id')
++    assert.deepEqual(final.pending, [])
++    assert.equal(final.hasUnsettledSaveInScope, false)
++    assert.equal(final.outcomeUnknown.includes(seqA), v.outcomeA === 'unknown')
++    if (v.outcomeA === 'success') assert.ok(final.archivedAckSeqs.includes(seqA))
++  })
++})
++extend('UNKNOWN-SCOPE', async parent => {
++  for (const axis of ['uid', 'oid', 'type', 'resource', 'copy'])
++    await fresh(parent, 'cross-scope-next-independent-save/' + axis, async ctx => {
++      const gate = deferred()
++      let n = 0,
++        callbackA = 0,
++        callbackB = 0
++      ctx.port.request = o => {
++        ctx.port.requests.push(clone(o))
++        if (/\/(saveCanvas|updateCanvas)$/.test(o.url))
++          return ++n === 1
++            ? gate.promise
++            : Promise.resolve({ data: o.url.endsWith('/saveCanvas') ? 'B-id' : { status: 2 } })
++        return Promise.resolve({ data: 'success' })
++      }
++      const a = start(ctx, () => callbackA++)
++      await drain(ctx.api)
++      if (axis === 'uid') ctx.user.setUid('user-b')
++      if (axis === 'oid') ctx.user.setOid('org-b')
++      if (axis === 'type') ctx.dv.dvInfo.type = 'dataV'
++      if (axis === 'resource') ctx.dv.dvInfo.id = 'B-resource'
++      if (axis === 'copy') {
++        ctx.dv.dvInfo.id = 'copy-source'
++        ctx.dv.dvInfo.optType = 'copy'
++      }
++      assert.equal(state(ctx).saveOrderUncertain, false)
++      assert.equal(state(ctx).targetId, axis === 'resource' ? 'B-resource' : null)
++      try {
++        await finish(start(ctx, () => callbackB++))
++        assert.equal(callbackB, 1)
++        assert.equal(state(ctx).dirty, false)
++        assert.equal(state(ctx).pending.length, 1)
++        ctx.dv.markQuerySingleSelectDocumentEdited()
++        await finish(start(ctx, () => callbackB++))
++        assert.equal(callbackB, 2)
++        assert.equal(state(ctx).dirty, false)
++        assert.equal(state(ctx).saveOrderUncertain, false)
++      } finally {
++        gate.resolve({ data: 'A-id' })
++        await finish(a)
++      }
++      assert.equal(callbackA, 0)
++      assert.equal(state(ctx).dirty, false)
++      assert.deepEqual(state(ctx).pending, [])
++    })
++  for (const field of ['name', 'pid'])
++    await fresh(parent, 'same-source-metadata-cannot-create-again/' + field, async ctx => {
++      const gate = deferred()
++      let requests = 0,
++        callbacks = 0
++      ctx.port.request = o => {
++        if (/\/(saveCanvas|updateCanvas)$/.test(o.url)) {
++          requests++
++          return gate.promise
++        }
++        return Promise.resolve({ data: 'success' })
++      }
++      const a = start(ctx, () => callbacks++)
++      await drain(ctx.api)
++      ctx.dv.dvInfo[field] = field === 'name' ? 'Changed name' : 'changed-folder'
++      const b = start(ctx, () => callbacks++)
++      await finish(b)
++      assert.equal(requests, 1)
++      gate.resolve({ data: 'server-id' })
++      await finish(a)
++      assert.equal(callbacks, 0)
++      assert.equal(state(ctx).dirty, true)
++      assert.equal(ctx.dv.dvInfo.id, 'server-id')
++    })
++})
++extend('UPDATE-OVERLAP-ORDERS', async parent => {
++  for (const axis of ['uid', 'oid', 'type', 'resource', 'copy'])
++    for (const order of ['old-first', 'new-first'])
++      await fresh(parent, 'same-scope-ABA-cohort/' + axis + '/' + order, async ctx => {
++        await makeUpdate(ctx)
++        const gates = [deferred(), deferred()]
++        let n = 0,
++          calls = 0
++        ctx.port.request = o =>
++          o.url.endsWith('/updateCanvas')
++            ? n < 2
++              ? gates[n++].promise
++              : Promise.resolve({ data: { status: 2 } })
++            : Promise.resolve({ data: 'success' })
++        const a = start(ctx, () => calls++)
++        await drain(ctx.api)
++        if (axis === 'uid') {
++          ctx.user.setUid('temp-user')
++          ctx.user.setUid('user-a')
++        }
++        if (axis === 'oid') {
++          ctx.user.setOid('temp-org')
++          ctx.user.setOid('org-a')
++        }
++        if (axis === 'type') {
++          ctx.dv.dvInfo.type = 'dataV'
++          ctx.dv.dvInfo.type = 'dashboard'
++        }
++        if (axis === 'resource') {
++          ctx.dv.dvInfo.id = 'temporary'
++          ctx.dv.dvInfo.id = 'server-id'
++        }
++        if (axis === 'copy') {
++          ctx.dv.dvInfo.optType = 'copy'
++          ctx.dv.dvInfo.optType = null
++        }
++        const b = start(ctx, () => calls++)
++        await drain(ctx.api)
++        assert.equal(n, 2)
++        if (order === 'old-first') {
++          gates[0].resolve({ data: { status: 2 } })
++          await finish(a)
++          gates[1].resolve({ data: { status: 2 } })
++          await finish(b)
++        } else {
++          gates[1].resolve({ data: { status: 2 } })
++          await finish(b)
++          gates[0].resolve({ data: { status: 2 } })
++          await finish(a)
++        }
++        assert.equal(calls, 0)
++        assert.equal(state(ctx).dirty, true)
++        assert.equal(state(ctx).saveOrderUncertain, true)
++        assert.deepEqual(state(ctx).pending, [])
++        await finish(start(ctx, () => calls++))
++        assert.equal(calls, 1)
++        assert.equal(state(ctx).dirty, false)
++        assert.equal(state(ctx).saveOrderUncertain, false)
++      })
++})
+ const observations = ctx => ({
+   subtraces: ctx.subtraces,
++  repairEvidence: ctx.repairEvidence ?? null,
+   actions: ctx.trace,
+   requests: clone(ctx.port.requests),
+   messages: clone(ctx.port.messages),
+@@ -1821,7 +2217,24 @@
+     results.push({
+       id: c.id,
+       contract_valid: true,
+-      execution_ok: error.code === 'ERR_ASSERTION' && !!ctx,
++      execution_ok: error.s048BusinessOracle
++        ? true
++        : mutation &&
++          error.code === 'ERR_ASSERTION' &&
++          ctx &&
++          ctx.trace.some(x => x.action === 'captureQuerySingleSelectSave' && x.event === 'end')
++        ? true
++        : null,
++      evidence_classification: error.s048BusinessOracle
++        ? 'business_oracle_failure'
++        : mutation && error.code === 'ERR_ASSERTION'
++        ? 'bounded_negative_control_assertion'
++        : error.code === 'ERR_ASSERTION'
++        ? 'witness_assertion_unclassified'
++        : ctx
++        ? 'execution_error'
++        : 'harness_error',
++      repair_business_evidence: error.s048BusinessOracle ?? null,
+       verdict:
+         error.code === 'ERR_ASSERTION' && ctx ? 'RED' : ctx ? 'EXECUTION_ERROR' : 'HARNESS_ERROR',
+       expected_fingerprint: c.expected_failure_fingerprint,
+@@ -1840,6 +2253,8 @@
+ )
+ const report = {
+   mutation,
++  classification_note:
++    'RED只表示当前断言失败；业务RED须有显式实际入口/终态证据，不能由ctx存在推导；历史输出不改写',
+   schema_version: 's048_builder_witness_v1',
+   case_sha256: createHash('sha256').update(casesBytes).digest('hex'),
+   implemented: tests.size,

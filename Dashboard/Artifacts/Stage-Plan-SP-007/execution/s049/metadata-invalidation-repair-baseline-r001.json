@@ -1,0 +1,50 @@
+{
+  "captured_at": "2026-11-17T08:00:23.468839+00:00",
+  "source": {
+    "path": "core/core-frontend/src/views/chart/components/views/components/ChartComponentG2Plot.vue",
+    "sha256": "8ae82a35209e985965f9f6dc4ddb2a9f2ae7d1702bf6141193bc6f8f0476ca74",
+    "snapshot_ref": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/production-lifecycle-repair-output-r001/production-candidate-source-r006.tar.gz"
+  },
+  "production_version": "r006",
+  "production_manifest_ref": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/production-lifecycle-repair-output-r001/production-source-manifest-r006.json",
+  "root_source_review": {
+    "assertion": "清理detach将mapPasteReady设为undefined，metadata getter仅以该可选字段判失活，旧handle可能继续交付采用metadata",
+    "locations": [
+      {
+        "path": "core/core-frontend/src/views/chart/components/views/components/ChartComponentG2Plot.vue",
+        "lines": [
+          1563,
+          1564,
+          1625,
+          1717,
+          1724,
+          1777,
+          1779
+        ]
+      },
+      {
+        "path": "core/core-frontend/tests/filter-copy-mvp-maps/check.mjs",
+        "lines": [
+          1012,
+          1023
+        ]
+      }
+    ],
+    "support": "root实际读取源及原断言，producer r005实测14失败另待独立复核",
+    "runtime_independence": "root当前未另行重跑旧map入口，已有733来自另一测试集"
+  },
+  "proposed_contract_preservation": [
+    "每次prepare的旧handle由该次alive/卸载/原isCurrent判定有效，后继prepare不能使旧handle恢复",
+    "已知map bridge失败仍拒绝metadata，错误码与原地图断言兼容",
+    "健康准备重复读取保持原metadata对象身份",
+    "清理后不重新强持有已释放bridge，不改变原有限清理预算",
+    "G2正常采用调用与现有公共handle类型/事件兼容"
+  ],
+  "verification": [
+    "原maps317及七地图dispose/unmount/stale共21条保持原断言",
+    "原G2/组件/renderer回归与所有采用metadata调用方",
+    "冻结新r007后按原733/147完整同源重验，r006证据按原版本保留"
+  ],
+  "original_obligations_unchanged": true,
+  "not_new_CR": true
+}

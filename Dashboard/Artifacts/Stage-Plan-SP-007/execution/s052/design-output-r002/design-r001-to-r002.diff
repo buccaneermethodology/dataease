@@ -1,0 +1,205 @@
+--- design-r001.md
++++ design-r002.md
+@@ -1,117 +1,133 @@
+-# S052 观察工具维护设计 r001（独立 Design 候选，停写待预审）
++# S052 工具维护设计 r002：集中更正冻结合同，待第2轮Delta预审
+ 
+-本交付只提供 CR-21–CR-24 / QAC-09 的实现输入。维护者在干净检出环境显式选择场景、fixture、目标和全新输出位置，运行后能够分清业务观察、证据拒绝、预期停止、应用失败和工具执行错误。当前未实施新维护工具，未独立验收，原 24 项、11 QAC、7 Session、DEV49、S041–S046 延期边界保持；既有 20/24 为进入本 Lane 时的已绑定前序状态，不因本设计或探针上升。
++维护者的目标保持为：从干净环境显式选场景、fixture、目标和全新输出位置，能够独立运行维护工具并分清观察不成立、输入或执行错误、应用失败、预期停止和清理结果。本包只提供 CR-21–CR-24 / QAC-09 的设计输入，未实现新维护工具、未取得 Builder 准入、未独立验收，原20/24、24项发现、11 QAC、7 Session、DEV49及S041–S046延期边界均保持。
+ 
+-authority 为原始 source-request / execution/authority.md 和 completion-contract.json，QAC-09 定位 goal.md:34。任务卡 `SP007-S052-DESIGN-r001` 的预期摘要为 `746ac0a2551c00cfcf3e276189ca383b80b3702d89e57bcef30474faa746a77d`，接收端 card validate、workflow check 均通过。原工作区有其他任务修改，本 Lane 只写设计三件和 design-output-r001，不执行 Git 写入、安装、启动服务、授权或数据库准备。
++authority是原始用户指令及execution/authority.md，completion-contract.json和goal.md:34为其投影。本轮接受卡`SP007-S052-DESIGN-r002`，canonical card SHA=`666fcc3d4d0b547c84c47161e61e610d686da52069e37de078cc2b53165f299b`；card validate与workflow check均pass。这是工具校验，不是独立语义通过。卡文件的raw SHA另列source-trace，不能与canonical摘要混用。
+ 
+-## 当前事实与旧判断更正
++## 本轮修正的问题与最终方案
+ 
+-| 原项 | 当前源码与消费者证据 | 实际成立的维护问题与证据上限 |
+-| --- | --- | --- |
+-| CR-21 | 180 文件清点中有 108 JS、14 Python、58 MJS；168 种字节。JS 去 revision 名后 62 家族。多数为 `AsyncFunction(page,browser,fs,runtimeErrors)` 函数体，也有 DOM IIFE，不能全部当成独立 Node CLI。area r008:4–15、75、87–97、333–350 显示固定输出/ID、隐式 global、直接读取 pre、监听和最终写出。 | 参数/上下文与清理需要显式维护合同。S051 当前 editor index.vue:3504–3515 仅 details 展开时创建 pre，旧 driver 不能假设 pre 永在。新 driver 必须走 summary UI 展开。源码存在、syntax compile 或适配器通过不证明真实产品浏览器运行。 |
+-| CR-22 | watcher:28–52 已有 0700 root、0600 config、JAR hash 和固定 loopback 命令；69 行 xb 日志、独立 process group，122–131 行分别输出 returncode / child_reaped 并给外层退出码。prepare-r001–r004 复制 watcher；watch-symbolic-reopen 仅槽位改名。 | 旧外层 0 可表达“回收完成”，不是已证应用成功。历史 SymbolicFreshRuntimeValidation-r001:60 和 RuntimeReview-r003:50 已识别首次 returncode=1 为启动失败，不能追认旧验收误报。新维护入口将自然应用失败可靠传播，并显式表达预期 stop 与回收结果。 |
+-| CR-23 | comparator:23–28 尺寸不同跳过像素循环，输出 sizes 与 different_pixels=0。RuntimeNegativePngValidation-r002:22 使用独立 PNG decoder、CRC 与 bytes/SHA，并交叉检查旧工具。未发现当前 core/tests/.codex 代码消费这些旧入口。 | 缺少相等/可比较明确结论存在误用风险；没有证据证明历史消费者仅看 diff=0 而误判。新版本分开比较报告与相等 gate。 |
+-| CR-24 | UI checker:12–15、map checker:6–14 依赖 assert；合法查询零行与零条观察不同。UI 写死 backend PID/JAR，map 写死 flow 可见线等真值。config_guard-r002 是显式 GuardError/优化模式保护，不能把其保护泛化给另外两工具。 | -O 会移除断言，错误金额仍可能写成功。新版本用显式校验，不复制写死的运行/视觉事实。历史普通 Python 的既有结果不因本风险自动失效。 |
++r001把20个missing-columns场景统一成反方向、把region不可达分支写成完整成功链，是设计错误。r001首轮Design Freeze Validity和Implementation Entry Readiness均FAIL，不能称为已验收合同。本轮明确更正这些未通过的预期，同时完整保留r001文件和原259个case ID，不追认旧预期、不让Builder自行选择正文或JSON。
+ 
+-消费者搜索范围记录在逐文件清单：MVP 下 md/json/py/js/mjs 的路径/工具 basename 引用；另在 core、tests、.codex 排除产物搜索四个旧入口名称无命中。未命中不推断所有外部宿主调用不存在。原生宿主通过代码字符串调用的可定位例子见 `evidence/SymbolicPanelReopen-NativeRouting-r001.json`，area Handoff 中有 AsyncFunction 编译/调用形态。真实消费者 contract 以这些原件与 JSON 结果为准。
++| 发现 | 本次设计修正及直接入口 |
++| --- | --- |
++| B01 | 对全部56计划核源；41个missing-columns逐源提取baseline/source/candidate/reopen方向，20个为200→500→500，另21个为500→200→200。动作、fixture、request和expected统一；`direction-audit-r002.json`逐条给原源行与被废止的r001 expected。 |
++| B02 | region仅维护实际可达probe：正常配置map/province/amount、打开区域UI并采selectorHtml/dropdowns/treeLabels，终态`probe_complete/REGION_PROBE_ONLY_NO_SAVE`，零candidate/零copy/零paste/零save；关闭dropdown、退出丢草稿并读回last-saved。没有沿死代码增加保存。 |
++| B03 | 两checker×normal/-O的四个missing_file原ID维持，统一`input_error/exit2`；坏JSON及输入schema不足也是2。可解析、合schema但证据不成立才是`evidence_rejected/exit1`。 |
++| B04 | 物化56场景纯数据计划、299个case各自的文件/事件fixture、逐值oracle、8资源情境及关键保护负控政策；新checker正例已含HTTP/code/resource/save-load配对。stock、field、numeric、S2、history、picture、date等不再只有布尔标签。 |
++| B05 | 分开应用leader回收与本代组清空；自然退出后仍有可证自有子孙时执行有界TERM/KILL；所有权或探活不可判时明确unknown/cleanup_error，不扫外部进程。自然0/7、信号、预期stop、TERM、lease等原结果语义保留。 |
++| N01 | 58份MJS中49份有当前counterpart，9份为历史归档/当前未知；null不表示当前行为已覆盖，也不要求迁移全部快照。 |
+ 
+-## 180 文件与场景的完整处置
++以上均为原合同更正或输入细化，Scope Delta为空，不增加第25项缺陷。第2轮仍属于同工件三轮预算，换revision不重置预算。
+ 
+-稳定入口是 `source-trace-r001.json`，逐文件原始路径、SHA、重复组、来源引用行、内容特征、global 依赖、当前测试 counterpart、revision 差异与理由见 `design-output-r001/source-disposition-r001.json`。每文件具有 S052-SOURCE-001…180 ID。字节重复保留多个原路径；不以 168 种字节代替 180 文件，也不以家族数代替独有场景验收。
++## 来源、维护分母与归档边界
+ 
+-`scenario-map-r001.json` 为 62 个 JS 家族定位；`scenario-plans-r001.json` 冻结其中 56 个维护家族的具体动作、expected、轴/type 源行及原操作片段。旧修订作为历史变体保留，最新家族维护不表示覆盖所有旧 revision 语义。逐字 revision diff 另存于 design-output-r001/revision-diffs/，不得将删除的旧检查静默视为当前通过。
++继续绑定未变的180文件清点：108 JS、14 Python、58 MJS，168种原字节；逐项来源、引用、内容特征、global、revision diff和counterpart沿用只读r001 source-disposition。62个JS家族中56维护（41 missing-columns、15其他），6归档；最新56个JS文件加5个Python文件为61个维护文件，其余119归档含旧revision。数量是来源处置，不是场景验收百分比。
+ 
+-| 来源 | 本轮处置 | 具体边界 |
+-| --- | --- | --- |
+-| 56 JS 维护家族 | 参数 driver 固定场景实现，旧新双向映射 | 41 个 missing-columns 家族保留每型轴/字段/清理差异；其余 15 家族为 empty-target、field-compatibility、inflight-switch、map-region、numeric-gauge/liquid、paste-history、picture-save、repeated-paste、两类 DEV role、S2-pagination、save-failure、static-date、symbolic-reopen，精确列表见 JSON。 |
+-| 6 JS 归档家族 | 原件保留；理由逐项列明 | capture-active-indicator 私有 Vue owner/DOM 身份；indicator-abort 使用该旧实例快照/emitter；logout-clear 与 logout-reentry 依赖已验证 Vite 实例和登录现场；probe-plugin-metadata 仅目录可见性；recover-field-compatibility 为单次历史恢复。S049 既有身份清理/rollback 与原保存重开义务保持，归档不关闭它们。 |
+-| 5 Python 文件 | 新维护实现承接 | 2 watcher 槽位版本→1 manager，PNG→compare/gate，2 checker→symbolic-csv / map-stable 两模式。旧文件不改。 |
+-| 其余 9 Python | 静态评估并归档 | prepare/grant/readback 涉私密环境/DDL/授权；basemap guard 的 rollback/DB 合同不迁移。本轮不执行真实命令。 |
+-| 58 MJS 文件 | 测试快照/前像/最终源归档 | 分别定位当前 test counterpart 及相等/不同字节；沿当前 quality inventory/replay 维护，不将快照混入新执行分母。 |
++六个归档家族为capture-active-indicator、indicator-abort、logout-clear、logout-reentry、probe-plugin-metadata、recover-field-compatibility。分别保留私有Vue owner/DOM节点身份、历史emitter/6761旧实例、Vite登录现场/跨页上下文、元数据仅可见性或单次恢复的证据用途。归档不证明其当前等价维护，不关闭S049有界身份/资源/rollback与原保存重开义务。S053只评估已有数据库/Provider/权限证据与具体缺口，真实权限实施仍属于S041–S046原延期责任。
+ 
+-上表中的家族名称概述只帮助阅读，JSON 为可逐项定位的清单。尤其两个 role 场景是 DEV 正常 UI 参数端口，绝非真实权限，不能因文件名 role 而归档。S053 仅评估已有数据库/Provider/权限证据与具体缺口，不承担自动实施真实权限；原真实权限实施延期仍属于 S041–S046。
++58份MJS的49/9名单见`mjs-counterpart-boundary-r002.json`。旧prepare/grant/readback/basemap guard共9份Python仅做静态来源和保护评估，不执行DDL、授权、配置恢复或真实数据库准备。历史watcher已有0700 root、0600 config、JAR hash、固定loopback命令、环境白名单、xb日志与自身进程组保护；历史PNG已输出sizes、历史review曾识别应用returncode1。新设计不追认历史调用方已误判成功，不否定旧普通Python证据。
+ 
+-## 维护模块、入口和输出契约
++## 冻结输入、oracle与运行闭包
+ 
+-拟新增目录 `core/core-frontend/tests/quality/s052-observation-tools/`：`observer.mjs`、`scenarios.mjs`、`watch_runtime.py`、`compare_png.py`、`evidence_check.py`、`check.mjs`、README。场景参数与冻结输入在独立 fixtures 子树或从本设计 frozen JSON 读取。新增模块只服务维护工具，不修改生产源码，不调用私有组件/Store 方法，也不读真实配置秘密。
++机器权威入口为`cases-r002.json`、`source-trace-r002.json`和本设计；场景具体数据在`design-output-r002/scenario-fixtures-r002.json`。原259身份按原顺序保留，新增40个子案另列，共299。每案固定fixture slot、文件内容或明确缺失路径、settings事件、expected逐字段结果及失败指纹。case数量不代替24/11/7/DEV49或既有测试分母。
+ 
+-公共 Node API 为 `runObservation({scenarioId, fixture, context, output})`。fixture 为纯数据，必须带 schema_version、fixture_id、source_refs、declared_origin/resource/dataset/source/target 字符串 ID、field mapping、type/axes、初始/复制/预期树、允许的 UI 动作、读写/保存策略、超时、权限层 dev_stub、输出 schema。context 显式携带 page/browser（能力对象）、ownership（borrowed/owned）、fs/output sink、runtimeErrors、clock；不依赖 globalThis.lifeArtifact/s02Select/s02Read/s02EditThreshold，也不默认创建带登录状态的新 context。缺能力在任何 UI 写之前 input_error。
++`fixture-specs-r002.json`保存299份具体纯数据输入；`construct_fixtures.py`只将其UTF-8/base64字节写入**全新**owned目录，输出每文件raw SHA manifest。它不实现PNG decoder、evidence checker、Page driver或manager，不计算通过，不接受UUT传回的pass。输入与expected分开；Page适配器只按真实UUT触发的能力调用提供预定DOM/HTTP事件和原始返回值，不能把expected、pass或任意成功step回调给UUT。维护测试须检查实际方法调用trace和真实UUT输出，未发生的copy/save/query不能靠fixture常量补证。
+ 
+-这不是“注入一个 step 函数就运行”的空执行器。driver 必须自己实现正常 UI select、details 展开、field drag/axis clear、copy/paste/confirm、原生过滤编辑、update、save、discard、reopen、截图、特定分页与 DEV 端口操作；scenarios 只选择已实现的固定动作及纯数据，不接受任意函数、eval 或动态任意 import。所有 56 个计划的实际动作必须到达，且产生该计划声明的 wire/诊断/DOM 证据。原操作片段用于迁移核对，禁止直接执行旧函数体。
++**运行时闭包**为：已实施的s052维护源码、冻结`cases-r002.json`、`fixture-specs-r002.json`、`construct_fixtures.py`、物化文件及所需固定schema/README；若维护检查读取scenario-fixtures，也必须复制该文件并核raw SHA。`build_design_r002.py`只在Design域校准和生成，运行时不得依赖它或旧MVP。source_ref、旧源码、历史事件、r001和独立预审文件均为provenance-only，正常维护/干净重放不打开这些路径；不能靠相对路径偷读原Dashboard。`validate_design_inputs.py`是设计源核对工具，确需旧源，单独标为Design-only，不混入干净维护UUT入口。
+ 
+-`readDiagnostic` 检查唯一 details，若折叠则正常点击 summary，等待 open 与 pre 挂载后读 JSON；必要时对 picture-group 实际诊断宿主同样处理。不能对折叠 pre 直接 textContent，不能调用 hook/私有 Vue 实例来替代 UI。select/权限桩等待 fieldsReady 之前也要展开，不能只在最终 diag 处补展开。
+-
+-维护命令形态：
++独立物化的安全命令为：
+ 
+ ```text
+-node tests/quality/s052-observation-tools/check.mjs [--case=<stable-id>] [--report=<new-output>]
+-python3 tests/quality/s052-observation-tools/compare_png.py compare --before <png> --after <png> --output <new.json>
+-python3 tests/quality/s052-observation-tools/compare_png.py equality-gate --before <png> --after <png> --output <new.json>
+-python3 tests/quality/s052-observation-tools/evidence_check.py --mode symbolic-csv|map-stable --events <json> --csv <csv> --fixture <json> --output <new.json>
+-python3 tests/quality/s052-observation-tools/watch_runtime.py --root <0700-owned-root> --jar <jar> --jar-sha256 <hash> --lease <seconds> --expected-stop <declared-reason>
++python3 Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/design-output-r002/construct_fixtures.py --output /private/tmp/<全新自有目录>
+ ```
+ 
+-observer 是可由已授权宿主显式传 context 的 API，不假设普通 Node CLI 能凭空获得真实登录 page。check.mjs 使用显式能力适配层执行真实 driver，运行的实际 observer/scenarios SHA 进入报告；适配器只提供 Page/HTTP/文件事件，不能把 expected、pass 或全部成功步骤回调给 UUT。真实产品浏览器运行是另一证据层，不随适配测试通过自动获得。
++该命令不执行维护实现，输出不是GREEN。重放维护包时由create-replay显式复制上述runtime闭包，原树隐藏后依相同case/argv运行；缺依赖、缺输入、摘要错、偷读原树和子非零必须可靠失败。
+ 
+-所有维护输出使用 `s052_maintenance_result_v1`：case_id / fixture_id / fixture_sha256、tool/source SHA、environment、evidence_layer、execution_ok、classification、observed、expected、assertion_failures、primary_error、cleanup_errors、resource_readback、output_refs。分类含 pass / assertion_failure / evidence_rejected / input_error / execution_error / cleanup_error / expected_stop / application_failure。CLI：0=所选合同已满足（watch预期stop另列结果）、1=有效执行但观察/证据不满足或 equality gate 不相等、2=输入/执行/清理故障。watch 自然应用非零按下节传播。出现 cleanup_error 即使主断言通过也不能报告全通过。
++## 公共维护模块与API
+ 
+-output 必须显式指定新槽位，wx/O_EXCL，不覆盖历史。输入只读；输出不能与输入/历史 evidence/源码重合，拒绝路径逃逸与 symlink，报告对所需输入逐份绑定 SHA。业务 ID/字段名只从 fixture 取得且保持字符串，不写入固定生产地址或 ID。输出不包含授权/登录响应、Token、配置内容；业务 wire 只记录合同所需且经现有脱敏边界处理的字段。
++拟新增`core/core-frontend/tests/quality/s052-observation-tools/`下observer.mjs、scenarios.mjs、watch_runtime.py、compare_png.py、evidence_check.py、check.mjs及README/fixtures。只维护工具，不修改生产接口、历史工具和冻结证据。公共观察API为`runObservation({scenarioId,fixture,context,output})`；fixture显式提供schema/fixture ID、origin、resource/dataset/source/target字符串ID、字段、初态/条件树、type/axes、保存策略、超时与权限层。context显式提供Page/browser能力、借用/自建所有权、fs/output、clock和runtimeErrors；拒绝隐式globalThis.lifeArtifact/s02Select/s02Read/s02EditThreshold、任意step/eval和任意import。
+ 
+-## CR-21 场景与清理规则
++driver自己实现固定正常UI动作：select、summary展开、axis clear/drag、copy/paste/confirm、原生条件编辑、update、save/discard/reopen、分页、DEV端口、截图。scenarios只选择这些固定动作与纯参数，不实现新DSL。getByTestId诊断后须确认唯一details，正常点击summary并等open/pre挂载，之后才读JSON；select等待fieldsReady前也须展开。editor及picture-group都遵守S051当前接线，不能调用私有Vue/hook/Store代替产品入口。
+ 
+-维护者的贯穿动作是“选择 target → 更新基线 → 从 source 复制 → 粘贴 → 按场景 undo/分页/保存 → 重开”。missing-columns 原最新流程通常为 target500 基线、source200 复制、粘贴变200，不能误改成统一500；numeric、history、picture 等为 source500→target200，分别冻结。类型、轴与条件以每案计划源行的实际值为准，历史 AREA 注释/错误名不作为类型 oracle。
++输出`s052_maintenance_result_v1`固定case/fixture/source SHA、evidence_layer、execution_ok、classification、observed、expected、assertion_failures、primary_error、cleanup_errors和resource_readback。observer有效观察通过0、目标断言不符1、输入/执行/清理错误2。probe-only成功分类`probe_complete`，不与应用success混同。watch自然非零按专门合同传播。PNG同时固定compare和equality-gate两个命令结果。main错误与cleanup错误都保留，cleanup不完整不得输出全通过。
+ 
+-field compatibility 明确逐项保留九案：loading、network_abort、malformed_arrays、valid_empty、missing_reference、same_name_different_id、different_type、duplicate_reference、unreferenced_removed；expected reason 取其原冻结数组，不先验统一拒绝空目录。S2 必须执行翻页/精简/10条每页、goPage=2、原生条件改300、不保存后恢复 bubble200。DEV 角色两场景各保留三端口×deny/unknown 六组合及 deny 优先/角色隔离；inflight 场景只暂挂原样 continue，不当后端撤权。
++只写显式新output槽位，wx/O_EXCL，拒绝输入重合、历史evidence/源码覆盖、symlink或路径逃逸。ID保持字符串；认证/授权/登录响应和配置内容不进入公开结果，业务wire只保留合同必要且脱敏的观察字段。所有输入只读。
+ 
+-finally 逐项隔离异常，释放 gate、await route handler、unroute、等待 pending body、解绑各 listener、disconnect Observer、取消 owned timer、关闭 owned 页面/context、回读剩余资源。借用 page/browser/context 不关闭。自有监听数不能通过 Page 上全部监听被清空来证明；只核登记的 handler。主错误与 cleanup 错误均保存，第一项 cleanup 抛错不能跳过后续。重复/并发运行用不同输出、独立 ownership registry；finally 不创建未声明 save，不在未知 save outcome 时自动重试。
++## 56个场景的实际操作与逐值预期
+ 
+-request/response 用真实 request 对象作为关联键，分配单调 sequence；response body 可能乱序完成，最终按 request sequence 输出，不能以结束时间误配候选。body 读取失败、未结算 handler、pageerror、截图失败、run 超时都显式报告，不以 finally 写出 JSON 冒充观察成功。服务端已保存事实与本地恢复结果分别表达；没有确认恢复就不能写 restored=true。
++56计划逐项列出source SHA、初始views/diagnostic、字段catalog、axes、具体actions、UI动作源行和expected。missing-columns的20/21方向由原`assertTree(r.baseline/sourceBeforeCopy)`、candidate/openSaved matchingQuery核定，不由名称、旧AREA注释或共同模板猜。41场景分别保留轴顺序/字段summary/空可选轴，target最终type、复制的完整tree/ownKeys/undefinedPaths和一次candidate/一次save/服务器重开clipboard空；不能统一改成500或200。
+ 
+-## CR-22 manager 合同
++| 关键家族 | 冻结的具体差异与oracle |
++| --- | --- |
++| stock-line | yAxis顺序open/close/low/high，ID依次1158/1159/1161/1160（完整ID见JSON）；首次排列有相同四成员才允许校准，最多两批drag，第二次仍错立即失败，不尝试第三次。date字段ID1793083721147、deType=1、groupType=d、dateStyle=y_M_d、datePattern=date_sub、sort=desc，逐字段都有单变异反例。 |
++| field-compatibility | 九案：loading与network_abort→fields_unavailable，malformed_arrays→fields_unavailable；missing_reference、same_name_different_id、different_type、duplicate_reference、valid_empty→field_incompatible；unreferenced_removed→null且允许paste一次。loading释放后null；每案clipboard不变，零save。具体metadata数组/变异及每案reason/disabled值已冻结。 |
++| numeric gauge/liquid | 真实历史wire中阈值200的tableRow/series为6761，阈值500及重开为5093，字段f_279128a5b9f8601b，series.name=amount、type分别gauge/liquid。本次固定这些值及同轮wire对应，不捏造旧脚本没有断言的min/max配置范围。 |
++| S2 | table-info/shop列，page/simple/10；paste200一次，正常下一页产生goPage=2且条件树200；原生编辑后query300。两帧300ms采样不当S2 ready事件。零save，退出丢草稿恢复bubble-map200、clipboard空。 |
++| history/repeated | history依序200→paste500→undo200→redo500并观察各query；零save、重开原200/空clip。repeated两次operationId=1/2、各一次query、clipboard完整树不变，零save。 |
++| picture | 独立picture ID、120×80、complete/visible，paste500一次、save HTTP200/code0一次；重开条件500且clip空、资产再次ready。缺资产不能称图像通过。 |
++| static-date | 实际先原生编辑旧target200为2024-03-15，叶值2024/03/15、fieldId1793083721147、filterTypeTime=dateValue、timeType=date、term=gt；该target作为源复制给原source500。第一次save两图日期树均在；再原生恢复symbolic-map amount500与bubble-map amount200并第二次save。只核冻结语义字段，不要求归一化前后own-key/timeType字节相等。 |
++| 两DEV role | 三端口×deny/unknown六组合分别保留，独立角色不覆盖其它两项；deny优先。controls全程query0；inflight暂挂原样continue后旧target200/canvas/clip/session保持，六次wire确实完成但不adopt，save0，重开200/空clip。不是后端真实权限。 |
++| save-failure / switch | save仅单次transport abort，800ms采样无success、loading释放、编辑500留存但服务器仍200，禁止自动重试；switch在query暂挂后选另一目标，旧target树/canvas/session/clip不变，无save。 |
++| empty-target / symbolic-reopen | empty-target原copyReason=empty_source但已有clip可paste，候选一次→完整500树，Observer解绑；无save后恢复200。symbolic在显式owned context/page重开source500，find/getData HTTP200/code0、clip空，只关闭自建context/page，borrowed browser不关。 |
++| t-heatmap | 保留canvas可见屏障；20秒内只有SVG而无可见canvas时，先采root故障截图并记录表面节点，再execution_error/2，零save，恢复last-saved500；截图字节来自能力seam，不冒充真实产品视觉。 |
+ 
+-生产 CLI 保持固定 JAR factory：0700 owned root、0600非symlink配置、精确JAR摘要、allowed env、固定 loopback8110/standalone、xb log、独立进程组，禁止任意 `--command`。测试仅在 Python API 私有 `_command_factory` seam 中将原模拟命令替换为真实 Python 子进程，记录 mode/argv digest；不启动真实 JAR/数据库，不弱化生产根校验。
++region的源233–234行在区域采样后无条件抛`REGION_PROBE_ONLY_NO_SAVE`，所以源码后面的baseline/copy/save/reopen是不可达历史片段。本维护将该有意探针结束表达为正常probe_complete；fixture明确selectorHtml、dropdowns=[中国/广东省/浙江省]、treeLabels同三标签，candidate/copy/paste/save计数均0。正常关闭dropdown并退出丢草稿，重开last-saved bubble-map200/clip空；borrowed page不关闭。读取selector失败为execution_error/2，恢复失败为cleanup_error/2且restored Unknown，空标签为有效执行的断言失败1。完整map保存链由已有OBS-MAP-MISSING-COLUMNS承接，不由region新增写入。
+ 
+-结果分 application / termination / cleanup 三个对象：application.kind=natural_exit|signal|not_started|not_observed，raw_returncode 保留原值；termination.reason=child_exited|explicit_stop|parent_signal|lease_expired|manager_error；cleanup.reaped/group_identity/term_sent/kill_sent/errors 独立。自然0→应用success/外层0；自然7→failure/外层7；自然信号N→signal/外层128+N。manager/cleanup故障优先外层2但仍保留原应用returncode，不能覆盖为成功。
++## 八类资源情境与错误oracle
+ 
+-expected-stop 必须显式列允许 reason。explicit_stop、TERM、lease 命中声明且自身 child 回收完→外层0、application_outcome=expected_stop（不是自然success）；未声明TERM→143、未声明lease→124。先观察到child自然退出时不得被后到stop改写成预期停止。manager error即使reap也为2。TERM超时后KILL只作用当前Popen且验证自身PGID；无关sentinel进程必须继续存活。finally恢复原signal handler与umask，不清理外部root或历史槽位。父SIGKILL/系统崩溃无法执行finally，明确未覆盖；不承诺全OS恢复。
++request用真实request对象关联单调sequence，response body乱序完成按请求顺序落盘，不靠结束时间匹配。finally逐项释放gate、await handler、unroute、等待body、解绑自身handler、disconnect Observer、取消自有timer、关自有page/context并回读。不得清空外部全部listener来伪造“自有0”。
+ 
+-## CR-23 PNG 合同
++| 情境 | 明确输入/失败点 | exit / classification / 关键结果 |
++| --- | --- | --- |
++| response_body_reordered | A序0延20ms、B序1延0，完成序B/A | 0/pass；输出仍A body=A、B body=B；自有监听/route0。 |
++| body_rejection | response[A].text抛BODY_READ_FAILED | 2/execution_error、execution_ok=false；primary BODY_CAPTURE_FAILED，body=null/capture_error保留，清理继续。 |
++| pageerror | paste后终态前发S052_INJECTED_PAGE_ERROR | 2/execution_error；primary PAGE_ERROR_OBSERVED，page_errors含该值，不输出pass。 |
++| timeout | operation1无终态，50ms截止 | 2/execution_error；primary OBSERVATION_TIMEOUT，timeout_ms=50。 |
++| primary+首项cleanup失败 | 候选999；owned route unroute抛UNROUTE_FAILED，后继listener/observer/timer/page仍需清理 | 2/cleanup_error；主CANDIDATE_TREE_MISMATCH与cleanup UNROUTE_FAILED同时保留；所有后继均有attempt，失败route残余1，不能假报全部0。 |
++| repeat借用page | 同P1两run、不同新输出，预有foreign:F1 | 0/pass；两次自有listener0、foreign:F1仍在、借用page仍open。 |
++| concurrent自建runs | CA/PA与CB/PB在barrier后并发、输出A/B | 0/pass；分别关闭自有资源、cross-run关闭为空，输出独立。 |
++| unknown adapter/import | 适配器加载未声明模块，UI前失败 | 2/execution_error、execution_ok=false；primary UNKNOWN_ADAPTER_IMPORT，UI mutation0、allocated resources空；不是业务RED。 |
+ 
+-stdlib decoder 保留合法8bit RGB/RGBA、non-interlaced、filters0–4，分别由独立 encoder 生成多行多像素fixture；PNG signature、chunk边界/CRC、唯一IHDR、IDAT、IEND、压缩数据长度/scanline/filter需要显式校验，普通Python/-O一致。不支持palette/16bit/interlaced须 input_error，不能被assert优化绕过。
++这些case均固定primary_error、cleanup_errors和资源回读，见cases-r002。失败残余由外层测试harness在不篡改UUT结果的finally兜底，不把兜底后的资源0改写成UUT清理成功。
+ 
+-像素比较规范为RGBA四元组，RGB补alpha255；不预乘alpha，透明像素RGB不同仍计不同。保留sizes、metadata、colors_before/after、diff_sample兼容报告字段，但 different_pixels 在尺寸不同为null。same_dimensions=false、comparable=false、equal=false 必须同时成立；尺寸相同时 equal 与实际不同像素数一致。compare 对有效不同图片外层0（报告成功），equality-gate 不相等外层1；坏/缺/不支持图片两命令均2，equal=null，不能输出成功。没有源码消费者要求维持尺寸不同diff=0，所以新增维护版本明确schema，旧历史报告不改写。
++## CR-22：应用结果、leader与自建组终态
+ 
+-## CR-24 证据 checker 合同
++生产CLI继续固定JAR factory、0700非symlink owned root、0600配置、精确JAR摘要、loopback8110/standalone、allowed env、xb日志、start_new_session；不增加任意command入口。测试API的显式命令factory只换为已冻结的有界Python命令，不启动JAR/数据库。结果分application、termination、cleanup，分别保留raw_returncode、reason、leader_reaped、group_state、TERM/KILL、ownership证据与错误。
+ 
+-输入为事件、CSV和fixture；读入/结构/HTTP业务结果/字段映射/匹配样本与业务数值均显式检查。CLI 输入缺失/坏JSON为2，能够解析但证据内容不成立为1，全部合同成立为0。普通/-O完全同结果，不直接禁用优化模式来掩盖依赖assert。
++自然0→success/0，7→failure/7，信号N→signal/128+N。显式声明的stop、TERM、lease命中策略且清理完整→expected_stop/0，不能叫自然success；未声明TERM143、lease124。先观察到应用自然退出不得由后到stop改写。manager/cleanup故障外层2但保留应用原returncode，spawn失败保留not_started。TERM忽略后KILL的raw_returncode=-9。handler/umask必须在finally恢复调用前的精确值。
+ 
+-symbolic-csv：至少一条匹配symbolic-map查询，HTTP200/code0；从CSV阈值和shop谓词独立算坐标聚合；每组恰一代表行，代表ID存在且eligible、shop/坐标一致、聚合额和代表额一致；坐标不重复，不以dict覆盖重复组。保存/load按同一resource、请求顺序和fixture pairing匹配，至少一对，完整filter树相等；hard_reopened标记存在且clipboard空。不能从 marks 存在推断网络成功。
++**所有权和可观察边界**：Popen建立时记录pid=pgid、start_new_session和父进程身份/创建nonce；在leader仍活时以该Popen与实际getpgid(child.pid)==child.pid证明自身组。leader_reaped并不证明group_empty。若group探活`killpg(pgid,0)`明确ESRCH可记empty；成功/EPERM本身不能证明这是原代组，也不能列成员。leader退出后仍活的成员须持有本次创建时继承的受控所有权channel/nonce握手，并回读其当前PGID与本次PGID一致，才能继续向该组发信号。测试由真实Python子孙持nonce并报告PID/PGID；该能力是显式受控观察seam。普通Java子孙若没有可验证本代成员凭据，不从旧PID、进程名或扫描系统列表推断归属，group_state=unknown/cleanup_error/2；宁可不声明清理成功，不扩大到外部进程。
+ 
+-map-stable：原三个 heat/flow/corrected reopen 标记各有界 wireEnd 和对应type查询；字段/坐标/amount聚合、诊断树=request.customFilter、clipboard空；至少一个正确资源的save/load pair，每对完整树相同；symbolic hard reopen标记满足。没有save时零pairs不得成功；未匹配type/mark、wireEnd非法、重复配对拒绝。合法查询空结果允许：至少有匹配请求/成功响应，CSV筛选独立算得空，响应确实空，所需save/load和hard-reload仍齐全。空wire/无匹配样本不能当合法零行。
++在所有权凭据有效时，对仍存活的本代同组成员有界TERM，0.15秒测试grace（生产沿明示上限）后仍活则KILL，0.5秒kill grace后回读；分别记录leader_reaped与group_empty。leader自然退出但留同组子孙的冻结案要求应用7/0原结果保留、组最终empty、无关sentinel仍活；所有权漂移或EPERM案不得signal该组，返回identity_drift/unknown、cleanup_error/2。允许探活只限本次已知PGID/已登记成员，禁止扫外部进程。无法证明/无法观察、仍有僵尸或残余均不能写complete。
+ 
+-backend_pid、JAR SHA只能来自显式可定位输入/观察，并标来源和证据层；合成fixture不得写成实际后端身份。flow_first_no_clear_lines_retained、flow_corrected_visible_lines_builder_inspected等视觉事实没有真实图像/人类观察来源时为Unknown或不声明，不能常量true。PNG字节相等只表示字节相等，不等于动画/renderer稳定或可见线。pageErrors即使为空也不能关闭历史ubo。当前checker的合成验证不重新认证历史运行。
++明确不覆盖脱离自建组的进程、父SIGKILL/系统崩溃。所有测试Python自身限4秒、外层限5秒，finally只清自建Popen或仍有有效nonce/PGID凭据的组；sentinel独立session，断言整个维护过程中存活，最后由其直接owner回收。`process-controls-r002.json`为本轮真实OS/旧watcher控制，证实自然0 leader漏同组子孙、旧handler/umask未恢复，以及独立TERM→KILL原语；这不是新manager GREEN。原自然7反例继续绑定独立review原件，不重复运行23个未变旧观察。
+ 
+-## 冻结用例、可信 RED 与执行次序
++## CR-23：PNG比较与相等gate
+ 
+-cases-r001.json 的稳定ID沿 CR/QAC→维护情境→系统规则→正例/最小反例/边界→oracle/evidence 映射；case数量只说明测试计划，不是 Goal进度。56家族各有具体recipe、正例和单一故障反例；基础输入、错误/乱序/清理/重复、watcher自然/信号/预期stop、PNG格式全集、两checker普通/-O、runner/replay负控另外列出。失败注入只能改变输入或明确平台seam；测试必须执行真实维护UUT，不能断言自写mock常量。
++支持范围仍是8bit RGB/RGBA、non-interlaced、filters0–4。冻结encoder提供2×3多色、多行、跨filter的具体PNG字节，不扩大palette/16bit/interlaced支持。RGB补alpha255，RGBA逐四元组比较、不预乘alpha；透明RGB差异仍算不同。
+ 
+-`design-output-r001/baseline_probes.py` 已执行23条观察，`baseline-probes-r001.json` 绑定原源码SHA并保留实际字段。PNG同一编码fixture尺寸反例、watch自然7真实Python子进程、CSV/map错误金额普通/-O与空观察已复现。checker通过自有cwd镜像原root glob定位，没有修改任何旧源码；watch只有内存Popen命令factory seam。所有子进程已reap，自有tmp已删除。诊断case执行旧diag原片段与Page适配器，折叠pre缺失失败、正常summary展开后通过，这是适配域反例，不称产品浏览器RED。
++必须显式检查signature、chunk长度/CRC、唯一IHDR、存在IDAT/IEND、zlib/scanline长度及filter。已有错误案保留，新增duplicate_IHDR、missing_IDAT的normal/-O具体字节。尺寸不同必须same_dimensions=false、comparable=false、equal=false、different_pixels=null；同尺寸相同/异像素分别真/假且差异数准确。保留sizes/metadata/colors/diff_sample兼容报告字段，旧报告不改。
+ 
+-可信 RED 要求 valid contract、execution_ok=true、目标指纹命中；导入/缺fixture/环境/清理错误不是业务RED。GREEN 使用相同case身份、输入内容和oracle。Builder可新建维护实现与runner，不可改本设计/cases/source-trace、scenario plans、baseline脚本/结果或历史工具来改变expected。若预审发现合同矛盾，由Design revision并重基线，不以换revision重置三轮预算。
++compare对合法差异exit0，equality-gate对不等exit1；两命令的逐项expected都冻结。缺失/损坏/不支持输入均2/input_error、execution_ok=false、equal=null，不输出成功；普通与-O一致，不能依赖assert。构造器正控调用旧decoder只证明新合法编码输入，不是新decoder执行或浏览器视觉验收。
+ 
+-建议Builder切片：先公共结果/输出与fixture校验→PNG和checker→watcher结果/清理→Page能力与公共动作→全部场景固定接线→当前runner/replay增量。每片先同身份负例再最小正负/错误/清理回归。最后新增 `s052-v1` 一个明确入口，旧s051的58项/顺序/fingerprint原样保留，当前选择扩为59；run/replay自检必须验证漏项/换序/argv/子非零传播。`create-replay.py` 必须复制新Python/mjs/场景fixture和冻结输入闭包，校验源码与空重放树SHA，不从原Dashboard偷读；显式复用预装Node依赖，不安装。需Python3.10+、Node24；PNG/checker只用stdlib。
++## CR-24：checker输入与证据拒绝
+ 
+-已有原733/290、S04839/184与九拒绝、S049 trace、S051203记录/202id/四图片组子案/两负控和DEV49各自保留，不默认重跑未变长矩阵，不以新59入口替代它们。Builder先取得匹配Design/预审/topology的execution_admission，再变更runner等维护源码。
++两模式使用具体events/CSV/fixture三文件：四行CSV中合格500+指定shop两行600/700，同坐标聚合1300；代表ID1来自eligible、shop和坐标一致。合法空query以threshold10000、成功匹配query+空tableRow表示，保存重开证据仍齐；空wire或无匹配样本不是合法零结果。
+ 
+-## 分层现态与交接
++symbolic-csv核HTTP200/code0、字段映射、坐标聚合与唯一代表行、代表ID/店/坐标/聚合金额；重复坐标不能被dict覆盖。map-stable保留heat、flow、corrected三个标记，各自wireEnd必须在当前wire范围且对应正确type query、诊断tree=request.customFilter、clipboard空；hard-reopen标记必须存在。save/load各HTTP/code成功、同resource ID、顺序及请求ID配对，至少1对，完整filter树一致；重复pair拒绝。当前events和fixture明示pairing，配对身份不能由列表位置猜。
+ 
+-| 对象/连接 | 来源与本轮贡献 | 当前状态与下一步 |
+-| --- | --- | --- |
+-| O-S052-OBS / C-S052-PAGE-DRIVER | 108JS清点→62家族→56维护计划/6明确归档；原操作片段和轴定位保留 | Design候选，公共能力来源可定位，维护接线/真实浏览器均未验证；预审后Builder实施固定动作。 |
+-| O-S052-WATCH / C-S052-PROCESS | 两旧watcher与真实Python子进程探针分清应用/回收 | 旧行为观察已完成；新manager未实现，私密根/错误/handler/own-group合同待验证。 |
+-| O-S052-PNG / C-S052-PNG-FILES | 旧decoder对尺寸反例有效执行，冻结合法格式与相等gate | 新decoder/gate未实现；需要同fixtureGREEN及错误图片普通/-O。 |
+-| O-S052-EVIDENCE / C-S052-WIRE-CSV | 两checker同原字节在自有合成镜像复现-O与空观察 | 新checker未实现；保持真实运行/视觉事实Unknown，未来独立Validator审查原始目标。 |
++输入缺文件、坏JSON、缺必需schema字段均input_error/2；缺来源字段映射、HTTP业务失败、金额/代表/树不一致、无配对、错resource、非法wireEnd等可解析证据拒绝为1。两模式normal/-O每条同身份，错误时success_output=false。单字段变异从新完整valid fixture派生，不能让Builder补HTTP、code或ID。
+ 
+-能力事实：Python/Node和stdlib可用，项目/Python没有Playwright包不等于整个宿主没有浏览器。root补充CUA inventory存在iab/mcpapps、无tab；原生apps受Mac locked限制。当前未实际新建或操作产品tab，不报告浏览器通过，不为旧展示材料绕过既有拒绝；无需安装依赖。后续真实浏览器必须用适用Page API能力或明确适配器，不能假称所有CUA都支持旧Playwright函数体。
++backend PID/JAR和flow可见线等不再写常量事实：合成输入runtime_identity=null/visual_observation=null，结果分别Unknown。真实值只有可定位观察来源才可声明。PNG字节相等不证明动画或renderer稳定，pageErrors空不关闭历史ubo。checker工具结果不重新认证历史运行/数据库/权限。
+ 
+-本Lane到此交齐三件与自有证据后停写待独立预审。该停写是任务卡规定的Design交接边界，不是Session完成或Goal终止；主Agent继续预审/匹配准入Builder/独立Validation和最终状态治理收尾。未知真实权限、数据库/Provider与产品浏览器层原样保留。
++## 可信控制、验证与后续交接
++
++可信RED必须contract valid、execution_ok=true且目标断言指纹匹配；未知import、input/schema/setup或cleanup错误分别报告，不当业务RED。GREEN必须同case身份、同冻结输入/expected，执行真实新维护UUT。`sensitivity-controls-r002.json`给具体目标保护的单项源码断开/变异政策：stock顺序/日期desc、field ID/reason、region禁写、numeric5093、PNG唯一IHDR、checker配对/金额、逐项cleanup、组残余等。变异仅在临时UUT副本执行，绑定实际源码SHA和唯一锚点；目标负例若被错误接受，维护gate必须以不可混淆指纹非零。导入或清理故障不能冒充这些控制命中。UUT尚不存在，因此这些是冻结控制政策，未声称已敏感性通过。
++
++本轮`constructor-controls-final2-r002.json`核原259身份、299输入物化、两新目录字节相同、41方向、region可达性、新checker正例和8资源oracle；方向只改一个值的Design负控命中DIRECTION_SOURCE_CONTRACT_CONTRADICTION。较早同名初次/第一次final自检文件只保留过程证据，当前绑定以final2为准。PNG合法case的normal/-O两子运行共用同一冻结expected，不另造case身份。`process-controls-r002.json`给有界真实Python/OS控制。源/数据一致性和旧行为控制都不是新维护GREEN，更非独立Validation。独立预审的23旧观察、PNG格式与自然7子孙反例继续只读绑定，不重跑无差异180源/长733。
++
++Builder顺序保持公共结果/新输出校验→PNG完整闭环→checker→manager→固定Page动作与56场景→runner/replay。必须先通过本轮双verdict并取得匹配Design/预审/topology摘要的execution_admission，Builder不得修改冻结cases/fixture/oracle来转绿。新`s052-v1`仅在s051原58入口之后追加1项为59；旧顺序/argv/fingerprint和733/290、S04839/184/九拒绝、S051203记录/202id/四图片组子案/两负控各自保留。先做本次影响面的可信验证，不默认重跑未变长矩阵。
++
++Node24/Python3.10+及stdlib可用，不安装依赖。项目无Playwright包不等于宿主无浏览器；root曾观察iab/mcpapps无tab、原生Mac locked，当前没有运行产品浏览器。后续应选实际兼容能力，不把Page适配测试冒充真实UI/权限/数据库，也不绕过既有展示拒绝。
++
++本包三件交齐后Design Lane停写待第2/3轮Delta预审。新维护实现、59入口、空树UUT重放、真实产品浏览器/权限/数据库仍未验证；CR/Session/Goal未关闭。状态、Progress、Skills、生产、旧工具、原测试和r001证据均不在本Lane写域。

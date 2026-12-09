@@ -1,0 +1,52 @@
+--- runtime-state-tools/observe-s2-canonical-pagination-r001.js
++++ runtime-state-tools/observe-s2-canonical-pagination-r002.js
+@@ -3,9 +3,9 @@
+ const crypto = await import('node:crypto')
+ const evidenceRoot = String(globalThis.lifeArtifact || '').replace(/\/+$/, '') + '/'
+ if (!evidenceRoot.includes('/MVP-20261027/evidence/')) throw Error('EVIDENCE_ROOT_REFUSED')
+-const driverPath = evidenceRoot.replace(/evidence\/$/, 'runtime-state-tools/') + 'observe-s2-canonical-pagination-r001.js'
+-const outputPath = evidenceRoot + 'S2CanonicalPagination-events-r001.json'
+-const shots = Object.fromEntries(['before', 'after', 'reopened'].map(name => [name, evidenceRoot + 'S2CanonicalPagination-' + name + '-r001.png']))
++const driverPath = evidenceRoot.replace(/evidence\/$/, 'runtime-state-tools/') + 'observe-s2-canonical-pagination-r002.js'
++const outputPath = evidenceRoot + 'S2CanonicalPagination-events-r002.json'
++const shots = Object.fromEntries(['before', 'after', 'reopened'].map(name => [name, evidenceRoot + 'S2CanonicalPagination-' + name + '-r002.png']))
+ for (const file of [outputPath, ...Object.values(shots)]) if (fs.existsSync(file)) throw Error('SLOT_USED:' + file.split('/').pop())
+ const hash = value => crypto.createHash('sha256').update(value).digest('hex')
+ const startedHash = hash(fs.readFileSync(driverPath))
+@@ -13,7 +13,7 @@
+ const ids = { source500: '7520741153101058048', source200: '7521402539875504128', target: '7520752064427724800', dataset: '1312472054565572608', resource: '1312476889213964288' }
+ const r = {
+   schema_version: 's02_area_missing_columns_observation_v1',
+-  case_id: 'S02-S2-CANONICAL-PAGINATION-r001', kind: 'Builder实际观察；非独立验收',
++  case_id: 'S02-S2-CANONICAL-PAGINATION-r002', kind: 'Builder实际观察；非独立验收',
+   startedAt: new Date().toISOString(), driverPath, driverSha256Start: startedHash,
+   ids, type: 'table-info', declaredWriteScope: '专用target临时table-info/分页10/paste200/下一页/编辑300；save0，恢复原saved bubble200；不写源码/DB/Store',
+   api: [], wire: [], directories: [], stages: [], pageErrors: [],
+@@ -302,7 +302,12 @@
+   await tile.locator('.table-page-content .btn-next').click()
+   const p2=await page2Response;await responseOk(p2)
+   r.page2={at:new Date().toISOString(),request:parse(p2.request().postData()),diagnostic:await diag()}
+-  const p2png=await tile.screenshot();fs.writeFileSync(evidenceRoot+'S2CanonicalPagination-page2-r001.png',p2png,{flag:'wx'});r.page2.pngSha=hash(p2png)
++  r.page2.frameSampling={startedAt:new Date().toISOString(),kind:'定时多帧采样，不冒充S2 ready事件',samples:[]}
++  await tile.locator('.ed-loading-mask').waitFor({state:'hidden',timeout:20000})
++  await page.waitForTimeout(1200)
++  for(let n=0;n<2;n++){const frame=await tile.screenshot();r.page2.frameSampling.samples.push({at:new Date().toISOString(),sha256:hash(frame)});await page.waitForTimeout(300)}
++  r.page2.frameSampling.finishedAt=new Date().toISOString()
++  const p2png=await tile.screenshot();fs.writeFileSync(evidenceRoot+'S2CanonicalPagination-page2-r002.png',p2png,{flag:'wx'});r.page2.pngSha=hash(p2png)
+   phase='canonical_filter_edit'
+   await page.getByText('过滤',{exact:true}).click()
+   await page.getByRole('dialog').getByRole('textbox').nth(1).fill('300')
+@@ -313,7 +318,12 @@
+   await page.getByRole('button',{name:'更新图表数据',exact:true}).click()
+   const edited=await editedResponse;await responseOk(edited)
+   r.canonicalEdited={at:new Date().toISOString(),request:parse(edited.request().postData()),diagnostic:await diag()}
+-  const editedPng=await tile.screenshot();fs.writeFileSync(evidenceRoot+'S2CanonicalPagination-edited300-r001.png',editedPng,{flag:'wx'});r.canonicalEdited.pngSha=hash(editedPng)
++  r.canonicalEdited.frameSampling={startedAt:new Date().toISOString(),kind:'定时多帧采样，不冒充S2 ready事件',samples:[]}
++  await tile.locator('.ed-loading-mask').waitFor({state:'hidden',timeout:20000})
++  await page.waitForTimeout(1200)
++  for(let n=0;n<2;n++){const frame=await tile.screenshot();r.canonicalEdited.frameSampling.samples.push({at:new Date().toISOString(),sha256:hash(frame)});await page.waitForTimeout(300)}
++  r.canonicalEdited.frameSampling.finishedAt=new Date().toISOString()
++  const editedPng=await tile.screenshot();fs.writeFileSync(evidenceRoot+'S2CanonicalPagination-edited300-r002.png',editedPng,{flag:'wx'});r.canonicalEdited.pngSha=hash(editedPng)
+   requireThat(r.api.filter(x=>x.path.endsWith('/dataVisualization/updateCanvas')).length===0,'UNEXPECTED_SAVE')
+   phase='restore_saved_fixture'
+   r.exit=await leavePanel()

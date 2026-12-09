@@ -3,11 +3,13 @@ import fs from 'node:fs'
 import path from 'node:path'
 import vm from 'node:vm'
 import { fileURLToPath } from 'node:url'
+import { createRequire } from 'node:module'
 import { createHash } from 'node:crypto'
 import ts from 'typescript'
 import { parse, compileScript } from '@vue/compiler-sfc'
 import * as lodash from 'lodash-es'
 
+const nativeRequire = createRequire(import.meta.url)
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const owner = fs
   .readdirSync(path.resolve(root, '../../Dashboard/Artifacts'))
@@ -29,7 +31,12 @@ const sources = {
   common: 'src/views/chart/components/js/panel/common/common_antv.ts',
   carousel: 'src/views/chart/components/js/G2TooltipCarousel.ts',
   copy: 'src/utils/utils.ts',
-  guard: 'src/views/chart/components/js/panel/common/filter-paste-interaction.ts'
+  guard: 'src/views/chart/components/js/panel/common/filter-paste-interaction.ts',
+  cleanup: 'src/custom-component/filter-copy/mvp-filter-paste-cleanup.ts',
+  chartDefaults: 'src/views/chart/components/editor/util/chart.ts',
+  refresh: 'src/views/chart/components/js/panel/types/impl/g2-data-refresh.ts',
+  scroll: 'src/views/chart/components/js/tooltip-carousel-scroll.ts',
+  formatter: 'src/views/chart/components/js/formatter.ts'
 }
 const sfc = 'src/views/chart/components/views/components/ChartComponentG2Plot.vue'
 if (typesOnly) {
@@ -288,6 +295,26 @@ function environment() {
         : null
       const actual = resolved && (path.extname(resolved) ? resolved : resolved + '.ts')
       if (actual && declared.has(actual) && fs.existsSync(actual)) return load(actual)
+      if (spec === 'mathjs' || spec === '@turf/centroid') return nativeRequire(spec)
+      if (spec === '@antv/dom-util/esm/create-dom') return load(nativeRequire.resolve(spec))
+      const unusedMapPorts = new Set([
+        '@antv/l7plot', '@antv/l7plot/dist/lib/types/tooltip',
+        '@antv/l7plot/dist/esm/plots/choropleth/types',
+        '@antv/l7plot-component/dist/lib/types/legend',
+        '@antv/l7plot-component/dist/esm/legend/category/constants',
+        '@antv/l7-utils', '@antv/l7-scene', '@antv/l7-core', '@antv/l7-maps',
+        '@/views/chart/components/js/panel/charts/map/common',
+        '@/views/chart/components/js/panel/charts/map/custom-online-map',
+        '@/utils/onlineMap', '@antv/g-svg', '@antv/g-canvas',
+        '@/store/modules/data-visualization/dvMain', '../charts/map/tooltip-position',
+        './svg-gradient-plugin'
+      ])
+      if (unusedMapPorts.has(spec))
+        return new Proxy({}, { get() { throw new Error(`UNEXPECTED_MAP_PORT: ${spec}`) } })
+      if (spec === '@/utils/RemoteJs') return { loadScript: () => { throw new Error('UNEXPECTED_REMOTE_SCRIPT') } }
+      if (spec === 'element-plus-secondary') return { ElMessage: { error: value => events.push(['message:error', value]) } }
+      if (spec === 'dompurify' || spec === 'dingtalk-jsapi')
+        return new Proxy({}, { get() { throw new Error(`UNEXPECTED_HOST_PORT: ${spec}`) } })
       if (spec === 'lodash-es') return lodash
       if (spec === 'lodash-es/isEmpty') return { default: lodash.isEmpty, __esModule: true }
       if (spec.endsWith('/useI18n')) return { useI18n: () => ({ t: value => value }) }
@@ -306,9 +333,11 @@ function environment() {
       if (spec.endsWith('/modules/link')) return { useLinkStoreWithOut: () => ({}) }
       if (spec.endsWith('/g2-data-refresh')) return { isInstanceDataRefreshEnabled: () => false }
       if (spec.endsWith('/tooltip-carousel-scroll')) return { scheduleTooltipCarousel: () => noop }
-      return {}
+      throw new Error(`UNDECLARED_TOOLTIP_IMPORT: ${spec} from ${filename}`)
     }
     vm.runInNewContext(`(function(require,module,exports){${code}\n})`, {
+      queueMicrotask,
+      Error,
       document,
       window,
       navigator: window.navigator,

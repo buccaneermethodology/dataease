@@ -1,0 +1,36 @@
+# S049 当前序列与整体策略的谓词适用性澄清
+
+## 来源与边界
+
+本说明由root依据已冻结r002/r003设计、r005逐条steps/expected和原独立Validator的报告后澄清登记。它纠正扁平expected投影的角色歧义，保留原89case、733trace、147slot、51fixture、expected原字节与全部原义务。当前不改生产、不新增故障要求、不重开架构轮。validation-full-red-r001原四件及原失败保留。
+
+独立澄清来自/root/s049_validator在本聊天对F01/F04的实际回复，由root摘录登记，不冒充原四件的新版本或Builder验收。其原意如下。
+
+> F01的最小修正应纠正观测映射，不能要求成功重试的item同时进入partial_unknown。F04也不要求每条timeout创建跨family的全部timer。
+>
+> 首轮尚未delegate，次轮API正常返回时，当前item实际结果应为released或api_returned。vendor_internal_failure_completion=partial_unknown描述vendor内部异常时的完成策略，terminal_report_preserves_unconfirmed=true描述存在未确认项时保留未知。本条未制造条件，不能从当前成功item推导已验证，更不能要求凭空出现未知项。
+>
+> 跨场景政策应关联到U02中真正制造该条件的轨迹及实际报告，关联需要相同有效版本和明确谓词来源。没有触发条件的字段保留本条未贡献及证据关联，不能把U02结果复制成本条actual。实现端需补明确适用条件与证据映射。
+>
+> timeout整张跨family deadline表可作为整体策略约束。单条运行义务由其选择family、timer layer及steps确定。本条实际创建与登记的timer及内外层关系须核对，其他family通过对应轨迹在整体矩阵覆盖。本条不因整表而创建无关timer。
+
+## 资源当前结果与条件策略
+
+- 当前before-effect-once序列分别观察同一item的身份、两轮尝试、delegate/body实际进入、释放/API返回及本次终态。未进入vendor的首错与后续成功不能被误判成vendor内部partial_unknown。
+- vendor_internal_failure_completion和terminal_report_preserves_unconfirmed是条件策略。条件由真实attempt/error/入口/未确认项事实判断。未触发时标明本条未贡献，并保留原expected及整体义务引用。不能直接比较本次成功item.completion与partial_unknown，也不能为期望值伪造内部故障或未知资源。
+- 对应U02真实内部异常及终态报告构成策略证据。按实际family、有效SDK/生产策略来源版本和谓词建立显式矩阵。来源不能只是一条policy字符串或复制expected。同一来源的共享策略可以关联相应生产调用方，须有实际接线依据。
+- 真实报告/API仍缺席、未确认项未观察或缺相应U02实际见证时，整体策略保持not_observed。局部当前成功不关闭整体策略。原F01固定值和139行缺证历史保留。
+
+## timeout整体矩阵与当前序列
+
+- 每条只以其实际family/layer/原steps判断相应deadline、deadline-1未结算、deadline结算及晚到保护。实际存在的外层timer和竞争关系继续观察。
+- 整张8项配置表保留在原expected，通过同源22条实际timer登记/时钟轨迹逐项关联。当前未创建的其他family字段标明本条未贡献，不能记录为不存在的生产结构或本条实际值。
+- 当前只有配置值而无真实deadline边界不能满足该配置对应行为义务。跨轨迹关联必须列出run/source/trace/predicate及真实来源，不能凭冻结表自断言。
+
+## 结果与失败传播
+
+当前序列适用的行为、未触发的条件策略、整体策略待证分别显式呈现，原expected每项均可追溯。只有本条所有适用行为已观察且满足时，才能声明该局部序列通过。适用条件未知、实际行为未知、driver缺观察仍保留not_observed。跨场景策略不伪装为本条actual。
+
+完整维护入口仍须核对全部原行为和整体策略。任一真实违例、执行失败、适用行为未知、遗漏策略见证或整体策略未证，都不能整包通过。若单条CLI没有执行所需策略场景，声明上限仅为本条局部行为，不称整体策略已验收。变更后的三态字段、汇总和退出码必须一致，且由独立Delta复核。
+
+本澄清没有关闭、移交或延期任何CR/QAC/Session或原验证义务。它没有删除分母，未触发的条件仍由其实际条件场景负责。新增观察实现仅为修正原逻辑的证据映射，不能借此扩大产品功能范围。

@@ -1,0 +1,109 @@
+{
+  "schema_version": "s052_java_real_single_case_runtime_v1",
+  "goal": "DE-QUALITY-001",
+  "session": "DE-EXEC-S052",
+  "case": "J-UNEXPECTED-TERM",
+  "issued_at": "2026-11-27T07:55:57.842450+00:00",
+  "inputs": [
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-runtime-r001/runtime-collector-validation-r002/review.md",
+      "sha256": "0799692a24a0e1e25199038dc596e58c5c4ceb972886662fa6c2207858798bda"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-runtime-r001/runtime-collector-validation-r002/findings.json",
+      "sha256": "9ac626fcacc0e366cfbf8fffd5d939d48ac153c9fdd141a8ba220150ab1e9adc"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-runtime-r001/runtime-collector-validation-r002/bindings.json",
+      "sha256": "cc4c2130d5a489a05a05c1e4340a255d241742b96206c42a5a60b8a2701e5ebd"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-runtime-r001/runtime-collector-repair-output-r002/result.json",
+      "sha256": "cd7eeab6527687b1af652152ce7fff4bc6ff98ff8e5e174f398392da9d77c042"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-runtime-r001/runtime-collector-repair-output-r002/bindings.json",
+      "sha256": "5347448e57e39310d956919af046fd19d84d7d72923fb8789d32da5203f7296f"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-runtime-r001/runtime-collector-repair-output-r002/case-inputs.json",
+      "sha256": "194a2a282420aca4d37ca75d5264a94f58e5f1618b43bc47f9c19f445f55d77e"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-runtime-r001/runtime-collector-repair-output-r002/fixed-host-command.py",
+      "sha256": "a1cafb595a74d479ca4b2936086cbd27b8c57308760175fadf865543595962ed"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-runtime-r001/runtime-collector-repair-output-r002/control/J-UNEXPECTED-TERM/execution-request.json",
+      "sha256": "c37764e73a8bc34c2427fa9628a9d7c2a0721ad739d01f93e1c70beeafa1c00a"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-runtime-r001/runtime-preparation-validation-r001/review.md",
+      "sha256": "bc6efbbdf0e04edb0cb35835465be484a3b5d12d4e3aaa1e2de9b005077e229a"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-runtime-r001/source-validation-r002/review.md",
+      "sha256": "0fcc46972a305f52a05c8737b824ba877b5f1ab9243e71d4125f78b0d9064bf7"
+    }
+  ],
+  "expected": {
+    "CLI": 1,
+    "design_gate_label": "unaccepted_exit_without_prior_framework_intent",
+    "source_gate_reasons": [
+      "TERM_OBSERVATION_NOT_UNIQUE",
+      "NO_VALID_PRIOR_FRAMEWORK_INTENT"
+    ],
+    "raw_Java_pair": "实际143或SIGTERM但无先行框架intent；后续teardown intent不可回填",
+    "standard_case": "spec可以passed以隔离late Gate；故障receipt与Java raw独立"
+  },
+  "fixed_host_argv": [
+    "/usr/bin/python3",
+    "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-runtime-r001/runtime-collector-repair-output-r002/fixed-host-command.py",
+    "J-UNEXPECTED-TERM",
+    "c37764e73a8bc34c2427fa9628a9d7c2a0721ad739d01f93e1c70beeafa1c00a"
+  ],
+  "host_cwd": "/Users/xiaomei/Documents/projects/dataease",
+  "action": "builder",
+  "target": "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-runtime-r001/controlled-term-before-intent-r001",
+  "write_scope": [
+    "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-runtime-r001/controlled-term-before-intent-r001",
+    "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-runtime-r001/runtime-entry-r001/J-UNEXPECTED-TERM"
+  ],
+  "forbidden": [
+    "重prepare/修改源或已冻结inputs/自动重试/改期望",
+    "collector固定逻辑之外发组信号、重试、forward或扫进程",
+    "运行browser/CSV/业务save/原延期功能",
+    "输出配置/凭据/DB/raw日志秘密或其内容摘要",
+    "将负控case成功0当应用/Goal成功或全组、OS sender、全部IO证明"
+  ],
+  "claim_ceiling": "仅J-UNEXPECTED-TERM真实direct-child/CLI/有限EOF轨迹候选，非CR22/Goal/全组/权限完成",
+  "implementation_author": "/root/s052_independent_builder",
+  "host_operator": "/root",
+  "independent_runtime_validator": "/root/s052_smoke_independent_validation",
+  "source_review": {
+    "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-runtime-r001/runtime-collector-validation-r002/review.md",
+    "sha256": "0799692a24a0e1e25199038dc596e58c5c4ceb972886662fa6c2207858798bda"
+  },
+  "controlled_fault": true,
+  "fixed_fault_policy": "collector waits current ready barrier then verifies init/start identity, actual CLI PID, exact CLI->observer->Java OS PPID/argv; no prior terminal/framework stop; one exact os.kill Java PID SIGTERM, no groups/retry/forward; kernel sender/TOCTOU Unknown",
+  "execution": "已审固定collector一次；先核请求SHA/35-36输入/新根/权限/配置/端口无listener及结果不存在。唯一标准Playwright CLI由标准webServer掌握normal生命周期。仅fault两case由同一collector等barrier核CLI/observer/Java实际PS三节点父子与完整argv、无terminal/无先行框架stop，再向绑定Java PID一次TERM；无组/重试。EARLY使用必需且不存在配置自然code1，不能称TERM停止。SENSITIVITY仅已核单点variant，保留Gate failed但预期CLI0作为漏报对照。",
+  "evidence_separation": [
+    "工具collector case-expectation退出、实际CLI返回、Java原始exit/close两对、Gate及固定EOF分别读回",
+    "case的collector0仅代表按冻结轨迹观察候选，原预期失败应用/CLI仍失败，不作产品成功",
+    "no CLI/Java before matching admission; no reprepare or automatic rerun"
+  ],
+  "expected_outputs": [
+    "evidence/host-cli-result.json",
+    "evidence/host-eof-observations.json",
+    "evidence/java-run-init.json",
+    "evidence/java-start.json",
+    "evidence/java-terminal.json",
+    "evidence/java-gate.json",
+    "evidence/playwright-report.json"
+  ],
+  "residual_limits": [
+    "仅该direct Java与有限reader窗口，OS kernel sender/PID TOCTOU/full group/all future IO Unknown",
+    "端口preflight不预留；结果保留与预期不符，不改oracle",
+    "此caller不是frontend identity config，不声称整合或真实权限/产品完成"
+  ]
+}

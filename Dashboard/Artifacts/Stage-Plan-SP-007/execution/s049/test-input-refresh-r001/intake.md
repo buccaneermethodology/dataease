@@ -1,0 +1,33 @@
+# S049 r005 测试输入整合与完整未修基线
+
+## 授权和依据
+
+当前只继续正式测试实现及未修生产基线，生产源码只读。原24CR/11QAC/七Session、原设计三轮架构历史和预算保持。Runner两项集中修复已由validation-runner-r002独立有界通过，创建门窄输入补丁由input-validation-r001独立有界通过。新cases/source-trace/materialize-r005为本轮测试输入，旧r004及全部诊断原件保留。
+
+r005独立物化为89case、733trace、147slot、51fixture，registry canonical SHA fc6397e94f7987168b47a1a628a69f403168cb48e91bd868dca99d30196d72c3，fixtures总SHA 24cdb97ce552b8e63df24b1a3f7350585cb85e16ed673ad521d699450b4f5e5e。其余727trace逐值不变、原50fixture值不变。两picture使用显式静态轮播fixture，四owned-line背景/selection RAF采用原创建门支持的条件缺席，并保留legacy-bar同slot/同顺序正向故障和重试义务。
+
+## 主测试整合
+
+更新registry冻结引用、物化器调用、派生fixtures与说明，实际逐字段核新creation_setup。保持S048真实39/184逐labels、旧52前缀与第53入口、40owner/7shape/9演进/4负控及已有Runner双版本契约。修复driver不改变原生产行为或冻结oracle。
+
+原main partial的262及四条定向重跑、资源r003至r006分版本结果原样保留。r006完整377实际为364业务fail/1pass/12执行错误，另4条richtext timer旧alias无效；这些旧结果不补算到新733。类型6结构gap继续明确not_observed，不能把TS2307称业务RED或通过。
+
+主与资源源稳定后，冻结一份完整新候选。真实执行同一版本全733、当前C2、默认54及全部原回归，分别列contract/execution/behavior及实际失败谓词，记录run/source/registry/fixture身份。C2 summary自身原ID保持，只能复用同run同源完整86实际行，单独CLI仍可实跑。源码运行中变化使证据无效，先稳定后重跑。
+
+完整执行直接测真实耗时和stdout字节。已知主262诊断耗时约384.8秒、JSON44372257字节，原Runner默认120秒不足以容纳该主子集；这不是新完整733测量。新扩展的timeout/buffer按完整实测交Runner Owner窄调整，原52/53默认保持。主写域仍不包含Runner8路径。
+
+## 资源与C2整合
+
+消费r005的实际picture创建配置，显式区分四owned条件缺席与其他需创建/注入资源。真实timer、scope、资源API和未命中原因均可观测。四slider可按独立核证限定接纳required_release_not_attempted的窄RED，hit0/exception=false，只证明未解绑；修后仍须真正命中before-effect与两轮验证。
+
+richtext setEdit/editCursor旧alias需从原事件或函数实际建立独立timer并核其回调失效/释放，不能借paragraphTimer代理。rich document-cleanup-last两条和U02 l7plot/l7-scene四条等driver执行错误继续修测试。其他未命中或装载/定位错误继续execution_error。单独C2 CLI的run/source/registry/fixtures及逐行fixture metadata与主入口协议一致，真实失败向上结算。
+
+## 干净重建和交付
+
+独立input probe的root六文件包曾缺fixtures派生输入与S048读回，Validator已从冻结来源隔离重建。正式新完整包须按registry的实际读取清单覆盖全部源码、派生输入、上下文材料及生成依赖，验证从包内清单加明确既有node_modules可执行，不能隐式回读原工作区。历史归档与失败原样保存。
+
+分别交新输出目录results/handoff/candidate-files/baseline-bindings及完整候选归档、真实argv/cwd/退出码/清理/源码保全。冻结资产只读，禁止安装/服务/业务库/Git状态变更，不关闭CR/QAC/Session/Goal。完整可信RED仍需独立核对，之后才可给生产修复匹配准入。
+
+## 并行协调
+
+资源Owner当前r004轮先收束必要driver修正。root确认其停止旧输入运行后，主Owner更新r005 registry与fixtures，再通知资源Owner开始新输入整合。两个Owner写域保持分离。正式全733开始前确认双方源稳定，保留所有实际快照和运行身份。

@@ -1,0 +1,5 @@
+# 同组子孙观察的输入细化
+
+原10case身份/期望不变。首轮自然leader0/7的已知子孙在CLI返回时均已消失；这不能证明“leader已close后仍有同组子孙”的清理行为，因为fixture用stdio=inherit，子孙持有leader输出管道，延迟close，使框架尚可触发组清理。
+
+现只将该固定descendant的stdio改ignore，仍同一进程组、最长4s、原heartbeat/PID/PGID来源不变；stdout不再替子孙保活leader的管道。重跑原natural_leader_descendant两分支及受影响parent_error，保留首轮完整原始日志/标准报告与4文件源码快照，不改oracle。若观察到子孙仍活，明确记录缺口；最终等待自限退出，不扫描/杀外部进程。该调整为原情境的实现细化，不引入新的产品场景/承诺或manager。

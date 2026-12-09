@@ -1,0 +1,2345 @@
+import assert from 'node:assert/strict'
+import { cloneDeep } from 'lodash-es'
+import { createRequire } from 'node:module'
+import path from 'node:path'
+import { frontend, canonicalSha, sha } from './registry.mjs'
+import { createStoreHarness, drain } from './harness.mjs'
+
+const require = createRequire(path.join(frontend, 'package.json'))
+const { parse: parseAst } = require('@babel/parser')
+const { parse: parseSfc } = require('@vue/compiler-sfc')
+const clone = value => cloneDeep(value)
+const same = (left, right) => {
+  try {
+    assert.deepEqual(left, right)
+    return true
+  } catch {
+    return false
+  }
+}
+const walk = (node, visit) => {
+  if (!node || typeof node !== 'object') return
+  visit(node)
+  for (const [key, value] of Object.entries(node)) {
+    if (['loc', 'start', 'end', 'extra'].includes(key)) continue
+    if (Array.isArray(value)) for (const child of value) walk(child, visit)
+    else if (value && typeof value === 'object') walk(value, visit)
+  }
+}
+
+// Every injected expression retains its original source body and result. These seams
+// observe/throw around an existing expression, and supply no rollback implementation.
+export function createInstrumentation() {
+  const anchors = []
+  const transform = (relative, raw) => {
+    if (
+      ![
+        'src/views/chart/components/views/index.vue',
+        'src/store/modules/data-visualization/dvMain.ts',
+        'src/store/modules/data-visualization/snapshot.ts',
+        'src/custom-component/filter-copy/query-single-select-session.ts'
+      ].includes(relative)
+    )
+      return raw
+    if (relative.endsWith('query-single-select-session.ts')) {
+      const ast = parseAst(raw, { sourceType: 'module', plugins: ['typescript'] })
+      let owner
+      walk(ast, node => {
+        if (
+          node.type === 'VariableDeclarator' &&
+          node.id.name === 'createQuerySingleSelectLifecycleOwner'
+        )
+          owner = node.init
+      })
+      assert.ok(owner, 'OWNER_FACTORY_ANCHOR')
+      const returns = owner.body.body.filter(
+        node => node.type === 'ReturnStatement' && node.argument?.type === 'ObjectExpression'
+      )
+      assert.equal(returns.length, 1, 'OWNER_INSPECTION_RETURN_ANCHOR')
+      const offset = returns[0].start
+      anchors.push({
+        path: 'core/core-frontend/' + relative,
+        source_sha256: sha(raw),
+        site: 'owner-inspection',
+        offset
+      })
+      return (
+        raw.slice(0, offset) +
+        `globalThis.__s049Harness.ownerInspect=()=>clone({session,pending:[...pending.values()],unknown:[...unknown.values()],saveSequence,overlappingScopes:[...overlappingScopes],archivedAcks:[...archivedAcks]});\n` +
+        raw.slice(offset)
+      )
+    }
+    const isWrapper = relative.endsWith('.vue')
+    const script = isWrapper ? parseSfc(raw).descriptor.scriptSetup : null
+    const code = script?.content ?? raw
+    const offset = script?.loc.start.offset ?? 0
+    const ast = parseAst(code, { sourceType: 'module', plugins: ['typescript'] })
+    let receive
+    if (isWrapper)
+      walk(ast, node => {
+        if (node.type === 'VariableDeclarator' && node.id.name === 'receiveFilterPaste')
+          receive = node.init
+      })
+    const replacements = []
+    const seen = new Map()
+    const add = (node, site, kind = 'writeOperation') => {
+      const original = code.slice(node.start, node.end)
+      replacements.push({
+        start: node.start + offset,
+        end: node.end + offset,
+        wrap: inner => `globalThis.__s049Harness.${kind}(${JSON.stringify(site)},()=>(${inner}))`
+      })
+      anchors.push({
+        path: 'core/core-frontend/' + relative,
+        source_sha256: sha(raw),
+        site,
+        expression: original,
+        offset: node.start + offset
+      })
+      seen.set(site, (seen.get(site) || 0) + 1)
+    }
+    walk(isWrapper ? receive : ast, node => {
+      if (node.type === 'AssignmentExpression') {
+        const left = code.slice(node.left.start, node.left.end)
+        let site
+        if (isWrapper) {
+          site = {
+            'canonicalView.customFilter': 'W01',
+            'node.binding.current.value': 'W02',
+            'chartExtRequest.value': 'W03',
+            'state.drillFilters': 'W07',
+            'canonicalElement.propValue.innerType': 'W09',
+            'canonicalElement.propValue.render': 'W10',
+            'pasteActiveKey.value': 'W16',
+            'chartComponent.value': 'W17'
+          }[left]
+          if (left === 'canonicalView.curFields') site = seen.has('W08') ? 'W11' : 'W08'
+          if (left === 'pasteOperation' && node.right.type === 'NullLiteral' && !seen.has('W21'))
+            site = 'W21'
+          if (
+            left === 'pasteNodes.value' &&
+            node.right.type === 'ArrayExpression' &&
+            node.right.elements.length === 1
+          )
+            site = 'W22'
+        } else if (relative.endsWith('dvMain.ts')) {
+          site = {
+            'this.lastViewRequestInfo[viewId]': 'W04',
+            'this.canvasViewDataInfo[viewId]': 'W05',
+            "this.canvasViewInfo[viewId]['calParams']": 'W06',
+            'this.canvasViewOriginDataInfo[viewId]': 'W12',
+            'this.pureCanvasViewDataInfo[viewId]': 'W13',
+            'this.canvasViewInfo[viewId].pageInfo': 'W14',
+            'this.canvasViewInstanceInfo[viewId]': 'W15'
+          }[left]
+        }
+        if (site) add(node, site)
+      }
+      if (
+        relative.endsWith('dvMain.ts') &&
+        node.type === 'CallExpression' &&
+        code.slice(node.callee.start, node.callee.end) ===
+          'querySingleSelectLifecycle.markDocumentEdited'
+      )
+        add(node, 'W18')
+      if (
+        relative.endsWith('snapshot.ts') &&
+        node.type === 'CallExpression' &&
+        code.slice(node.callee.start, node.callee.end) ===
+          'this.cacheViewIdInfo.snapshotCacheViewCalc.push'
+      )
+        add(node, 'W19')
+      if (
+        relative.endsWith('snapshot.ts') &&
+        node.type === 'UpdateExpression' &&
+        code.slice(node.argument.start, node.argument.end) === 'this.snapshotCacheTimes'
+      )
+        add(node, 'W20')
+      if (isWrapper && node.type === 'CallExpression') {
+        const expression = code.slice(node.start, node.end)
+        const points = {
+          'cloneDeep(canonicalView)': 'candidate-view-clone',
+          'cloneDeep(canonicalElement)': 'candidate-element-clone',
+          'cloneDeep(request.candidateTree)': seen.has('candidate-tree-clone')
+            ? 'publish-tree-clone'
+            : 'candidate-tree-clone',
+          'filter(false, false)': 'filter-read',
+          'prepareMvpCommitDto(response, canonicalView)': 'prepare-dto'
+        }
+        let point = points[expression]
+        if (expression === 'cloneDeep(canonicalView)' && !seen.has('view-clone'))
+          point = 'view-clone'
+        if (expression === 'cloneDeep(canonicalElement)' && !seen.has('element-clone'))
+          point = 'element-clone'
+        if (expression === 'cloneDeep(filter(false, false))') point = 'context-clone'
+        // Nested expressions are left to their outer point so replacements never overlap.
+        if (point) add(node, point, 'point')
+      }
+    })
+    const apply = (start, end, edits) => {
+      const ordered = [...edits].sort(
+        (left, right) => left.start - right.start || right.end - left.end
+      )
+      let text = '',
+        cursor = start
+      while (ordered.length) {
+        const outer = ordered.shift()
+        assert.ok(
+          outer.start >= cursor && outer.end <= end,
+          'OVERLAPPING_INSTRUMENTATION:' + relative
+        )
+        const nested = []
+        while (ordered.length && ordered[0].start < outer.end) {
+          const child = ordered.shift()
+          assert.ok(child.end <= outer.end, 'CROSSING_INSTRUMENTATION')
+          nested.push(child)
+        }
+        text += raw.slice(cursor, outer.start) + outer.wrap(apply(outer.start, outer.end, nested))
+        cursor = outer.end
+      }
+      return text + raw.slice(cursor, end)
+    }
+    raw = apply(0, raw.length, replacements)
+    return raw
+  }
+  return { transform, anchors }
+}
+
+function rendererHost(api) {
+  return api.createRenderer({
+    createElement: type => ({ type, children: [] }),
+    insert(node, parent) {
+      parent.children?.push(node)
+    },
+    remove() {
+      return undefined
+    },
+    createText: text => ({ text }),
+    createComment: () => ({}),
+    setText() {
+      return undefined
+    },
+    setElementText() {
+      return undefined
+    },
+    patchProp() {
+      return undefined
+    },
+    parentNode: () => null,
+    nextSibling: () => null
+  })
+}
+
+function initializeWrapperDocument(fixture, { api, dv }) {
+  const chart = {
+    ...clone(fixture.chart),
+    customFilter: clone(fixture.old_filter),
+    calParams: clone(fixture.old_calParams),
+    chartExtRequest: {},
+    drillFields: [],
+    customStyle: { text: { show: false, fontFamily: 'Arial', fontSize: 12, hPosition: 'left' } },
+    ...clone(fixture.chart)
+  }
+  const element = api.reactive({
+    id: chart.id,
+    component: 'UserView',
+    canvasId: 'canvas-main',
+    style: { width: 640, height: 360 },
+    multiDimensional: { x: 0, y: 0, z: 0 },
+    propValue: { innerType: 'old', render: 'old', urlList: [] },
+    linkageFilters: [],
+    outerParamsFilters: [],
+    webParamsFilters: []
+  })
+  dv.canvasViewInfo[chart.id] = chart
+  dv.canvasViewDataInfo[chart.id] = clone(fixture.old_data)
+  dv.canvasViewInfo[fixture.other_chart.id] = clone(fixture.other_chart)
+  dv.setComponentData([element])
+  dv.setCurComponent({ component: element, index: 0 })
+  dv.setEditMode('edit')
+  const canonical = dv.canvasViewInfo[chart.id]
+  return { chart, element, canonical }
+}
+
+export async function createWrapperHarness(fixture, options = {}) {
+  const instrumentation = createInstrumentation()
+  const store = await createStoreHarness(fixture, {
+    ...options,
+    beforeInitialValidation: async context => {
+      context.port.wrapperDocument = initializeWrapperDocument(fixture, context)
+      await options.beforeInitialValidation?.(context)
+    },
+    instrumentSource: (relative, raw) => {
+      const transformed = instrumentation.transform(relative, raw)
+      return options.instrumentSource
+        ? options.instrumentSource(relative, transformed)
+        : transformed
+    }
+  })
+  const { api, dv, snapshot, port } = store
+  let primary
+  try {
+    const { chart, element, canonical } = port.wrapperDocument
+    const props = api.reactive({
+      view: canonical,
+      element,
+      showPosition: 'canvas',
+      scale: 1,
+      suffixId: 'common',
+      fontFamily: 'Arial',
+      commonParams: {},
+      active: true,
+      searchCount: 0,
+      disabled: false,
+      themes: 'light'
+    })
+    const signals = [],
+      vueErrors = []
+    let state
+    options.beforeMount?.({ store, canonical, element })
+    const app = rendererHost(api).createApp({
+      setup() {
+        state = api.Wrapper.setup(props, {
+          expose() {
+            return undefined
+          },
+          emit: (...values) => signals.push(values)
+        })
+        return () => api.h('div')
+      }
+    })
+    app.config.errorHandler = error => vueErrors.push(error)
+    app.config.warnHandler = () => {
+      return undefined
+    }
+    store.scope.mount(app, { children: [] })
+    state.queryDataDebounced.cancel()
+    state.loading.value = false
+    api.syncMvpFilterSession('resource', true, ['synthetic-only'])
+    assert.equal(
+      api.copyMvpChartFilter(
+        {
+          tableId: fixture.dataset_id,
+          fields: fixture.fields,
+          fieldsReady: true,
+          tree: fixture.copied_filter
+        },
+        true,
+        'allow'
+      ),
+      null,
+      'WRAPPER_CLIPBOARD_FIXTURE'
+    )
+    const token = api.getMvpFilterSessionToken()
+    const queries = [],
+      settlements = [],
+      rawSettlements = [],
+      children = [],
+      writes = [],
+      timerSchedule = [],
+      timerScheduleDetails = [],
+      markCalls = []
+    const stopMarks = dv.$onAction(({ name, args, after }) => {
+      if (name === 'markQuerySingleSelectDocumentEdited') {
+        const record = { args: clone(args) }
+        markCalls.push(record)
+        after(result => {
+          record.result = result
+        })
+      }
+    })
+    let current = true,
+      candidate,
+      factory
+    const active = api.markRaw({
+      prepareFilterPaste() {
+        throw Error('ACTIVE_RENDERER_SHOULD_NOT_PREPARE')
+      },
+      canPrepareFilterPaste: () => fixture.features.map_prewarmed,
+      calcData() {
+        return undefined
+      },
+      renderChart() {
+        return undefined
+      },
+      trackMenu: []
+    })
+    state.chartComponent.value = active
+    const { createRendererHarness } = await import('./resource-harness.mjs')
+    // Preload an actual SFC factory before the original nextTick candidate mount.
+    const seed = {
+      current: api.shallowRef({ phase: 'candidate', view: clone(chart), element: clone(element) })
+    }
+    factory = await createRendererHarness({
+      storeHarness: store,
+      fixture,
+      binding: seed,
+      key: 'preload-only',
+      options: { deferMount: true, fault: options.rendererFault, ...options.rendererOptions }
+    })
+    assert.equal(typeof factory.mount, 'function', 'RENDERER_FACTORY_SYNC_MOUNT_REQUIRED')
+    const initialHydration = []
+    const fillInitial = (target, defaults, prefix) => {
+      for (const [key, value] of Object.entries(defaults)) {
+        const field = prefix + '.' + key
+        if (!Object.hasOwn(target, key)) {
+          target[key] = clone(value)
+          initialHydration.push(field)
+        } else if (
+          target[key] &&
+          value &&
+          typeof target[key] === 'object' &&
+          typeof value === 'object' &&
+          !Array.isArray(target[key]) &&
+          !Array.isArray(value)
+        )
+          fillInitial(target[key], value, field)
+      }
+    }
+    fillInitial(canonical, seed.current.value.view, 'canonical')
+    fillInitial(element, seed.current.value.element, 'element')
+
+    const oldFactories = [],
+      oldChildren = [],
+      oldDisposals = []
+    const oldCount = options.oldCount || 1
+    const oldNodes = []
+    for (let index = 0; index < oldCount; index++) {
+      const oldKey = 'old-renderer-' + index
+      const oldBinding = {
+        current: api.shallowRef({ phase: 'candidate', view: clone(chart), element: clone(element) })
+      }
+      const oldFactory = await createRendererHarness({
+        storeHarness: store,
+        fixture,
+        binding: oldBinding,
+        key: oldKey,
+        options: { deferMount: true }
+      })
+      oldFactories.push(oldFactory)
+      const oldChild = oldFactory.mount({ binding: oldBinding, key: oldKey })
+      oldChildren.push(oldChild)
+      const oldInput =
+        fixture.query.kind === 'static-picture'
+          ? { kind: 'static-picture', local: clone(chart) }
+          : {
+              kind: 'queried',
+              request: clone(chart),
+              response: { ...clone(chart), data: clone(fixture.old_data), drillFilters: [] }
+            }
+      const oldReady = await oldChild.prepare(oldInput, () => true)
+      assert.equal(
+        oldReady.ok,
+        true,
+        'OLD_RENDERER_FIXTURE_NOT_READY:' +
+          fixture.selector +
+          ':' +
+          oldReady.reason +
+          ':' +
+          oldChild.error()?.message
+      )
+      oldChild.handle = oldReady.handle
+      const originalDispose = oldReady.handle.dispose.bind(oldReady.handle)
+      oldReady.handle.dispose = () => {
+        oldDisposals.push(index)
+        options.onOldDispose?.(index)
+        return originalDispose()
+      }
+      oldBinding.current.value = { phase: 'active', view: canonical, element }
+      oldNodes.push({
+        key: oldKey,
+        binding: oldBinding,
+        handle: oldReady.handle,
+        renderer: api.markRaw({
+          component: oldChild.component,
+          prepareFilterPaste: oldChild.component.prepareFilterPaste
+        })
+      })
+    }
+    state.pasteNodes.value = oldNodes
+    state.pasteActiveKey.value = oldNodes[0].key
+    state.chartComponent.value = oldChildren[0].component
+    options.afterMount?.({ store, state, canonical, element })
+    const mountedNodes = new Map(oldNodes.map((node, index) => [node, oldChildren[index]]))
+    const stop = api.watch(
+      () => state.pasteNodes.value,
+      nodes => {
+        for (const [mountedNode, mountedChild] of mountedNodes) {
+          if (!nodes.includes(mountedNode)) {
+            mountedNodes.delete(mountedNode)
+            api.queuePostFlushCb(() => mountedChild.unmount())
+          }
+        }
+
+        const node = nodes.find(
+          value => value.binding.current.value.phase === 'candidate' && !value.renderer
+        )
+        if (!node) return
+        candidate = node
+        let thinState
+        const wrapDefinition = definition => ({
+          props: definition.props,
+          setup(childProps, context) {
+            let exposed
+            const thinProps = api.shallowReactive({
+              binding: node.binding,
+              suffixId: node.key,
+              scale: 1,
+              showPosition: 'canvas',
+              fontFamily: 'Arial',
+              themes: 'light',
+              commonParams: {},
+              active: false,
+              drillLength: 0,
+              editMode: 'edit',
+              disabled: false,
+              dynamicAreaId: ''
+            })
+            const thin = api.Thin.setup(thinProps, {
+              expose: value => {
+                exposed = value
+              },
+              emit: (...args) => signals.push(args)
+            })
+            thinState = thin
+            context.expose({
+              ...exposed,
+              get __c2Snapshot() {
+                return thin.component.value?.__c2Snapshot
+              }
+            })
+            const actualDefinition = options.mountRenderFault
+              ? {
+                  ...definition,
+                  setup(props, context) {
+                    const render = definition.setup(props, context)
+                    assert.equal(typeof render, 'function', 'ORIGINAL_SFC_RENDER_FUNCTION')
+                    return (...args) => {
+                      options.mountRenderFault()
+                      return render(...args)
+                    }
+                  }
+                }
+              : definition
+            return () =>
+              api.h(actualDefinition, {
+                ...childProps,
+                ref: instance => {
+                  thin.component.value = instance
+                  if (instance) options.onActualChild?.(instance)
+                }
+              })
+          }
+        })
+        const child = factory.mount({ binding: node.binding, key: node.key, wrapDefinition })
+        children.push(child)
+        mountedNodes.set(node, child)
+        child.thinState = thinState
+        options.onCandidateMount?.(child)
+        node.renderer = api.markRaw({
+          get component() {
+            return child.component.component
+          },
+          prepareFilterPaste: async (...args) => {
+            options.onPrepare?.(child)
+            child.isCurrent = args[2]
+            let ready
+            try {
+              ready = await child.component.prepareFilterPaste(
+                child.hydrateInput(args[0]),
+                args[1],
+                args[2]
+              )
+            } catch (error) {
+              child.prepareError = { message: error.message, stack: error.stack }
+              throw error
+            }
+            if (ready.ok) {
+              child.handle = ready.handle
+              child.handleDisposals = 0
+              const dispose = ready.handle.dispose.bind(ready.handle)
+              ready.handle.dispose = () => {
+                child.handleDisposals++
+                return dispose()
+              }
+            }
+            return options.readyTransform ? options.readyTransform(ready) : ready
+          }
+        })
+      },
+      { flush: 'sync' }
+    )
+    port.getData = async (input, queryOptions) => {
+      queries.push({ input: clone(input), options: clone(queryOptions) })
+      const response = {
+        ...clone(input),
+        data: clone(fixture.prepared_data),
+        drillFilters: clone(fixture.metadata.drillFilters),
+        calParams: [{ id: 'p', value: 'server' }]
+      }
+      if (options.query) return options.query(input, response)
+      return { ok: true, value: response }
+    }
+    port.writeOperation = (site, operation) => {
+      options.onWrite?.(site, 'before', { store, state, canonical, element })
+      const result = operation()
+      writes.push({ site, stage: 'after' })
+      options.onWrite?.(site, 'after', { store, state, canonical, element })
+      return result
+    }
+    port.point = (site, operation) => {
+      options.onPoint?.(site)
+      return operation()
+    }
+    const emit = port.emitter.emit.bind(port.emitter)
+    port.emitter.emit = (key, value) => {
+      if (key === 'paste-chart-filter-' + chart.id) {
+        const resolve = value.resolve
+        value = {
+          ...value,
+          resolve: result => {
+            rawSettlements.push(clone(result))
+            return resolve(result)
+          }
+        }
+      }
+      return emit(key, value)
+    }
+    const trackedTimeout = globalThis.setTimeout
+    globalThis.setTimeout = (fn, ms, ...args) => {
+      timerSchedule.push(ms)
+      const actualDelay =
+        options.clockScale && (ms >= 10000 || ms === 500)
+          ? ms * options.clockScale
+          : ms >= 15000
+          ? 1500
+          : ms
+      timerScheduleDetails.push({ requested_ms: ms, host_delay_ms: actualDelay })
+      return trackedTimeout(fn, actualDelay, ...args)
+    }
+    const request = {
+      operationId: 1,
+      targetId: chart.id,
+      editSessionId: token.editSessionId,
+      candidateTree: clone(fixture.copied_filter),
+      isCurrent: () => current,
+      resolve: result => settlements.push(clone(result))
+    }
+    const capture = () => ({
+      canonical: clone(canonical),
+      canonicalRef: canonical,
+      filterRef: canonical.customFilter,
+      element: clone(element),
+      elementRef: element,
+      propRef: element.propValue,
+      data: clone(dv.canvasViewDataInfo),
+      dataRef: dv.canvasViewDataInfo,
+      dataTargetRef: dv.canvasViewDataInfo[chart.id],
+      originTargetRef: dv.canvasViewOriginDataInfo[chart.id],
+      pureTargetRef: dv.pureCanvasViewDataInfo[chart.id],
+      lastTargetRef: dv.lastViewRequestInfo[chart.id],
+      instanceTargetRef: dv.canvasViewInstanceInfo[chart.id],
+      calParamsRef: canonical.calParams,
+      pageInfoRef: canonical.pageInfo,
+      origin: clone(dv.canvasViewOriginDataInfo),
+      originRef: dv.canvasViewOriginDataInfo,
+      pure: clone(dv.pureCanvasViewDataInfo),
+      pureRef: dv.pureCanvasViewDataInfo,
+      instanceKeys: Object.keys(dv.canvasViewInstanceInfo),
+      instanceRef: dv.canvasViewInstanceInfo,
+      last: clone(dv.lastViewRequestInfo),
+      lastRef: dv.lastViewRequestInfo,
+      owner: clone(dv.querySingleSelectLifecycleState()),
+      cache: clone(snapshot.cacheViewIdInfo),
+      cacheRef: snapshot.cacheViewIdInfo,
+      calcRef: snapshot.cacheViewIdInfo.snapshotCacheViewCalc,
+      times: snapshot.snapshotCacheTimes,
+      activeRef: state.chartComponent.value,
+      activeKey: state.pasteActiveKey.value,
+      nodes: state.pasteNodes.value,
+      chartExt: clone(state.chartExtRequest.value),
+      chartExtRef: state.chartExtRequest.value,
+      drillFilters: clone(state.state.drillFilters),
+      drillFiltersRef: state.state.drillFilters,
+      fieldsRef: canonical.curFields,
+      other: clone(dv.canvasViewInfo[fixture.other_chart.id]),
+      otherRef: dv.canvasViewInfo[fixture.other_chart.id]
+    })
+    return {
+      ...store,
+      state,
+      canonical,
+      element,
+      props,
+      queries,
+      settlements,
+      rawSettlements,
+      timerSchedule,
+      timerScheduleDetails,
+      hostClockPolicy: {
+        request_timer_cap_ms: 1500,
+        explicit_scale: options.clockScale ?? null,
+        wall_clock_timing_claim: false
+      },
+      markCalls,
+      children,
+      oldChildren,
+      oldDisposals,
+      writes,
+      instrumentation,
+      signals,
+      vueErrors,
+      request,
+      capture,
+      get source_refs() {
+        return [
+          ...new Map(
+            [
+              ...store.source_refs,
+              ...oldChildren.flatMap(child => child.source_refs),
+              ...children.flatMap(child => child.source_refs)
+            ].map(entry => [entry.path, entry])
+          ).values()
+        ]
+      },
+      get candidate() {
+        return candidate
+      },
+      invalidate() {
+        current = false
+      },
+      unmountWrapper: () => {
+        app.unmount()
+        for (const child of [...oldChildren, ...children]) child.unmount()
+      },
+      unmountParent: () => {
+        app.unmount()
+        for (const child of [...oldChildren, ...children]) child.unmount()
+      },
+      run: () =>
+        api
+          .requestMvpFilterPaste(
+            {
+              operationId: request.operationId,
+              targetId: request.targetId,
+              editSessionId: request.editSessionId,
+              candidateTree: request.candidateTree,
+              isCurrent: request.isCurrent
+            },
+            ['l7', 'l7plot'].includes(fixture.library) ? 35000 : 15000
+          )
+          .then(result => {
+            settlements.push(clone(result))
+            return result
+          }),
+      async cleanup(error) {
+        stop()
+        stopMarks()
+        state.queryDataDebounced.cancel()
+        for (const child of [...children, ...oldChildren]) {
+          try {
+            child.unmount()
+          } catch (caught) {
+            error ||= caught
+          }
+        }
+        try {
+          factory.unmount?.()
+        } catch (caught) {
+          error ||= caught
+        }
+        return store.cleanup(error)
+      }
+    }
+  } catch (error) {
+    primary = error
+  }
+  await store.cleanup(primary)
+}
+
+function compareUnchanged(before, after, check) {
+  check(
+    'canonical_value_and_root_identity',
+    same(before.canonical, after.canonical) &&
+      before.canonicalRef === after.canonicalRef &&
+      before.filterRef === after.filterRef,
+    true
+  )
+  check(
+    'element_prop_value_and_root_identity',
+    same(before.element, after.element) &&
+      before.elementRef === after.elementRef &&
+      before.propRef === after.propRef,
+    true
+  )
+  check(
+    'target_store_keys_values_and_identity',
+    same(before.data, after.data) &&
+      before.dataRef === after.dataRef &&
+      before.dataTargetRef === after.dataTargetRef &&
+      before.originTargetRef === after.originTargetRef &&
+      before.pureTargetRef === after.pureTargetRef &&
+      before.lastTargetRef === after.lastTargetRef &&
+      before.instanceTargetRef === after.instanceTargetRef &&
+      before.calParamsRef === after.calParamsRef &&
+      before.pageInfoRef === after.pageInfoRef &&
+      same(before.origin, after.origin) &&
+      same(before.pure, after.pure) &&
+      same(before.last, after.last) &&
+      same(before.instanceKeys, after.instanceKeys),
+    true
+  )
+  check(
+    'other_chart_sentinel',
+    same(before.other, after.other) && before.otherRef === after.otherRef,
+    true
+  )
+  check(
+    'snapshot_cache_arrays_times_and_identity',
+    same(before.cache, after.cache) &&
+      before.cacheRef === after.cacheRef &&
+      before.calcRef === after.calcRef &&
+      before.times === after.times,
+    true
+  )
+  check('owner_editGeneration_dirty_pending_unknown_ack', same(before.owner, after.owner), true)
+  check(
+    'active_renderer_and_nodes',
+    before.activeRef === after.activeRef &&
+      before.activeKey === after.activeKey &&
+      before.nodes === after.nodes,
+    true
+  )
+}
+
+export async function runWrapperTrace(trace, fixture, registry) {
+  if (trace.case_id.startsWith('S049-LIFECYCLE-')) return runLifecycleTrace(trace, fixture)
+  if (trace.case_id.startsWith('S049-OWNER-') || trace.case_id === 'S049-U01')
+    return runOwnerTrace(trace, fixture)
+  if (trace.case_id === 'S049-POST-ADOPT-ERRORS') return runPostAdoptTrace(trace, fixture)
+  if (
+    trace.case_id.startsWith('S049-CAPABILITY-') &&
+    trace.case_id !== 'S049-CAPABILITY-CONNECTION'
+  )
+    return runCapabilityTrace(trace, fixture)
+  if (trace.case_id === 'S049-NEGATIVE-CONTROLS') return runContaminationTrace(trace, fixture)
+  const observations = {},
+    violations = []
+  const injection = { planned: trace.parameters, hit_count: 0, sites: [] }
+  const unhandled = []
+  const unhandledListener = error => unhandled.push(String(error?.message || error))
+  process.on('unhandledRejection', unhandledListener)
+  const check = (predicate, actual, expected) => {
+    observations[predicate] = actual
+    if (!same(actual, expected)) violations.push({ predicate, expected, actual })
+  }
+  const faultSite = trace.case_id.startsWith('S049-ADOPT-')
+    ? trace.case_id.slice(-3)
+    : trace.parameters.fault_point
+  let harness,
+    primary,
+    result,
+    armed = false
+  const fault = site => {
+    injection.hit_count++
+    injection.sites.push(site)
+    throw Error('CONTROLLED_S049_FAULT:' + site)
+  }
+  try {
+    harness = await createWrapperHarness(fixture, {
+      onWrite(site, stage) {
+        if (
+          armed &&
+          site === faultSite &&
+          stage === (trace.parameters.throw_timing === 'before-write' ? 'before' : 'after')
+        )
+          fault(site)
+      },
+      onPoint(site) {
+        const target =
+          {
+            'S049-PREP-CLONE-VIEW': 'view-clone',
+            'S049-PREP-CLONE-ELEMENT': 'element-clone',
+            'S049-PREP-DTO': 'prepare-dto',
+            'S049-PREP-PACKAGE-CLONE': 'candidate-element-clone'
+          }[trace.case_id] || trace.parameters.fault_point
+        if (armed && site === target) fault(site)
+      },
+      query(input, response) {
+        if (trace.case_id === 'S049-PREP-QUERY') {
+          injection.hit_count++
+          return { ok: false, reason: 'controlled-query' }
+        }
+        if (trace.case_id === 'S049-PREP-RESPONSE-ID') {
+          injection.hit_count++
+          response[trace.parameters.response_mismatch_field] = 'wrong'
+        }
+        return { ok: true, value: response }
+      },
+      mountRenderFault:
+        trace.case_id === 'S049-PREP-MOUNT' ? () => fault('actual-child-render') : undefined,
+      onPrepare() {
+        if (armed && trace.case_id === 'S049-PREP-PREPARE') fault('renderer-prepare')
+      },
+      readyTransform(ready) {
+        if (!ready.ok) return ready
+        if (trace.case_id === 'S049-PREP-METADATA-GETTER') {
+          Object.defineProperty(ready.handle, 'metadata', { get: () => fault('metadata-getter') })
+        }
+        if (trace.case_id === 'S049-PREP-METADATA-KIND') {
+          injection.hit_count++
+          ready.handle.metadata = { kind: 'mismatch' }
+        }
+        return ready
+      }
+    })
+    const before = harness.capture()
+    armed = true
+    let escape
+    try {
+      await harness.run()
+    } catch (error) {
+      escape = error
+    }
+    await drain(harness.api)
+    const after = harness.capture()
+    const prepareError = harness.children.find(child => child.prepareError)?.prepareError
+    if (prepareError) throw Error('RENDERER_BOUNDARY_EXECUTION:' + prepareError.message)
+    observations.request_result = harness.settlements
+    observations.raw_settlement_attempts = harness.rawSettlements
+    observations.timer_schedule_ms = harness.timerSchedule
+    observations.host_clock_policy = harness.hostClockPolicy
+    observations.timer_schedule_details = harness.timerScheduleDetails
+    observations.unhandled_rejections = unhandled
+    observations.caller_escape = escape?.message ?? null
+    observations.write_calls = harness.writes
+    observations.query_calls = harness.queries.length
+    observations.before_owner = before.owner
+    observations.after_owner = after.owner
+    if (trace.case_id.startsWith('S049-PREP-') || trace.case_id.startsWith('S049-ADOPT-')) {
+      compareUnchanged(before, after, check)
+      check('request_settlements', harness.settlements.length, trace.expected.request_settlements)
+      check('no_unhandled_rejection', unhandled.length === 0, true)
+      check('result_ok', harness.settlements[0]?.ok ?? null, trace.expected.result_ok)
+      check(
+        'adopted',
+        harness.state.pasteActiveKey.value !== before.activeKey,
+        trace.expected.adopted
+      )
+      check('operation_busy', !!harness.state.pasteOperation, false)
+      check(
+        'candidate_liveness',
+        harness.children.every(child => !child.isCurrent?.()),
+        true
+      )
+      if (trace.expected.old_renderer_dispose_count !== undefined)
+        check(
+          'old_renderer_dispose_count',
+          harness.oldDisposals.length,
+          trace.expected.old_renderer_dispose_count
+        )
+      if (trace.expected.restore)
+        check(
+          'restore',
+          Object.entries(observations)
+            .filter(([key]) =>
+              [
+                'canonical_value_and_root_identity',
+                'element_prop_value_and_root_identity',
+                'target_store_keys_values_and_identity',
+                'other_chart_sentinel',
+                'snapshot_cache_arrays_times_and_identity',
+                'owner_editGeneration_dirty_pending_unknown_ack',
+                'active_renderer_and_nodes'
+              ].includes(key)
+            )
+            .every(([, value]) => value)
+            ? 'complete'
+            : 'incomplete',
+          trace.expected.restore
+        )
+      if (trace.expected.failed_candidate_cleanup)
+        check(
+          'failed_candidate_cleanup',
+          harness.children.every(child => !child.handle || (child.handleDisposals || 0) > 0)
+            ? 'attempt_all'
+            : 'not_all_attempted',
+          trace.expected.failed_candidate_cleanup
+        )
+      if (!injection.hit_count) throw Error('INJECTION_NOT_REACHED:' + trace.id)
+    } else if (
+      trace.case_id.startsWith('S049-POSITIVE-') ||
+      trace.case_id === 'S049-CAPABILITY-CONNECTION'
+    ) {
+      check('result_ok', harness.settlements[0]?.ok, true)
+      check('canonical_filter', clone(harness.canonical.customFilter), fixture.copied_filter)
+      check('query_calls', harness.queries.length, fixture.query.logical_calls)
+      check(
+        'metadata_kind',
+        harness.candidate?.handle?.metadata?.kind ?? null,
+        fixture.metadata.kind
+      )
+      check('renderer_connected', harness.children.length > 0, true)
+      check(
+        'canonical_binding_identity',
+        harness.candidate?.binding.current.value.view === harness.canonical &&
+          harness.candidate?.binding.current.value.element === harness.element,
+        true
+      )
+      check('request_result', harness.settlements[0], { ok: true })
+      check('settlements', harness.settlements.length, 1)
+      check('old_nodes_retired', harness.oldDisposals.length === harness.oldChildren.length, true)
+      check(
+        'active_candidate_disposed',
+        harness.children.some(child => (child.handleDisposals || 0) > 0),
+        false
+      )
+      check('snapshot_delta', after.times - before.times, fixture.dataPrepareState ? 1 : 0)
+      check(
+        'owner_edit_generation_delta_if_managed',
+        (after.owner.editGeneration ?? 0) - (before.owner.editGeneration ?? 0),
+        fixture.initial_owner.saveActive && fixture.dataPrepareState ? 1 : 0
+      )
+      check('other_chart_sentinel', same(before.other, after.other), true)
+      if (trace.case_id === 'S049-CAPABILITY-CONNECTION') {
+        check(
+          'supported_libraries_exactly',
+          [...new Set(harness.port.managerRegistrations.map(row => row[2]))].sort(),
+          [...trace.expected.supported_libraries_exactly].sort()
+        )
+        check(
+          'library_to_renderer_matches',
+          harness.api.chartViewManager.getChartView(fixture.chart.render, fixture.chart.type)
+            ?.library === fixture.library,
+          true
+        )
+        check('prepare_called', harness.children.length > 0, trace.expected.prepare_called)
+        check(
+          'expected_metadata_matches',
+          harness.candidate?.handle?.metadata.kind === fixture.metadata.kind,
+          true
+        )
+        const queries = harness.queries.length
+        harness.canonical.isPlugin = true
+        const plugin = await harness.run()
+        harness.canonical.isPlugin = false
+        harness.canonical.type = 'controlled-unknown-chart-type'
+        const unknown = await harness.run()
+        check(
+          'plugin_or_unknown_accepted',
+          plugin.ok || unknown.ok || harness.queries.length !== queries,
+          trace.expected.plugin_or_unknown_accepted
+        )
+        observations.unsupported_results = { plugin, unknown }
+      }
+    } else if (trace.case_id === 'S049-OWNER-PREPARE-OFF') {
+      check(
+        'write_counts',
+        Object.fromEntries(
+          ['W18', 'W19', 'W20'].map(site => [
+            site,
+            harness.writes.filter(x => x.site === site).length
+          ])
+        ),
+        trace.expected.write_counts
+      )
+      check(
+        'owner_and_snapshot_cache',
+        same(before.owner, after.owner) &&
+          same(before.cache, after.cache) &&
+          before.times === after.times,
+        true
+      )
+      check('injected_fault_hits', injection.hit_count, trace.expected.injected_fault_hits)
+      check(
+        'otherwise_eligible_adoption',
+        harness.settlements[0]?.ok,
+        trace.expected.otherwise_eligible_adoption
+      )
+      check('settlements', harness.settlements.length, trace.expected.settlements)
+    } else if (trace.case_id === 'S049-OWNER-UNMANAGED' && trace.variant_id === 'mark-noop') {
+      check(
+        'owner_write_counts',
+        {
+          editGeneration: (after.owner.editGeneration ?? 0) - (before.owner.editGeneration ?? 0),
+          dirty: before.owner.dirty === after.owner.dirty ? 0 : 1
+        },
+        trace.expected.owner_write_counts
+      )
+      check('snapshot_cache_delta', after.times - before.times, trace.expected.snapshot_cache_delta)
+      check(
+        'mark_result',
+        harness.dv.markQuerySingleSelectDocumentEdited(),
+        trace.expected.mark_result
+      )
+    } else {
+      throw Error('WRAPPER_TRACE_DRIVER_PENDING:' + trace.id)
+    }
+    result = {
+      observations,
+      violations,
+      injection,
+      source_refs: harness.source_refs,
+      instrumentation: harness.instrumentation.anchors,
+      fixture_sha256: canonicalSha(fixture),
+      renderer_observations: [...harness.oldChildren, ...harness.children].map(
+        rendererObservations
+      ),
+      initial_hydration: harness.initialHydration
+    }
+  } catch (error) {
+    primary = error
+  } finally {
+    if (harness) {
+      try {
+        await harness.cleanup(primary)
+      } catch (error) {
+        primary = error
+      }
+    }
+    process.removeListener('unhandledRejection', unhandledListener)
+  }
+  if (primary) throw primary
+  result.cleanup = harness.scope.report
+  return result
+}
+
+const deferred = () => {
+  let resolve, reject
+  const promise = new Promise((yes, no) => {
+    resolve = yes
+    reject = no
+  })
+  return { promise, resolve, reject }
+}
+async function runLifecycleTrace(trace, fixture) {
+  let harness,
+    primary,
+    result,
+    readyCount = 0,
+    readyGuardTimer
+  const arrived = deferred(),
+    release = deferred(),
+    unhandled = []
+  const listener = error => unhandled.push(String(error?.message || error))
+  process.on('unhandledRejection', listener)
+  const observations = {},
+    violations = [],
+    injection = { planned: trace.parameters, hit_count: 0, sites: [] }
+  const check = (predicate, actual, expected) => {
+    observations[predicate] = actual
+    if (!same(actual, expected)) violations.push({ predicate, actual, expected })
+  }
+  try {
+    const isType = trace.case_id === 'S049-LIFECYCLE-TYPE-SWITCH'
+    harness = await createWrapperHarness(fixture, {
+      readyTransform(ready) {
+        readyCount++
+        if (isType || readyCount > 1) return ready
+        arrived.resolve(ready)
+        return release.promise.then(() => ready)
+      }
+    })
+    const before = harness.capture()
+    const first = harness.run()
+    if (isType) {
+      await first
+      harness.canonical.isPlugin = true
+      injection.hit_count++
+      injection.sites.push('active-view-type-watch')
+    } else {
+      const ready = await Promise.race([
+        arrived.promise,
+        new Promise(
+          (_, reject) =>
+            (readyGuardTimer = setTimeout(() => reject(Error('LIFECYCLE_READY_NOT_REACHED')), 4000))
+        )
+      ])
+      clearTimeout(readyGuardTimer)
+      assert.equal(ready.ok, true, 'LIFECYCLE_ORIGINAL_PREPARE_NOT_READY')
+      switch (trace.case_id) {
+        case 'S049-LIFECYCLE-CANCEL':
+          harness.invalidate()
+          harness.state.invalidatePaste()
+          break
+        case 'S049-LIFECYCLE-TIMEOUT':
+          await first
+          break
+        case 'S049-LIFECYCLE-TARGET-SWITCH':
+          harness.dv.setCurComponent({
+            component: { ...clone(harness.element), id: 'other-target' },
+            index: 0
+          })
+          break
+        case 'S049-LIFECYCLE-CONTEXT-SWITCH':
+          harness.port.context.filter.push({ foreign: 'context' })
+          break
+        case 'S049-LIFECYCLE-UNMOUNT':
+          harness.unmountWrapper()
+          break
+        case 'S049-LIFECYCLE-OUT-OF-ORDER': {
+          harness.state.invalidatePaste()
+          harness.request.operationId++
+          await harness.run()
+          break
+        }
+        case 'S049-LIFECYCLE-BUSY': {
+          harness.request.operationId++
+          await harness.run()
+          break
+        }
+        default:
+          throw Error('UNKNOWN_LIFECYCLE_TRACE')
+      }
+      injection.hit_count++
+      injection.sites.push(trace.case_id)
+      release.resolve()
+      await first
+    }
+    await drain(harness.api)
+    const after = harness.capture()
+    const latestValid = ['S049-LIFECYCLE-BUSY', 'S049-LIFECYCLE-OUT-OF-ORDER'].includes(
+      trace.case_id
+    )
+    const noStale = isType
+      ? after.activeKey === ''
+      : latestValid
+      ? same(after.canonical.customFilter, fixture.copied_filter)
+      : same(after.canonical.customFilter, before.canonical.customFilter)
+    check('stale_candidate_published', !noStale, trace.expected.stale_candidate_published)
+    check(
+      'settlements_per_request',
+      harness.settlements.length / (latestValid ? 2 : 1),
+      trace.expected.settlements_per_request
+    )
+    check(
+      'busy_eventually_false',
+      harness.state.pasteOperation === null,
+      trace.expected.busy_eventually_false
+    )
+    check(
+      'late_ready_disposed',
+      isType
+        ? harness.children.every(child => child.handleDisposals > 0)
+        : latestValid && trace.case_id === 'S049-LIFECYCLE-BUSY'
+        ? harness.settlements.some(value => value.reason === 'paste_busy')
+        : (harness.children[0]?.handleDisposals || 0) > 0,
+      trace.expected.late_ready_disposed
+    )
+    check('unhandled_rejection', unhandled.length > 0, trace.expected.unhandled_rejection)
+    if (!latestValid && !isType)
+      check(
+        'old_current_ownership',
+        harness.state.chartComponent.value === before.activeRef &&
+          harness.state.pasteActiveKey.value === before.activeKey,
+        'preserved' === trace.expected.old_current_ownership
+      )
+    if (isType)
+      check(
+        'old_paste_retired',
+        harness.state.pasteActiveKey.value === '' && harness.oldDisposals.length > 0,
+        true
+      )
+    observations.settlements = harness.settlements
+    observations.raw_settlements = harness.rawSettlements
+    observations.dispose_counts = harness.children.map(child => child.handleDisposals || 0)
+    observations.unhandled = unhandled
+    observations.source_before_owner = before.owner
+    observations.source_after_owner = after.owner
+    result = {
+      observations,
+      violations,
+      injection,
+      source_refs: harness.source_refs,
+      renderer_observations: [...harness.oldChildren, ...harness.children].map(
+        rendererObservations
+      ),
+      initial_hydration: harness.initialHydration
+    }
+  } catch (error) {
+    primary = error
+  } finally {
+    release.resolve()
+    clearTimeout(readyGuardTimer)
+    if (harness) {
+      try {
+        await harness.cleanup(primary)
+      } catch (error) {
+        primary = error
+      }
+    }
+    process.removeListener('unhandledRejection', listener)
+  }
+  if (primary) throw primary
+  result.cleanup = harness.scope.report
+  return result
+}
+
+function rendererObservations(child) {
+  const value = child.observations
+  return JSON.parse(
+    JSON.stringify(
+      {
+        trace: value.trace,
+        effects: value.effects,
+        warnings: value.warnings,
+        hydration: value.hydration,
+        hydration_sources: value.hydration_sources,
+        prepare_inputs: value.prepare_inputs,
+        timer_schedule_ms: value.timer_schedule_ms
+      },
+      (_key, item) => (item instanceof Error ? { name: item.name, message: item.message } : item)
+    )
+  )
+}
+
+function captureInput(harness) {
+  return JSON.parse(
+    JSON.stringify({
+      componentData: clone(harness.dv.componentData),
+      canvasStyleData: clone(harness.dv.canvasStyleData),
+      canvasViewInfo: clone(harness.dv.canvasViewInfo),
+      appData: null,
+      queryDesignOverlay: null,
+      dvInfo: clone(harness.dv.dvInfo),
+      checkVersion: null,
+      contentId: 's049-content'
+    })
+  )
+}
+function captureSave(harness) {
+  const captured = harness.dv.captureQuerySingleSelectSave(captureInput(harness))
+  assert.equal(captured.ok, true, 'REAL_SAVE_CAPTURE_NOT_REACHED:' + captured.reason)
+  return captured
+}
+function saveFacts(harness) {
+  const raw = harness.port.ownerInspect()
+  return {
+    pending: raw.pending,
+    unknown: raw.unknown,
+    saveSequence: raw.saveSequence,
+    overlappingScopes: raw.overlappingScopes,
+    archivedAcks: raw.archivedAcks,
+    session: raw.session
+      ? {
+          saveSeq: raw.session.saveSeq,
+          lastAckSeq: raw.session.lastAckSeq,
+          scope: raw.session.scope,
+          scopeGeneration: raw.session.scopeGeneration,
+          saveOrderUncertain: raw.session.saveOrderUncertain,
+          targetId: raw.session.targetId
+        }
+      : null
+  }
+}
+async function runOwnerTrace(trace, fixture) {
+  let harness,
+    primary,
+    result,
+    armed = false,
+    eventDone = false,
+    eventAfter,
+    ownerAfterEvent,
+    saveCapture,
+    saveTerminal
+  let externalMarks = 0,
+    pendingSave,
+    saveGate,
+    asyncSavePayload,
+    unwatch,
+    eventError
+  const observations = {},
+    violations = [],
+    injection = { planned: trace.parameters, hit_count: 0, sites: [], compensation_hits: 0 }
+  const check = (predicate, actual, expected) => {
+    observations[predicate] = actual
+    if (!same(actual, expected)) violations.push({ predicate, actual, expected })
+  }
+  const scenario = trace.parameters.compensation_scenario
+  const ownerFault = trace.case_id.startsWith('S049-OWNER-') ? trace.parameters.fault_point : null
+  const writeFault =
+    trace.parameters.failure === 'compensation-persistent'
+      ? trace.parameters.fault_point
+      : ownerFault
+  const eventSite = scenario
+    ? scenario.document_changed
+      ? 'W18'
+      : 'W01'
+    : trace.parameters.event_point?.replace('after-', '')
+  const mainFaultSite =
+    trace.parameters.failure === 'compensation-persistent'
+      ? 'W22'
+      : writeFault || eventSite || 'W20'
+  let forwardFailed = false
+  const fault = site => {
+    injection.hit_count++
+    injection.sites.push(site)
+    throw Error('CONTROLLED_FORWARD_FAILURE:' + site)
+  }
+  const performEvent = (context, event) => {
+    const local = {
+      ...context.store,
+      canonical: context.canonical,
+      element: context.element,
+      state: context.state
+    }
+    const { dv, api } = local
+    if (event === 'existing-unknown') {
+      assert.equal(
+        dv.querySingleSelectLifecycleState().outcomeUnknown.length,
+        1,
+        'PREEXISTING_UNKNOWN_NOT_CREATED'
+      )
+    } else if (event === 'style-edit') {
+      context.canonical.externalStyle = 'foreign'
+      dv.markQuerySingleSelectDocumentEdited()
+      externalMarks++
+    } else if (event === 'same-field')
+      context.canonical.customFilter = { logic: 'and', items: [], external: 'foreign-filter' }
+    else if (event === 'session-ABA' || event === 'scope-change') {
+      dv.invalidateQuerySingleSelectSession()
+      dv.updateCurDvInfo({
+        ...clone(dv.dvInfo),
+        id: null,
+        name: 'replacement',
+        dataState: 'prepare'
+      })
+      dv.canvasViewInfo = {
+        replacement: { id: 'replacement', customFilter: { logic: 'and', items: [] } }
+      }
+      dv.setComponentData([])
+      const begun = dv.beginQuerySingleSelectSession({
+        resourceId: null,
+        isTemplate: false,
+        createInitCompleted: true,
+        rootEmpty: true
+      })
+      assert.equal(begun.ok, true, 'REPLACEMENT_OWNER_NOT_REACHED')
+    } else {
+      saveCapture = captureSave(local)
+      if (event !== 'capture-new-pending' && scenario?.save_state !== 'pending') {
+        const sent = dv.markQuerySingleSelectSaveSent(saveCapture.token)
+        assert.equal(sent, true, 'SAVE_SENT_EVENT_NOT_REACHED')
+      }
+      if (
+        ['settle-unknown', 'existing-unknown', 'late-ack-unknown'].includes(event) ||
+        scenario?.save_state === 'unknown'
+      )
+        saveTerminal = dv.settleQuerySingleSelectSave(saveCapture.token, {
+          status: 'unknown',
+          reason: 'controlled-transport'
+        })
+      if (
+        ['settle-success-clean', 'pending-settle', 'late-ack-unknown'].includes(event) ||
+        (scenario?.save_state === 'success' && !scenario.order.includes('after-compensation'))
+      )
+        saveTerminal = dv.settleQuerySingleSelectSave(
+          saveCapture.token,
+          { status: 'success', ...(saveCapture.token.isCreate ? { resourceId: 'server-id' } : {}) },
+          saveCapture.capture.intentDigest
+        )
+      if (
+        saveCapture?.token.isCreate &&
+        saveTerminal?.outcome === 'success' &&
+        saveTerminal.application !== 'none'
+      )
+        assert.equal(
+          dv.bindCreatedResourceIdentity(saveCapture.token, 'server-id'),
+          true,
+          'SYNC_CREATE_IDENTITY_BIND'
+        )
+    }
+    if (scenario?.owner === 'replaced') {
+      dv.invalidateQuerySingleSelectSession()
+      dv.updateCurDvInfo({
+        ...clone(dv.dvInfo),
+        id: null,
+        name: 'replacement',
+        dataState: 'prepare'
+      })
+      dv.canvasViewInfo = {
+        replacement: { id: 'replacement', customFilter: { logic: 'and', items: [] } }
+      }
+      dv.setComponentData([])
+      assert.equal(
+        dv.beginQuerySingleSelectSession({
+          resourceId: null,
+          isTemplate: false,
+          createInitCompleted: true,
+          rootEmpty: true
+        }).ok,
+        true,
+        'REPLACEMENT_AFTER_SAVE'
+      )
+    }
+    eventAfter = saveFacts(local)
+    ownerAfterEvent = clone(dv.querySingleSelectLifecycleState())
+    observations.event_current_document = clone(dv.canvasViewInfo)
+    observations.event_owner = ownerAfterEvent
+    observations.event_save_facts = eventAfter
+    eventDone = true
+  }
+  try {
+    const noop = trace.variant_id === 'snapshot-noop' || trace.variant_id === 'mark-noop'
+    const hook = trace.parameters.hook
+    const actionTrace = []
+    const installHook = context => {
+      const { api, dv, port } = context.store
+      const external = () => {
+        if (!armed || eventDone) return
+        eventDone = true
+        dv.markQuerySingleSelectDocumentEdited()
+        externalMarks++
+      }
+      if (hook?.startsWith('pinia-')) {
+        unwatch = dv.$onAction(({ name, args, after }) => {
+          if (name !== 'markQuerySingleSelectDocumentEdited' || !armed) return
+          actionTrace.push({
+            hook,
+            registration_order: trace.parameters.registration_order,
+            args: args.length,
+            event: 'start'
+          })
+          if (hook === 'pinia-before-action') external()
+          else
+            after(() => {
+              actionTrace.push({ hook, event: 'after' })
+              external()
+            })
+        })
+      } else if (hook) {
+        const reader =
+          hook === 'wrapper-context-watcher'
+            ? () => port.context
+            : hook === 'ui-target-watcher'
+            ? () => dv.curComponent
+            : () => context.canonical
+        unwatch = api.watch(reader, external, { deep: true, flush: 'sync' })
+      }
+    }
+    harness = await createWrapperHarness(fixture, {
+      beforeMount:
+        trace.parameters.registration_order === 'external-first' ? installHook : undefined,
+      afterMount: trace.parameters.registration_order === 'external-last' ? installHook : undefined,
+      onWrite(site, stage, context) {
+        if (!armed) return
+        if (
+          forwardFailed &&
+          trace.parameters.failure === 'compensation-persistent' &&
+          site === writeFault &&
+          stage === 'before'
+        ) {
+          injection.compensation_hits++
+          fault('compensation-' + site)
+        }
+        if (hook && !eventDone && site === 'W18' && stage === 'before') {
+          if (hook === 'wrapper-context-watcher')
+            context.store.port.context.filter.push({ event: 'external-context' })
+          if (hook === 'ui-target-watcher') context.store.dv.curComponent.externalTargetEvent = true
+        }
+        if (
+          eventSite === site &&
+          stage === (scenario && !scenario.document_changed ? 'before' : 'after') &&
+          !eventDone
+        )
+          try {
+            performEvent(
+              context,
+              trace.parameters.event ||
+                (scenario?.save_state === 'pending' ? 'capture-new-pending' : 'document-save')
+            )
+          } catch (error) {
+            eventError = error
+            throw error
+          }
+        if (
+          !noop &&
+          site === mainFaultSite &&
+          stage === (scenario && !scenario.document_changed ? 'before' : 'after')
+        ) {
+          forwardFailed = true
+          fault(site)
+        }
+      }
+    })
+    if (fixture.save_setup.kind === 'update') {
+      const init = harness.api.canvasSaveWithCompletion(null, () => {
+        return undefined
+      })
+      await init.publicCompletion
+      await init.terminal
+      if (fixture.initial_owner.dirty && !harness.dv.querySingleSelectLifecycleState().dirty)
+        harness.dv.markQuerySingleSelectDocumentEdited()
+      assert.equal(
+        harness.dv.querySingleSelectLifecycleState().dirty,
+        fixture.initial_owner.dirty,
+        'UPDATE_FIXTURE_DIRTY'
+      )
+    }
+    if (trace.case_id === 'S049-OWNER-PENDING-SAVE') {
+      saveGate = deferred()
+      const request = harness.port.request
+      let sent = false
+      harness.port.request = value => {
+        if (value.url.endsWith('/saveCanvas') || value.url.endsWith('/updateCanvas')) {
+          sent = true
+          asyncSavePayload = clone(value.data)
+          return saveGate.promise
+        }
+        return request(value)
+      }
+      pendingSave = harness.api.canvasSaveWithCompletion(null, () => {
+        return undefined
+      })
+      for (let count = 0; count < 20 && !sent; count++) await drain(harness.api)
+      assert.equal(sent, true, 'PENDING_SAVE_REQUEST_NOT_SENT')
+    }
+    const before = harness.capture(),
+      factsBefore = saveFacts(harness)
+    armed = true
+    await harness.run()
+    await drain(harness.api)
+    const after = harness.capture(),
+      factsAfter = saveFacts(harness)
+    observations.before_owner = before.owner
+    observations.after_owner = after.owner
+    observations.forward_writes = clone(harness.writes)
+    observations.initial_save_evidence = harness.port.initialSaveEvidence || null
+    observations.action_watch_order = actionTrace
+    observations.settlements = harness.settlements
+    observations.before_save_facts = factsBefore
+    observations.after_save_facts = factsAfter
+    if (eventError) throw eventError
+    if (scenario) {
+      assert.equal(eventDone, true, 'COMPENSATION_SAVE_EVENT_NOT_REACHED')
+      const replaced = scenario.owner === 'replaced'
+      const generationDelta =
+        (after.owner.editGeneration ?? 0) - (ownerAfterEvent.editGeneration ?? 0)
+      check('compensation_edit_count', generationDelta, trace.expected.compensation_edit_count)
+      check(
+        'generation_delta_at_compensation',
+        generationDelta,
+        trace.expected.generation_delta_at_compensation
+      )
+      check(
+        'dirty_after_compensation',
+        after.owner.dirty,
+        trace.expected.dirty_after_compensation === 'equal_current_owner_before_compensation'
+          ? ownerAfterEvent.dirty
+          : trace.expected.dirty_after_compensation
+      )
+      check(
+        'new_owner_unchanged',
+        replaced && same(after.owner, ownerAfterEvent),
+        trace.expected.new_owner_unchanged
+      )
+      check(
+        'save_facts_preserved',
+        same(factsAfter, eventAfter),
+        trace.expected.save_facts_preserved
+      )
+      const pure = harness.api.captureSave(captureInput(harness))
+      assert.equal(pure.ok, true, 'PURE_DIGEST_CAPTURE_FAILED')
+      const comparison = replaced
+        ? 'new_owner_separate'
+        : same(pure.value.payload.canvasViewInfo, saveCapture.capture.payload.canvasViewInfo)
+        ? 'equal'
+        : 'different'
+      check('capture_vs_current', comparison, trace.expected.capture_vs_current)
+      if (scenario.order.includes('after-compensation')) {
+        saveTerminal = harness.dv.settleQuerySingleSelectSave(
+          saveCapture.token,
+          { status: 'success', ...(saveCapture.token.isCreate ? { resourceId: 'server-id' } : {}) },
+          pure.value.intentDigest
+        )
+        check(
+          'post_compensation_ack_application',
+          saveTerminal.application,
+          trace.expected.post_compensation_ack_application
+        )
+      }
+      observations.captured_payload = saveCapture?.capture.payload
+      observations.current_document = clone(harness.dv.canvasViewInfo)
+      observations.save_terminal = saveTerminal
+    } else if (noop) {
+      if (trace.variant_id === 'snapshot-noop') {
+        check(
+          'write_counts',
+          Object.fromEntries(
+            ['W18', 'W19', 'W20'].map(site => [
+              site,
+              harness.writes.filter(write => write.site === site).length
+            ])
+          ),
+          trace.expected.write_counts
+        )
+        check(
+          'owner_and_snapshot_cache',
+          same(before.owner, after.owner) &&
+            same(before.cache, after.cache) &&
+            before.times === after.times,
+          true
+        )
+        check('injected_fault_hits', injection.hit_count, 0)
+        check('otherwise_eligible_adoption', harness.settlements[0]?.ok, true)
+      } else {
+        check(
+          'owner_write_counts',
+          {
+            editGeneration: (after.owner.editGeneration ?? 0) - (before.owner.editGeneration ?? 0),
+            dirty: before.owner.dirty === after.owner.dirty ? 0 : 1
+          },
+          trace.expected.owner_write_counts
+        )
+        check(
+          'snapshot_cache_delta',
+          after.times - before.times,
+          trace.expected.snapshot_cache_delta
+        )
+        check(
+          'mark_result',
+          harness.dv.markQuerySingleSelectDocumentEdited(),
+          trace.expected.mark_result
+        )
+      }
+    } else if (trace.case_id === 'S049-OWNER-PENDING-SAVE') {
+      saveGate.resolve({ data: trace.parameters.method === 'create' ? 'server-id' : { status: 2 } })
+      await pendingSave.publicCompletion
+      saveTerminal = await pendingSave.terminal
+      check('save_outcome', saveTerminal.remote, trace.expected.save_outcome)
+      check(
+        'pending',
+        harness.dv.querySingleSelectLifecycleState().pending.length,
+        trace.expected.pending
+      )
+      check(
+        'owner_and_snapshot_after_rollback',
+        same(before.canonical, after.canonical) && before.times === after.times,
+        true
+      )
+      const currentCapture = harness.api.captureSave(captureInput(harness))
+      const currentMatchesSent =
+        currentCapture.ok &&
+        same(currentCapture.value.payload.canvasViewInfo, asyncSavePayload.canvasViewInfo)
+      observations.current_intent_matches_sent_document = currentMatchesSent
+      check(
+        'clean_if_same_intent',
+        !currentMatchesSent || harness.dv.querySingleSelectLifecycleState().dirty === false,
+        true
+      )
+      observations.save_payload = asyncSavePayload
+      observations.save_terminal = saveTerminal
+    } else if (
+      trace.case_id === 'S049-OWNER-CLEAN' ||
+      trace.case_id === 'S049-OWNER-DIRTY' ||
+      trace.case_id === 'S049-OWNER-UNMANAGED'
+    ) {
+      check('owner_state', same(before.owner, after.owner), true)
+      check('snapshot', same(before.cache, after.cache) && before.times === after.times, true)
+      check(
+        'new_checkpoint_serialized',
+        Object.keys(after.canonical).some(key => /checkpoint|rollback/i.test(key)),
+        false
+      )
+      if (trace.expected.existing_no_argument_mark_behavior) {
+        const probeArmed = armed
+        armed = false
+        const probeBefore = harness.dv.querySingleSelectLifecycleState()
+        const marked = harness.dv.markQuerySingleSelectDocumentEdited()
+        const probeAfter = harness.dv.querySingleSelectLifecycleState()
+        const expected = fixture.initial_owner.saveActive
+        check(
+          'existing_no_argument_mark_behavior',
+          marked === expected &&
+            (probeAfter.editGeneration ?? 0) - (probeBefore.editGeneration ?? 0) ===
+              (expected ? 1 : 0) &&
+            (expected ? probeAfter.dirty === true : probeAfter.dirty === probeBefore.dirty),
+          true
+        )
+        armed = probeArmed
+        observations.no_argument_mark_probe = {
+          before: probeBefore,
+          result: marked,
+          after: probeAfter
+        }
+      }
+    } else {
+      check(
+        'result',
+        harness.settlements[0],
+        trace.expected.result || { ok: false, reason: 'paste_failed' }
+      )
+      const restored =
+        same(before.canonical, after.canonical) &&
+        same(before.data, after.data) &&
+        same(before.cache, after.cache)
+      const sameCurrentOwner = !ownerAfterEvent || after.owner.epoch === ownerAfterEvent.epoch
+      const saveFactsChanged = eventAfter && !same(eventAfter, factsBefore)
+      const replacedOwner = ownerAfterEvent && ownerAfterEvent.epoch !== before.owner.epoch
+      const expectedGeneration = replacedOwner
+        ? ownerAfterEvent.editGeneration ?? 0
+        : saveFactsChanged
+        ? (ownerAfterEvent.editGeneration ?? 0) + 1
+        : (before.owner.editGeneration ?? 0) + externalMarks
+      const expectedDirty = replacedOwner
+        ? ownerAfterEvent.dirty
+        : saveFactsChanged
+        ? true
+        : externalMarks > 0
+        ? true
+        : before.owner.dirty
+      const ownerRestored =
+        sameCurrentOwner &&
+        (after.owner.editGeneration ?? 0) === expectedGeneration &&
+        after.owner.dirty === expectedDirty
+      if (eventAfter || hook) check('applicable_owner_policy', ownerRestored, true)
+      const slotRestored = {
+        W01:
+          same(before.canonical.customFilter, after.canonical.customFilter) &&
+          before.filterRef === after.filterRef,
+        W02: harness.children.every(child => !child.isCurrent?.()),
+        W03: same(before.chartExt, after.chartExt) && before.chartExtRef === after.chartExtRef,
+        W04: same(before.last, after.last) && before.lastTargetRef === after.lastTargetRef,
+        W05: same(before.data, after.data) && before.dataTargetRef === after.dataTargetRef,
+        W06:
+          same(before.canonical.calParams, after.canonical.calParams) &&
+          before.calParamsRef === after.calParamsRef,
+        W07:
+          same(before.drillFilters, after.drillFilters) &&
+          before.drillFiltersRef === after.drillFiltersRef,
+        W08:
+          same(before.canonical.curFields, after.canonical.curFields) &&
+          before.fieldsRef === after.fieldsRef,
+        W09: before.element.propValue.innerType === after.element.propValue.innerType,
+        W10: before.element.propValue.render === after.element.propValue.render,
+        W11:
+          same(before.canonical.curFields, after.canonical.curFields) &&
+          before.fieldsRef === after.fieldsRef,
+        W12: same(before.origin, after.origin) && before.originTargetRef === after.originTargetRef,
+        W13: same(before.pure, after.pure) && before.pureTargetRef === after.pureTargetRef,
+        W14:
+          same(before.canonical.pageInfo, after.canonical.pageInfo) &&
+          before.pageInfoRef === after.pageInfoRef,
+        W15: before.instanceTargetRef === after.instanceTargetRef,
+        W16: before.activeKey === after.activeKey,
+        W17: before.activeRef === after.activeRef,
+        W18: ownerRestored,
+        W19: same(before.cache, after.cache) && before.calcRef === after.calcRef,
+        W20: before.times === after.times,
+        W21: harness.state.pasteOperation === null,
+        W22: before.nodes === after.nodes
+      }
+      const otherSlots = [...new Set(harness.writes.map(write => write.site))].filter(
+        site => site !== writeFault && !(trace.parameters.event === 'same-field' && site === 'W01')
+      )
+      assert.ok(
+        otherSlots.every(site => Object.hasOwn(slotRestored, site)),
+        'UNMAPPED_REAL_WRITE_SITE'
+      )
+      observations.restoration_by_slot = slotRestored
+      observations.other_owned_slots = otherSlots
+      check(
+        'other_compensations_continue',
+        otherSlots.every(site => slotRestored[site]),
+        trace.expected.other_compensations_continue ?? true
+      )
+      check(
+        'compensation_per_owned_slot_max',
+        harness.writes.every(write => !write.compensation || write.attempt <= 1),
+        true
+      )
+      if (eventAfter) check('save_facts', same(factsAfter, eventAfter), true)
+      if (trace.parameters.event === 'same-field')
+        check('external_fields', harness.canonical.customFilter.external, 'foreign-filter')
+      if (trace.parameters.event === 'style-edit')
+        check('external_fields', harness.canonical.externalStyle, 'foreign')
+      if (hook) {
+        check(
+          'own_token_consumptions',
+          harness.markCalls.filter(call => call.args.length > 0 && call.result === true).length,
+          trace.expected.own_token_consumptions
+        )
+        check('external_noarg_marks', externalMarks, trace.expected.external_noarg_marks)
+        check(
+          'external_generation_preserved',
+          (after.owner.editGeneration ?? 0) >= (before.owner.editGeneration ?? 0) + externalMarks,
+          true
+        )
+      }
+      observations.restoration_observed = restored
+      if (trace.case_id === 'S049-OWNER-FOREIGN-EDIT')
+        check('restored', restored, trace.expected.restored)
+
+      observations.compensation_fault_reachable = injection.compensation_hits > 0
+      observations.secondary_fault_coverage = injection.compensation_hits
+        ? 'injected'
+        : 'not_reached_after_forward_failure_no_recovery_observed'
+      observations.mark_call_arguments = harness.markCalls
+    }
+    if (!noop && injection.hit_count === 0)
+      throw Error('OWNER_FORWARD_FAULT_NOT_REACHED:' + trace.id)
+    result = {
+      observations,
+      violations,
+      injection,
+      source_refs: harness.source_refs,
+      instrumentation: harness.instrumentation.anchors,
+      renderer_observations: [...harness.oldChildren, ...harness.children].map(
+        rendererObservations
+      ),
+      initial_hydration: harness.initialHydration
+    }
+  } catch (error) {
+    primary = error
+  } finally {
+    armed = false
+    unwatch?.()
+    if (saveGate) saveGate.resolve({ data: { status: 2 } })
+    if (pendingSave) {
+      try {
+        await pendingSave.terminal
+      } catch {}
+    }
+    if (harness) {
+      try {
+        await harness.cleanup(primary)
+      } catch (error) {
+        primary = error
+      }
+    }
+  }
+  if (primary) throw primary
+  result.cleanup = harness.scope.report
+  return result
+}
+
+async function runPostAdoptTrace(trace, fixture) {
+  const observations = {},
+    violations = [],
+    reports = []
+  const injection = { planned: trace.parameters, hit_count: 0, sites: [] }
+  const check = (predicate, actual, expected) => {
+    observations[predicate] = actual
+    if (!same(actual, expected)) violations.push({ predicate, actual, expected })
+  }
+  let harness,
+    primary,
+    result,
+    armed = false,
+    reporterCalls = 0
+  const warn = console.warn,
+    error = console.error
+  const failure = site => {
+    injection.hit_count++
+    injection.sites.push(site)
+    throw Error('CONTROLLED_POST_ADOPT:' + site)
+  }
+  console.warn = console.error = (...values) => {
+    reporterCalls++
+    reports.push(values.map(value => String(value)))
+    if (trace.variant_id === 'error-reporter') throw Error('CONTROLLED_REPORTER_FAILURE')
+  }
+  try {
+    const failedIndex = { 'old-first': 0, 'old-middle': 1, 'old-last': 2, 'error-reporter': 0 }[
+      trace.variant_id
+    ]
+    harness = await createWrapperHarness(fixture, {
+      oldCount: 3,
+      onOldDispose(index) {
+        if (armed && index === failedIndex) failure('old-dispose-' + index)
+      }
+    })
+    const event =
+      trace.variant_id === 'rich-fields-event'
+        ? 'initCurFields-' + fixture.target_id
+        : 'chart-data-change'
+    if (['chart-data-event', 'rich-fields-event'].includes(trace.variant_id))
+      harness.port.emitter.on(event, () => failure(event))
+    armed = true
+    await harness.run()
+    await drain(harness.api)
+    check('request_result', harness.settlements[0], trace.expected.request_result)
+    check('settlements', harness.settlements.length, trace.expected.settlements)
+    check(
+      'active_state',
+      same(harness.canonical.customFilter, fixture.copied_filter) &&
+        harness.candidate?.binding.current.value.view === harness.canonical,
+      true
+    )
+    check(
+      'all_old_nodes_attempted',
+      new Set(harness.oldDisposals).size === 3,
+      trace.expected.all_old_nodes_attempted
+    )
+    check(
+      'active_candidate_disposed',
+      harness.children.some(child => (child.handleDisposals || 0) > 0),
+      trace.expected.active_candidate_disposed
+    )
+    check(
+      'cleanup_errors_reported_without_sensitive_data',
+      reports.length > 0 && reports.every(values => !JSON.stringify(values).includes('北京')),
+      true
+    )
+    check('error_reporter_escape', false, trace.expected.error_reporter_escape)
+    check('busy', harness.state.pasteOperation !== null, trace.expected.busy)
+    assert.ok(injection.hit_count > 0, 'POST_ADOPT_FAULT_NOT_REACHED')
+    observations.old_dispose_attempts = harness.oldDisposals
+    observations.raw_resolve_attempts = harness.rawSettlements
+    observations.reporter_calls = reporterCalls
+    observations.reports = reports
+    result = {
+      observations,
+      violations,
+      injection,
+      source_refs: harness.source_refs,
+      renderer_observations: [...harness.oldChildren, ...harness.children].map(
+        rendererObservations
+      ),
+      initial_hydration: harness.initialHydration
+    }
+  } catch (error) {
+    primary = error
+  } finally {
+    armed = false
+    console.warn = warn
+    console.error = error
+    if (harness) {
+      try {
+        await harness.cleanup(primary)
+      } catch (error) {
+        primary = error
+      }
+    }
+  }
+  if (primary) throw primary
+  result.cleanup = harness.scope.report
+  return result
+}
+
+async function runCapabilityTrace(trace, fixture) {
+  if (trace.case_id === 'S049-CAPABILITY-TIMEOUT') return runTimeoutTrace(trace, fixture)
+  let harness, primary, result, control
+  const observations = {},
+    violations = [],
+    injection = { planned: trace.parameters, hit_count: 0, sites: [] }
+  const check = (predicate, actual, expected) => {
+    observations[predicate] = actual
+    if (!same(actual, expected)) violations.push({ predicate, actual, expected })
+  }
+  try {
+    harness = await createWrapperHarness(fixture, {
+      readyTransform(ready) {
+        if (trace.variant_id === 'metadata-mismatch' && ready.ok) {
+          injection.hit_count++
+          injection.sites.push('real-ready-metadata')
+          ready.handle.metadata = { kind: 'wrong' }
+        }
+        return ready
+      }
+    })
+    if (trace.case_id === 'S049-CAPABILITY-DEV-PERMISSION') {
+      const saved = harness.api.canvasSaveWithCompletion(null, () => {
+        return undefined
+      })
+      await saved.publicCompletion
+      await saved.terminal
+      const app = rendererHost(harness.api).createApp({
+        setup() {
+          control = harness.api.useChartFilterCopyMvp(harness.api.ref(harness.canonical))
+          return () => harness.api.h('div')
+        }
+      })
+      harness.scope.mount(app, { children: [] })
+      Object.assign(control.permissions, fixture.environment.permissions)
+      await drain(harness.api)
+      harness.api.copyMvpChartFilter(
+        {
+          tableId: fixture.dataset_id,
+          fields: fixture.fields,
+          fieldsReady: true,
+          tree: fixture.copied_filter
+        },
+        true,
+        'allow'
+      )
+      await control.paste()
+      await drain(harness.api)
+      const expected =
+        fixture.environment.DEV &&
+        fixture.environment.flag === 'true' &&
+        Object.values(fixture.environment.permissions).every(value => value === 'allow')
+          ? 1
+          : 0
+      check('actual_dispatch_count', harness.queries.length, expected)
+      check(
+        'enabled_matches_fixture',
+        control.enabled,
+        fixture.environment.DEV && fixture.environment.flag === 'true'
+      )
+      observations.permissions = { ...control.permissions }
+      observations.ui_status = control.status.value
+      observations.paste_reason = control.pasteReason.value
+      observations.production_permission_service_calls = harness.port.requests.filter(request =>
+        /permission/.test(request.url)
+      ).length
+      harness.port.route.path = '/closed'
+    } else {
+      await harness.run()
+      await drain(harness.api)
+      const input = harness.queries[0]?.input
+      const envelope = harness.children[0]?.observations.prepare_inputs?.at(-1)?.input
+      switch (trace.variant_id) {
+        case 'static-picture':
+          check(
+            'static_picture_queries',
+            harness.queries.length,
+            trace.expected.static_picture_queries
+          )
+          break
+        case 'threshold-picture':
+          check(
+            'threshold_picture_wire',
+            Object.fromEntries(['type', 'render', 'resultCount'].map(key => [key, input?.[key]])),
+            trace.expected.threshold_picture_wire
+          )
+          check(
+            'picture_response_restored_type',
+            envelope?.response?.type + '/' + envelope?.response?.render,
+            trace.expected.picture_response_restored_type
+          )
+          break
+        case 'rich-normal':
+          check(
+            'rich_without_compare',
+            { resultCount: input?.resultCount, resultMode: input?.resultMode },
+            trace.expected.rich_without_compare
+          )
+          break
+        case 'rich-compare':
+          check('rich_compare_original_result_mode', input?.resultMode, fixture.chart.resultMode)
+          break
+        case 's2-general':
+          check(
+            's2_general_page_default',
+            input?.chartExtRequest.pageSize,
+            trace.expected.s2_general_page_default
+          )
+          break
+        case 's2-non-general':
+          check(
+            'non_general_has_page_size',
+            Object.hasOwn(input?.chartExtRequest || {}, 'pageSize'),
+            false
+          )
+          break
+        case 'calParams-falsy':
+          check(
+            'falsy_parameter_uses_server',
+            harness.canonical.calParams.find(item => item.id === 'p')?.value,
+            'server'
+          )
+          break
+        case 'metadata-mismatch':
+          check(
+            'metadata_mismatch_refused',
+            harness.settlements[0]?.reason,
+            'paste_response_invalid'
+          )
+          break
+        default:
+          throw Error('UNKNOWN_QUERY_ADAPTER_TRACE')
+      }
+      observations.actual_query = input
+      observations.actual_prepare = envelope
+      observations.settlements = harness.settlements
+      observations.canonical = clone(harness.canonical)
+    }
+    result = {
+      observations,
+      violations,
+      injection,
+      source_refs: harness.source_refs,
+      renderer_observations: [...harness.oldChildren, ...harness.children].map(
+        rendererObservations
+      ),
+      initial_hydration: harness.initialHydration
+    }
+  } catch (error) {
+    primary = error
+  } finally {
+    if (harness) {
+      try {
+        await harness.cleanup(primary)
+      } catch (error) {
+        primary = error
+      }
+    }
+  }
+  if (primary) throw primary
+  result.cleanup = harness.scope.report
+  return result
+}
+
+async function runContaminationTrace(trace) {
+  const { runNegativeProbe } = await import('./check-harness.mjs')
+  const child = await runNegativeProbe(trace.variant_id)
+  const detected = child.exit === 1 && child.report.error_code === 'ERR_ASSERTION'
+  return {
+    observations: {
+      child_exit: child.exit,
+      report: child.report,
+      observer_detected_contamination: detected
+    },
+    violations: detected
+      ? []
+      : [
+          {
+            predicate: 'injected_request_store_snapshot_writes_rejected',
+            expected: true,
+            actual: false
+          }
+        ],
+    injection: { planned: trace.variant_id, hit_count: 1, sites: [trace.variant_id] },
+    cleanup: child.report.cleanup,
+    source_refs: child.report.source_refs
+  }
+}
+
+async function runTimeoutTrace(trace, fixture) {
+  let harness,
+    primary,
+    result,
+    queryResponse,
+    heldReady,
+    lateDisposals = 0
+  const release = deferred(),
+    seen = new WeakSet()
+  const observations = {},
+    violations = [],
+    injection = { planned: trace.parameters, hit_count: 0, sites: [] }
+  const check = (predicate, actual, expected) => {
+    observations[predicate] = actual
+    if (!same(actual, expected)) violations.push({ predicate, actual, expected })
+  }
+  const layer = trace.parameters.timer_layer
+  const clockScale = fixture.library === 's2' ? 0.1 : 0.01
+  const stall = { g2: 'draw', s2: 'layout', 'rich-text': 'editor', 'picture-group': 'image' }[
+    fixture.library
+  ]
+  try {
+    harness = await createWrapperHarness(fixture, {
+      clockScale,
+      rendererOptions: {
+        clockScale,
+        stall: layer === 'component' ? stall : undefined,
+        manualReady:
+          ['component', 'bridge'].includes(layer) && ['l7', 'l7plot'].includes(fixture.library),
+        ...(layer === 'component' && fixture.library === 'picture-group'
+          ? { historicalFixture: 'picture-on' }
+          : {})
+      },
+      query(input, response) {
+        if (layer !== 'request') return { ok: true, value: response }
+        queryResponse = response
+        injection.hit_count++
+        injection.sites.push('query-response-held')
+        return release.promise.then(() => ({ ok: true, value: response }))
+      },
+      onActualChild(instance) {
+        if (layer !== 'renderer' || seen.has(instance)) return
+        seen.add(instance)
+        const prepare = instance.prepareFilterPaste.bind(instance)
+        instance.prepareFilterPaste = (...args) =>
+          prepare(...args).then(ready => {
+            heldReady = ready
+            injection.hit_count++
+            injection.sites.push('actual-prepared-result-held')
+            if (ready.ok) {
+              const dispose = ready.handle.dispose.bind(ready.handle)
+              ready.handle.dispose = () => {
+                lateDisposals++
+                return dispose()
+              }
+            }
+            return release.promise.then(() => ready)
+          })
+      }
+    })
+    const before = harness.capture()
+    await harness.run()
+    if (['component', 'bridge'].includes(layer)) {
+      injection.hit_count++
+      injection.sites.push('SDK-stall-' + (stall || 'map-ready'))
+    }
+    release.resolve()
+    harness.children.forEach(child => child.releaseDraw?.())
+    await drain(harness.api)
+    const after = harness.capture()
+    const schedules = [
+      ...harness.timerSchedule,
+      ...harness.children.flatMap(child => child.observations.timer_schedule_ms || [])
+    ]
+    observations.runtime_timer_schedule_ms = schedules
+    observations.actual_settlements = harness.settlements
+    observations.held_ready = heldReady?.ok ?? null
+    observations.late_disposals = lateDisposals
+    observations.clock_scale = clockScale
+    observations.wall_clock_timing_claim = false
+    assert.ok(
+      schedules.includes(trace.parameters.deadline_ms),
+      'TIMEOUT_DEADLINE_NOT_SCHEDULED:' + trace.id
+    )
+    if (layer === 'renderer') assert.equal(heldReady?.ok, true, 'TIMEOUT_READY_HOLD_NOT_REACHED')
+    check(
+      'configured_deadline_ms',
+      trace.parameters.deadline_ms,
+      schedules.find(value => value === trace.parameters.deadline_ms)
+    )
+    check(
+      'late_publish',
+      !same(before.canonical.customFilter, after.canonical.customFilter),
+      trace.expected.late_publish
+    )
+    if (layer === 'request')
+      check('request_timeout_result', harness.settlements[0]?.reason, 'paste_timeout')
+    if (['l7', 'l7plot'].includes(fixture.library)) {
+      const count = harness.queries.length
+      harness.oldChildren[0].mapStore.mapKeyLoaded = false
+      harness.oldChildren[0].mapStore.mapCache = {}
+      await harness.run()
+      check(
+        'map_not_prewarmed_query_count',
+        harness.queries.length - count,
+        trace.expected.map_not_prewarmed_query_count
+      )
+      observations.infrastructure_loss_event =
+        'actual SDK mapStore.mapKeyLoaded=false after initial fixture readback'
+    }
+    result = {
+      observations,
+      violations,
+      injection,
+      source_refs: harness.source_refs,
+      renderer_observations: [...harness.oldChildren, ...harness.children].map(
+        rendererObservations
+      ),
+      initial_hydration: harness.initialHydration
+    }
+  } catch (error) {
+    primary = error
+  } finally {
+    release.resolve()
+    harness?.children.forEach(child => child.releaseDraw?.())
+    if (harness) {
+      try {
+        await harness.cleanup(primary)
+      } catch (error) {
+        primary = error
+      }
+    }
+  }
+  if (primary) throw primary
+  result.cleanup = harness.scope.report
+  return result
+}

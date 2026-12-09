@@ -1,3 +1,4 @@
+import { cloneJson } from './query-json-data'
 import { prepareQuerySingleSelectCarrier } from './query-single-select-carrier'
 
 type FailureStage = 'ENVELOPE' | 'QCARRIER' | 'PLAN' | 'DIRECTORY'
@@ -50,15 +51,6 @@ const exactKeys = (value: JsonRecord, keys: readonly string[]) => {
 }
 const isId = (value: unknown): value is string =>
   typeof value === 'string' && value.length > 0 && !value.includes('--')
-const cloneJson = <T>(value: T): T => {
-  if (Array.isArray(value)) return value.map(item => cloneJson(item)) as T
-  if (isRecord(value)) {
-    const copy: JsonRecord = {}
-    Object.entries(value).forEach(([key, item]) => (copy[key] = cloneJson(item)))
-    return copy as T
-  }
-  return value
-}
 
 export const rebuildSingleSelectTarget = (input: unknown) => {
   if (!isRecord(input) || !isJsonValue(input)) return fail('ENVELOPE', 'INVALID_INPUT')

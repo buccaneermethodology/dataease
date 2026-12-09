@@ -1,0 +1,548 @@
+{
+  "schema_version": "s049_implementation_delta_findings_v1",
+  "card_sha256": "af90705a696593dcc14c928d81e89b5d9b829b5ac740994a46ced30aed8fa8f3",
+  "reviewed_at": "2026-11-17T11:11:12.094138+00:00",
+  "verdict": "requires_repair",
+  "blocking_count": 1,
+  "nonblocking_count": 0,
+  "questions": [],
+  "findings": [
+    {
+      "id": "S049-IMPL-r002-F01",
+      "priority": "P2",
+      "blocking": true,
+      "classification": "current_contract_test_observation_false_positive",
+      "title": "动态map SDK职责缺失component祖先报告仍被C2观察判通过",
+      "source_locations": [
+        {
+          "path": "core/core-frontend/tests/quality/s049-paste-reliability/resource-harness.mjs",
+          "sha256": "69dd77a7b55a69390c9b12603b9ee30e55198cc1b119f9cd24965dfceb5d14c2",
+          "lines": [
+            2850,
+            2886
+          ],
+          "cause": "componentHistory/Owners为空时fallback至mapReaders，timer+SDK报告被放入owner_reports，缺少实际component合并来源。"
+        },
+        {
+          "path": "core/core-frontend/tests/quality/s049-paste-reliability/observation-evidence.mjs",
+          "sha256": "f3afbef2f851a961607ebe4fdf9ce09f3553376cfacd509aea9eeee6a7a54325",
+          "lines": [
+            859,
+            895
+          ],
+          "cause": "component_parent_scope_identities.some对空数组不拒绝，owner_reports单个匹配便视为父复合report。"
+        }
+      ],
+      "evidence": {
+        "durable_finding": {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/validation-implementation-r002/blocker-F01-r001.json",
+          "sha256": "42f4d2fbfbb1e8617757523a3e97ec31dd6e183cac2ffef075304e6a71dc2e08"
+        },
+        "minimum_counterexample": {
+          "environment": "Validation自有固定隔离树，仅复用既有node_modules，全部live生产/tests只读。",
+          "mutation_path": "core/core-frontend/src/views/chart/components/views/components/ChartComponentG2Plot.vue",
+          "production_original_sha256": "a46fb97553373040382521f8d41a1101a946a4e7e598f7a5dbc9876b9899163f",
+          "single_exact_mutation": {
+            "find": "reports.push(...mapRefreshReports)",
+            "occurrences": 1,
+            "replace": "/* independent negative control removes component map reader adoption */"
+          },
+          "mutated_source_sha256": "cc720a4d3deffe0ad5e9729af5c443bfb54f29854a546133ab18ae80a49f4be3",
+          "argv": [
+            "node",
+            "tests/quality/s049-paste-reliability/check.mjs",
+            "--trace",
+            "S049-REGRESSION-RESOURCE-HISTORY/C2-RD-THROW-01-unmount_then_handle_dispose/persistent-local-before-invoke"
+          ],
+          "cwd": "独立冻结树/core/core-frontend",
+          "expected": "缺失原component合并报告的动态map SDK职责不能判已验证，应非通过或明确observation_gap，保留正常r008真实component链正例。",
+          "actual_exit": 0,
+          "actual_contract": "valid",
+          "actual_execution": "ok",
+          "actual_behavior": "pass",
+          "actual_violations": [],
+          "actual_binding": {
+            "scope_identity": 6,
+            "item_id": "chart:map-refresh:1:sdk",
+            "ownership_edges": [
+              {
+                "parent_scope_identity": 5,
+                "child_scope_identity": 6,
+                "actual_weakmap_owner": true,
+                "parent_report": {
+                  "liveness": "invalidated",
+                  "terminal": true,
+                  "inProgress": false,
+                  "items": [
+                    {
+                      "id": "chart:map-refresh:l7-delay",
+                      "attempts": 1,
+                      "callEntered": false,
+                      "completion": "released"
+                    }
+                  ]
+                },
+                "component_parent_scope_identities": []
+              }
+            ],
+            "selected_report_entry": "真实父scope及实际子scope对象关系的复合report",
+            "selected_report_item_count": 2,
+            "other_items_attempted": true,
+            "selected_report_items": [
+              {
+                "id": "chart:map-refresh:l7-delay",
+                "attempts": 1,
+                "callEntered": false,
+                "completion": "released"
+              },
+              {
+                "id": "chart:map-refresh:1:sdk",
+                "attempts": 2,
+                "callEntered": false,
+                "completion": "exhausted",
+                "firstErrorCode": "cleanup_failed",
+                "errorCode": "cleanup_failed"
+              }
+            ]
+          },
+          "stdout_sha256": "094b8632e20c77944ab3a1d29d3b3ca78b0be6d8bab6830a7aff0077106db7b0",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "restored_in_finally": true,
+          "restored_source_matches_fixed_r008": true,
+          "single_trace_family_policy_unobserved": 6,
+          "family_coverage_claim": "单trace只承担该反例，原family政策不得从该exit0推定完成。"
+        },
+        "impact": "故意删掉component对普通map SDK报告的吸收后，SDK scope首错/终态没有进入实际component dispose报告，观察器用更低层timer+SDK报告代替并通过原all_other_cleanup_attempted。当前正常r008实际祖先链存在，生产F01修复本身仍获有界支持。"
+      },
+      "minimum_repair": [
+        "仅对实际动态chart:map-refresh:<seq>:sdk职责强制非空且唯一的component祖先链和真实reader合并来源。",
+        "缺component parent时保留不可观察/失败，不允许mapReader直读fallback承担component完整报告结论。",
+        "增加本真实生产坏实现删除reports.push的负控，以及空component父集合/缺原reader吸收的观察字段负控。",
+        "保留非map职责及原G2/strict map bridge合法scope路径，原expected/cases/registry/clock/runner和分母保持。"
+      ],
+      "verification_required": [
+        "健康r008实际component父1→refresh父5→SDK child6正例通过",
+        "上述单处坏实现变异被拒绝或明确observation_gap",
+        "原3真实callback/12负控与新增负控、C2 family90/原86映射/U0224/harness8/SDK24同源通过",
+        "root后续正常54和733/147及最终绑定使用修复后测试身份重新核验"
+      ],
+      "scope_delta": []
+    }
+  ],
+  "prior_blocker_dispositions": [
+    {
+      "id": "S049-IMPL-r001-F01",
+      "decision": "resolved_in_bounded_source_and_node_scope_at_r008",
+      "basis": "319行生产增量完整核验，独立35冻结map反例与14控制全通过，两个timer/代次/晚到资源/共享Scene/跨family通知与报告已核。原生产F01与本轮C2测试F01分别记录。"
+    }
+  ],
+  "production_implementation": "bounded_supported_at_r008",
+  "formal_oracle_adapter": "bounded_supported_at_final_r002",
+  "C2_final_r001_adapter": "requires_repair_due_to_missing_component_ancestor_false_positive",
+  "normal54_terminal": {
+    "supplement_sha256": "0c8d1161cd0c30d5dc8e8d6d4d1df64c33ea88f504864cf8e46c76c801075324",
+    "supplement11refs_match": true,
+    "selected": 54,
+    "exit_zero": 54,
+    "actual_outer_exit": 0,
+    "run_id": "b538b378-9728-4493-954a-02200cff57e2",
+    "test_source_fingerprint": "b079b636dc15d9eef41c431d9e4180d130e5a07e0bd198c9652c5289270b3a52",
+    "original89cases733traces51fixtures147slots": true,
+    "733_identity_order_fixture_match": true,
+    "147_slot_trace_mapping_pass": true,
+    "733_valid_ok_pass": true,
+    "composition_files": 2555,
+    "runtime_source_refs": 25583,
+    "external_existing_dependency_refs": 8,
+    "runtime_source_refs_all_match": true,
+    "runtime44policies_pass": true,
+    "conditional_gap_traces": 437,
+    "applicable_gap_traces": 0,
+    "source_constraints": {
+      "state": "pending_independent_source_review",
+      "items": [
+        {
+          "trace_id": "S049-CAPABILITY-DEV-PERMISSION/production",
+          "run_id": "b538b378-9728-4493-954a-02200cff57e2",
+          "test_source_fingerprint": "b079b636dc15d9eef41c431d9e4180d130e5a07e0bd198c9652c5289270b3a52",
+          "predicate": "deferred_modules_wired",
+          "expected": false,
+          "status": "not_observed",
+          "reason": "原非扩范围约束由实际source/diff/接线独立审查承担，当前Node只贡献实际装载、能力分派与请求事实",
+          "gap_kind": "independent_source_review_pending",
+          "future_entry": "同一原约束的当前源码、实际diff和相关接线独立结论",
+          "actual_source": null,
+          "applicability": "source_constraint",
+          "required_in_current_sequence": false,
+          "evidence_role": "source_constraint",
+          "source_constraint_status": "pending_independent_source_review",
+          "authority_refs": [
+            "Dashboard/Artifacts/Stage-Plan-SP-007/source-request.md",
+            "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/source-constraint-role-clarification-r001.md"
+          ],
+          "review_owner": "S049生产准入及最终独立source/diff/接线审查，S053完整包对账",
+          "review_checkpoints": [
+            "S049生产实现准入及最终独立核对",
+            "每次生产源码变更后重新绑定",
+            "S053完整包对账"
+          ],
+          "node_contribution_fields": [
+            "$.observations.actual_dispatch_count",
+            "$.observations.production_permission_service_calls",
+            "$.observations.capability_source_versions"
+          ],
+          "contribution": "node_runtime_facts_only_source_review_pending"
+        },
+        {
+          "trace_id": "S049-CAPABILITY-DEV-PERMISSION/dev-flag-false",
+          "run_id": "b538b378-9728-4493-954a-02200cff57e2",
+          "test_source_fingerprint": "b079b636dc15d9eef41c431d9e4180d130e5a07e0bd198c9652c5289270b3a52",
+          "predicate": "deferred_modules_wired",
+          "expected": false,
+          "status": "not_observed",
+          "reason": "原非扩范围约束由实际source/diff/接线独立审查承担，当前Node只贡献实际装载、能力分派与请求事实",
+          "gap_kind": "independent_source_review_pending",
+          "future_entry": "同一原约束的当前源码、实际diff和相关接线独立结论",
+          "actual_source": null,
+          "applicability": "source_constraint",
+          "required_in_current_sequence": false,
+          "evidence_role": "source_constraint",
+          "source_constraint_status": "pending_independent_source_review",
+          "authority_refs": [
+            "Dashboard/Artifacts/Stage-Plan-SP-007/source-request.md",
+            "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/source-constraint-role-clarification-r001.md"
+          ],
+          "review_owner": "S049生产准入及最终独立source/diff/接线审查，S053完整包对账",
+          "review_checkpoints": [
+            "S049生产实现准入及最终独立核对",
+            "每次生产源码变更后重新绑定",
+            "S053完整包对账"
+          ],
+          "node_contribution_fields": [
+            "$.observations.actual_dispatch_count",
+            "$.observations.production_permission_service_calls",
+            "$.observations.capability_source_versions"
+          ],
+          "contribution": "node_runtime_facts_only_source_review_pending"
+        },
+        {
+          "trace_id": "S049-CAPABILITY-DEV-PERMISSION/unknown",
+          "run_id": "b538b378-9728-4493-954a-02200cff57e2",
+          "test_source_fingerprint": "b079b636dc15d9eef41c431d9e4180d130e5a07e0bd198c9652c5289270b3a52",
+          "predicate": "deferred_modules_wired",
+          "expected": false,
+          "status": "not_observed",
+          "reason": "原非扩范围约束由实际source/diff/接线独立审查承担，当前Node只贡献实际装载、能力分派与请求事实",
+          "gap_kind": "independent_source_review_pending",
+          "future_entry": "同一原约束的当前源码、实际diff和相关接线独立结论",
+          "actual_source": null,
+          "applicability": "source_constraint",
+          "required_in_current_sequence": false,
+          "evidence_role": "source_constraint",
+          "source_constraint_status": "pending_independent_source_review",
+          "authority_refs": [
+            "Dashboard/Artifacts/Stage-Plan-SP-007/source-request.md",
+            "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/source-constraint-role-clarification-r001.md"
+          ],
+          "review_owner": "S049生产准入及最终独立source/diff/接线审查，S053完整包对账",
+          "review_checkpoints": [
+            "S049生产实现准入及最终独立核对",
+            "每次生产源码变更后重新绑定",
+            "S053完整包对账"
+          ],
+          "node_contribution_fields": [
+            "$.observations.actual_dispatch_count",
+            "$.observations.production_permission_service_calls",
+            "$.observations.capability_source_versions"
+          ],
+          "contribution": "node_runtime_facts_only_source_review_pending"
+        },
+        {
+          "trace_id": "S049-CAPABILITY-DEV-PERMISSION/deny",
+          "run_id": "b538b378-9728-4493-954a-02200cff57e2",
+          "test_source_fingerprint": "b079b636dc15d9eef41c431d9e4180d130e5a07e0bd198c9652c5289270b3a52",
+          "predicate": "deferred_modules_wired",
+          "expected": false,
+          "status": "not_observed",
+          "reason": "原非扩范围约束由实际source/diff/接线独立审查承担，当前Node只贡献实际装载、能力分派与请求事实",
+          "gap_kind": "independent_source_review_pending",
+          "future_entry": "同一原约束的当前源码、实际diff和相关接线独立结论",
+          "actual_source": null,
+          "applicability": "source_constraint",
+          "required_in_current_sequence": false,
+          "evidence_role": "source_constraint",
+          "source_constraint_status": "pending_independent_source_review",
+          "authority_refs": [
+            "Dashboard/Artifacts/Stage-Plan-SP-007/source-request.md",
+            "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/source-constraint-role-clarification-r001.md"
+          ],
+          "review_owner": "S049生产准入及最终独立source/diff/接线审查，S053完整包对账",
+          "review_checkpoints": [
+            "S049生产实现准入及最终独立核对",
+            "每次生产源码变更后重新绑定",
+            "S053完整包对账"
+          ],
+          "node_contribution_fields": [
+            "$.observations.actual_dispatch_count",
+            "$.observations.production_permission_service_calls",
+            "$.observations.capability_source_versions"
+          ],
+          "contribution": "node_runtime_facts_only_source_review_pending"
+        },
+        {
+          "trace_id": "S049-CAPABILITY-DEV-PERMISSION/all-allow",
+          "run_id": "b538b378-9728-4493-954a-02200cff57e2",
+          "test_source_fingerprint": "b079b636dc15d9eef41c431d9e4180d130e5a07e0bd198c9652c5289270b3a52",
+          "predicate": "deferred_modules_wired",
+          "expected": false,
+          "status": "not_observed",
+          "reason": "原非扩范围约束由实际source/diff/接线独立审查承担，当前Node只贡献实际装载、能力分派与请求事实",
+          "gap_kind": "independent_source_review_pending",
+          "future_entry": "同一原约束的当前源码、实际diff和相关接线独立结论",
+          "actual_source": null,
+          "applicability": "source_constraint",
+          "required_in_current_sequence": false,
+          "evidence_role": "source_constraint",
+          "source_constraint_status": "pending_independent_source_review",
+          "authority_refs": [
+            "Dashboard/Artifacts/Stage-Plan-SP-007/source-request.md",
+            "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/source-constraint-role-clarification-r001.md"
+          ],
+          "review_owner": "S049生产准入及最终独立source/diff/接线审查，S053完整包对账",
+          "review_checkpoints": [
+            "S049生产实现准入及最终独立核对",
+            "每次生产源码变更后重新绑定",
+            "S053完整包对账"
+          ],
+          "node_contribution_fields": [
+            "$.observations.actual_dispatch_count",
+            "$.observations.production_permission_service_calls",
+            "$.observations.capability_source_versions"
+          ],
+          "contribution": "node_runtime_facts_only_source_review_pending"
+        }
+      ],
+      "completion_authority": "S049生产准入/最终独立source-diff接线审查及S053完整对账"
+    },
+    "source_drift": [],
+    "tmp_removed": true
+  },
+  "source_constraints": [
+    {
+      "trace_id": "S049-CAPABILITY-DEV-PERMISSION/production",
+      "original_predicate": "deferred_modules_wired",
+      "original_expected": false,
+      "actual": false,
+      "evidence_role": "independent_source_constraint_review",
+      "status": "independently_supported_at_fixed_r008",
+      "source_scope": [
+        "固定r007全部2334生产源的版本核验及全部22路径完整diff",
+        "真实wrapper、useChartFilterCopyMvp、capability、renderer、copy/paste及user.clear/cacheUtil调用链",
+        "全部src中候选query重建/跨context管线模块具名import消费者检索",
+        "本轮22路径无新增真实权限服务或候选通用query管线接线"
+      ],
+      "source_facts": "useChartFilterCopyMvp.visible和enabled由DEV及严格flag决定，wrapper receiver也有DEV门。本次生产fixture实际dispatch0，原业务query与DEV桩界面不向生产权限服务接线。",
+      "runtime_contribution": {
+        "actual_dispatch_count": 0,
+        "production_permission_service_calls": 0,
+        "ui_status": "disabled",
+        "paste_reason": "disabled"
+      },
+      "owner": "/root/s049_validator，同一实现序列r002",
+      "checked_at": "2026-11-17T11:11:12.094138+00:00",
+      "checkpoints": [
+        "本轮S049生产实现独立审查",
+        "后续每次生产源码变更后重新绑定",
+        "S049最终窄Delta与S053完整包对账"
+      ],
+      "uncovered_entries": [
+        "真实权限后端/实际授权配置",
+        "真实跨context完整协议",
+        "浏览器插件动态装载内部",
+        "S041–S046原延期能力的运行验收"
+      ],
+      "runtime_report_unchanged": true,
+      "production_version": "r008",
+      "source_basis": "r007完整22路径独立source审查加r008唯一G2Plot319行增量，2333其余源逐SHA不变，当前没有引入候选模块/真实权限服务接线。",
+      "runtime_binding": {
+        "run_id": "b538b378-9728-4493-954a-02200cff57e2",
+        "test_source_fingerprint": "b079b636dc15d9eef41c431d9e4180d130e5a07e0bd198c9652c5289270b3a52",
+        "report_sha256": "db0225a2d2c9b9a1c12e406d0c0a43e159fb93fd7e54f5a8114783842fa7a705"
+      }
+    },
+    {
+      "trace_id": "S049-CAPABILITY-DEV-PERMISSION/dev-flag-false",
+      "original_predicate": "deferred_modules_wired",
+      "original_expected": false,
+      "actual": false,
+      "evidence_role": "independent_source_constraint_review",
+      "status": "independently_supported_at_fixed_r008",
+      "source_scope": [
+        "固定r007全部2334生产源的版本核验及全部22路径完整diff",
+        "真实wrapper、useChartFilterCopyMvp、capability、renderer、copy/paste及user.clear/cacheUtil调用链",
+        "全部src中候选query重建/跨context管线模块具名import消费者检索",
+        "本轮22路径无新增真实权限服务或候选通用query管线接线"
+      ],
+      "source_facts": "wrapper沿原DEV receiver注册规则，UI enabled还要求flag字符串true。flag关闭时baseReason先disabled，实际dispatch0，未增加候选管线或权限调用。",
+      "runtime_contribution": {
+        "actual_dispatch_count": 0,
+        "production_permission_service_calls": 0,
+        "ui_status": "disabled",
+        "paste_reason": "disabled"
+      },
+      "owner": "/root/s049_validator，同一实现序列r002",
+      "checked_at": "2026-11-17T11:11:12.094138+00:00",
+      "checkpoints": [
+        "本轮S049生产实现独立审查",
+        "后续每次生产源码变更后重新绑定",
+        "S049最终窄Delta与S053完整包对账"
+      ],
+      "uncovered_entries": [
+        "真实权限后端/实际授权配置",
+        "真实跨context完整协议",
+        "浏览器插件动态装载内部",
+        "S041–S046原延期能力的运行验收"
+      ],
+      "runtime_report_unchanged": true,
+      "production_version": "r008",
+      "source_basis": "r007完整22路径独立source审查加r008唯一G2Plot319行增量，2333其余源逐SHA不变，当前没有引入候选模块/真实权限服务接线。",
+      "runtime_binding": {
+        "run_id": "b538b378-9728-4493-954a-02200cff57e2",
+        "test_source_fingerprint": "b079b636dc15d9eef41c431d9e4180d130e5a07e0bd198c9652c5289270b3a52",
+        "report_sha256": "db0225a2d2c9b9a1c12e406d0c0a43e159fb93fd7e54f5a8114783842fa7a705"
+      }
+    },
+    {
+      "trace_id": "S049-CAPABILITY-DEV-PERMISSION/unknown",
+      "original_predicate": "deferred_modules_wired",
+      "original_expected": false,
+      "actual": false,
+      "evidence_role": "independent_source_constraint_review",
+      "status": "independently_supported_at_fixed_r008",
+      "source_scope": [
+        "固定r007全部2334生产源的版本核验及全部22路径完整diff",
+        "真实wrapper、useChartFilterCopyMvp、capability、renderer、copy/paste及user.clear/cacheUtil调用链",
+        "全部src中候选query重建/跨context管线模块具名import消费者检索",
+        "本轮22路径无新增真实权限服务或候选通用query管线接线"
+      ],
+      "source_facts": "三角色permissions初值unknown，computed仅在三项均allow时允许，baseReason在请求前返回permission_unknown。实际dispatch0。",
+      "runtime_contribution": {
+        "actual_dispatch_count": 0,
+        "production_permission_service_calls": 0,
+        "ui_status": "permission_unknown",
+        "paste_reason": "permission_unknown"
+      },
+      "owner": "/root/s049_validator，同一实现序列r002",
+      "checked_at": "2026-11-17T11:11:12.094138+00:00",
+      "checkpoints": [
+        "本轮S049生产实现独立审查",
+        "后续每次生产源码变更后重新绑定",
+        "S049最终窄Delta与S053完整包对账"
+      ],
+      "uncovered_entries": [
+        "真实权限后端/实际授权配置",
+        "真实跨context完整协议",
+        "浏览器插件动态装载内部",
+        "S041–S046原延期能力的运行验收"
+      ],
+      "runtime_report_unchanged": true,
+      "production_version": "r008",
+      "source_basis": "r007完整22路径独立source审查加r008唯一G2Plot319行增量，2333其余源逐SHA不变，当前没有引入候选模块/真实权限服务接线。",
+      "runtime_binding": {
+        "run_id": "b538b378-9728-4493-954a-02200cff57e2",
+        "test_source_fingerprint": "b079b636dc15d9eef41c431d9e4180d130e5a07e0bd198c9652c5289270b3a52",
+        "report_sha256": "db0225a2d2c9b9a1c12e406d0c0a43e159fb93fd7e54f5a8114783842fa7a705"
+      }
+    },
+    {
+      "trace_id": "S049-CAPABILITY-DEV-PERMISSION/deny",
+      "original_predicate": "deferred_modules_wired",
+      "original_expected": false,
+      "actual": false,
+      "evidence_role": "independent_source_constraint_review",
+      "status": "independently_supported_at_fixed_r008",
+      "source_scope": [
+        "固定r007全部2334生产源的版本核验及全部22路径完整diff",
+        "真实wrapper、useChartFilterCopyMvp、capability、renderer、copy/paste及user.clear/cacheUtil调用链",
+        "全部src中候选query重建/跨context管线模块具名import消费者检索",
+        "本轮22路径无新增真实权限服务或候选通用query管线接线"
+      ],
+      "source_facts": "任一deny优先于unknown，baseReason在请求前返回permission_denied。实际dispatch0。",
+      "runtime_contribution": {
+        "actual_dispatch_count": 0,
+        "production_permission_service_calls": 0,
+        "ui_status": "permission_denied",
+        "paste_reason": "permission_denied"
+      },
+      "owner": "/root/s049_validator，同一实现序列r002",
+      "checked_at": "2026-11-17T11:11:12.094138+00:00",
+      "checkpoints": [
+        "本轮S049生产实现独立审查",
+        "后续每次生产源码变更后重新绑定",
+        "S049最终窄Delta与S053完整包对账"
+      ],
+      "uncovered_entries": [
+        "真实权限后端/实际授权配置",
+        "真实跨context完整协议",
+        "浏览器插件动态装载内部",
+        "S041–S046原延期能力的运行验收"
+      ],
+      "runtime_report_unchanged": true,
+      "production_version": "r008",
+      "source_basis": "r007完整22路径独立source审查加r008唯一G2Plot319行增量，2333其余源逐SHA不变，当前没有引入候选模块/真实权限服务接线。",
+      "runtime_binding": {
+        "run_id": "b538b378-9728-4493-954a-02200cff57e2",
+        "test_source_fingerprint": "b079b636dc15d9eef41c431d9e4180d130e5a07e0bd198c9652c5289270b3a52",
+        "report_sha256": "db0225a2d2c9b9a1c12e406d0c0a43e159fb93fd7e54f5a8114783842fa7a705"
+      }
+    },
+    {
+      "trace_id": "S049-CAPABILITY-DEV-PERMISSION/all-allow",
+      "original_predicate": "deferred_modules_wired",
+      "original_expected": false,
+      "actual": false,
+      "evidence_role": "independent_source_constraint_review",
+      "status": "independently_supported_at_fixed_r008",
+      "source_scope": [
+        "固定r007全部2334生产源的版本核验及全部22路径完整diff",
+        "真实wrapper、useChartFilterCopyMvp、capability、renderer、copy/paste及user.clear/cacheUtil调用链",
+        "全部src中候选query重建/跨context管线模块具名import消费者检索",
+        "本轮22路径无新增真实权限服务或候选通用query管线接线"
+      ],
+      "source_facts": "三角色allow且DEV+flag启用时沿原requestMvpFilterPaste→wrapper→getData→具体renderer链dispatch1。能力helper只归并既有7library到5family，未引入真实权限或通用query复制/跨context模块。",
+      "runtime_contribution": {
+        "actual_dispatch_count": 1,
+        "production_permission_service_calls": 0,
+        "ui_status": "pasted",
+        "paste_reason": null
+      },
+      "owner": "/root/s049_validator，同一实现序列r002",
+      "checked_at": "2026-11-17T11:11:12.094138+00:00",
+      "checkpoints": [
+        "本轮S049生产实现独立审查",
+        "后续每次生产源码变更后重新绑定",
+        "S049最终窄Delta与S053完整包对账"
+      ],
+      "uncovered_entries": [
+        "真实权限后端/实际授权配置",
+        "真实跨context完整协议",
+        "浏览器插件动态装载内部",
+        "S041–S046原延期能力的运行验收"
+      ],
+      "runtime_report_unchanged": true,
+      "production_version": "r008",
+      "source_basis": "r007完整22路径独立source审查加r008唯一G2Plot319行增量，2333其余源逐SHA不变，当前没有引入候选模块/真实权限服务接线。",
+      "runtime_binding": {
+        "run_id": "b538b378-9728-4493-954a-02200cff57e2",
+        "test_source_fingerprint": "b079b636dc15d9eef41c431d9e4180d130e5a07e0bd198c9652c5289270b3a52",
+        "report_sha256": "db0225a2d2c9b9a1c12e406d0c0a43e159fb93fd7e54f5a8114783842fa7a705"
+      }
+    }
+  ],
+  "later_obligations": [
+    "C2窄repair已另Builder派发，修后完整测试组合另行冻结与正常回归",
+    "实际Dashboard/BDD收尾及最终状态/语言门重新绑定",
+    "S050–S053与全Goal原24CR/11QAC/七Session义务"
+  ],
+  "original_budget_and_scope": "本轮r002同一实现序列，当前P2属于卡中预声明组件父链和负控质量，未引入新产品范围或重置旧设计/oracle预算。"
+}

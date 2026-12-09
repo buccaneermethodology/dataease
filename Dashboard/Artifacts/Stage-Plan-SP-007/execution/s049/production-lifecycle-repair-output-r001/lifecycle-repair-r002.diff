@@ -1,0 +1,375 @@
+--- a/core/core-frontend/src/custom-component/filter-copy/mvp-chart-filter-paste.ts
++++ b/core/core-frontend/src/custom-component/filter-copy/mvp-chart-filter-paste.ts
+@@ -73,11 +73,17 @@
+   emitter.on(key, listener)
+   notifyFilterPasteSubscribers(receiverListeners, 'receiver')
+   let registered = true
++  let unregistering = false
+   return () => {
+-    if (!registered) return
+-    registered = false
+-    emitter.off(key, listener)
+-    notifyFilterPasteSubscribers(receiverListeners, 'receiver')
++    if (!registered || unregistering) return
++    unregistering = true
++    try {
++      emitter.off(key, listener)
++      registered = false
++      notifyFilterPasteSubscribers(receiverListeners, 'receiver')
++    } finally {
++      unregistering = false
++    }
+   }
+ }
+ export function hasMvpPasteReceiver(id: string | number) {
+--- a/core/core-frontend/src/views/chart/components/views/components/ChartComponentG2Plot.vue
++++ b/core/core-frontend/src/views/chart/components/views/components/ChartComponentG2Plot.vue
+@@ -734,7 +734,7 @@
+   currentResizeCleanup = undefined
+   scope?.dispose()
+ }
+-let g2Timer: number
++let g2Timer: ReturnType<typeof setTimeout> | undefined
+ let finishG2Schedule: (() => void) | undefined
+ let g2RenderQueue = Promise.resolve()
+ let g2RenderVersion = 0
+@@ -1093,7 +1093,7 @@
+ let gadmName
+ const chartContainer = ref<HTMLElement>(null)
+ let scope
+-let mapTimer: ReturnType<typeof setTimeout>
++let mapTimer: ReturnType<typeof setTimeout> | undefined
+ const renderL7Plot = async (chart: ChartObj, chartView: L7PlotChartView<any, any>, callback) => {
+   const map = parseJson(chart.customAttr).map
+   let areaId = map.id
+@@ -1609,18 +1609,17 @@
+ const createComponentCleanup = () => {
+   const cleanup = createFilterPasteCleanupScope()
+   let captured = false
+-  let ownedScope: G2RenderScope<G2Chart> | null = null
+-  let ownedMap: FilterPasteMapReady | undefined
+   const reports: Array<() => CleanupReport> = []
+   return () => {
+     if (!captured) {
+       captured = true
+       g2RenderVersion++
+-      ownedScope = activeG2Scope
++      const ownedScope = activeG2Scope
+       const chart = myChart
+       activeG2Scope = null
+       myChart = null
+-      ownedMap = mapPasteReady
++      const ownedMap = mapPasteReady
++      const mapOwnsChart = !!ownedMap && chart === mapPasteInstance
+       const cancelMap = cancelMapPreparation
+       cancelMapPreparation = undefined
+       mapPasteReady = undefined
+@@ -1629,6 +1628,8 @@
+       currentResizeCleanup = undefined
+       const scheduledMap = mapTimer
+       const scheduledG2 = g2Timer
++      mapTimer = undefined
++      g2Timer = undefined
+       cleanup.add('chart:map-delay', () => clearTimeout(scheduledMap))
+       cleanup.add('chart:map-cancel', () => cancelMap?.())
+       cleanup.add('chart:g2-delay', () => clearTimeout(scheduledG2))
+@@ -1680,7 +1681,7 @@
+           carousel()
+         })
+         reports.push(retainFilterPasteCleanupReport(() => carousel.cleanupReport()))
+-        if (chart && !ownedMap)
++        if (chart && !mapOwnsChart)
+           cleanup.add('chart:sdk', invocation => {
+             invocation.enterVendor()
+             chart.destroy()
+@@ -1688,6 +1689,8 @@
+       }
+       const resizeObservation = resizeObserver
+       const intersection = intersectionObserver
++      resizeObserver = undefined
++      intersectionObserver = undefined
+       cleanup.add('chart:resize-observer', () => resizeObservation?.disconnect())
+       cleanup.add('chart:intersection-observer', () => intersection?.disconnect())
+     }
+--- a/core/core-frontend/src/views/chart/components/views/components/FilterPasteRenderer.vue
++++ b/core/core-frontend/src/views/chart/components/views/components/FilterPasteRenderer.vue
+@@ -8,8 +8,11 @@
+ import chartViewManager from '@/views/chart/components/js/panel'
+ import { filterPasteRendererFamily } from '@/custom-component/filter-copy/mvp-filter-paste-capability'
+ import {
++  createFilterPasteCleanupScope,
++  mergeFilterPasteCleanupReports,
+   retireFilterPasteHandle,
+-  runFilterPasteRetirement
++  runFilterPasteRetirement,
++  type CleanupScope
+ } from '@/custom-component/filter-copy/mvp-filter-paste-cleanup'
+ import type {
+   PasteBinding,
+@@ -61,10 +64,25 @@
+ let alive = true
+ let renderError = false
+ let rejectRender: (() => void) | null = null
++type RenderPreparation = { settlement: CleanupScope; timer: CleanupScope }
++const renderPreparations = new Set<RenderPreparation>()
++const retireRenderPreparation = (cleanup: RenderPreparation, settled = false) => {
++  renderPreparations.delete(cleanup)
++  const settlement = cleanup.settlement.dispose()
++  // 结算 callback 持续失败时，原 deadline 仍负责有界结束等待。
++  return mergeFilterPasteCleanupReports([
++    settlement,
++    settled ? cleanup.timer.dispose() : cleanup.timer.report()
++  ])
++}
++const retireRenderPreparations = () => {
++  rejectRender = null
++  Array.from(renderPreparations).forEach(cleanup => retireRenderPreparation(cleanup))
++}
+ onErrorCaptured(() => {
+   if (inputs.value.phase === 'active') return
+   renderError = true
+-  rejectRender?.()
++  retireRenderPreparations()
+   return false
+ })
+ const forward = (name, ...args) => {
+@@ -80,19 +98,28 @@
+   if (renderError) return { ok: false, reason: 'paste_render_failed' }
+   if (!alive || !renderer.value || !component.value?.prepareFilterPaste)
+     return { ok: false, reason: 'preparation_unavailable' }
+-  let timer
++  const cleanup: RenderPreparation = {
++    settlement: createFilterPasteCleanupScope(),
++    timer: createFilterPasteCleanupScope()
++  }
++  let rejectPreparation: (() => void) | null = null
+   let abandoned = false
+   const failure = new Promise<PasteReady>(resolve => {
+-    rejectRender = () => resolve({ ok: false, reason: 'paste_render_failed' })
++    const reject = () => resolve({ ok: false, reason: 'paste_render_failed' })
++    rejectRender = reject
++    rejectPreparation = reject
++    cleanup.settlement.add('renderer:render-error-reject', () => reject())
+     const library = chartViewManager.getChartView(
+       inputs.value.view.render,
+       inputs.value.view.type
+     )?.library
+-    timer = setTimeout(
++    const timer = setTimeout(
+       () => resolve({ ok: false, reason: 'paste_timeout' }),
+       ['l7', 'l7plot'].includes(library) ? 32000 : 12000
+     )
++    cleanup.timer.add('renderer:race-timer', () => clearTimeout(timer))
+   })
++  renderPreparations.add(cleanup)
+   try {
+     const preparation = component.value
+       .prepareFilterPaste(input, binding, () => alive && !renderError && isCurrent())
+@@ -113,13 +140,14 @@
+   } catch {
+     return { ok: false, reason: 'paste_render_failed' }
+   } finally {
+-    clearTimeout(timer)
+-    rejectRender = null
++    if (rejectRender === rejectPreparation) rejectRender = null
++    rejectPreparation = null
++    retireRenderPreparation(cleanup, true)
+   }
+ }
+ onBeforeUnmount(() => {
+   alive = false
+-  rejectRender?.()
++  retireRenderPreparations()
+ })
+ defineExpose({ component, prepareFilterPaste })
+ </script>
+--- a/core/core-frontend/src/views/chart/components/views/components/g2-render-attempt.ts
++++ b/core/core-frontend/src/views/chart/components/views/components/g2-render-attempt.ts
+@@ -128,25 +128,26 @@
+     return reportCleanupErrors(scope.errors().map(cleanupError))
+   }
+   const replaceCleanup = (key: string, cleanup: G2RenderCleanup): Error[] => {
+-    const errors = removeCleanup(key)
++    const errors: Error[] = []
++    // 逐个接住清理时重入的新登记，外层接管前不能覆盖任何一代。
++    let previous = cleanups.get(key)
++    while (previous) {
++      cleanups.delete(key)
++      retired.push(previous)
++      previous.dispose()
++      errors.push(...previous.errors().map(cleanupError))
++      previous = cleanups.get(key)
++    }
+     const scope = createFilterPasteCleanupScope()
+     if (cleanup.cleanupReport)
+       childReports.push(retainFilterPasteCleanupReport(() => cleanup.cleanupReport!()))
+     scope.add(`g2:${key}:${++cleanupSequence}`, cleanup)
+-    // 重入登记的新代也独立退役，不覆盖它的资源引用。
+-    const nested = cleanups.get(key)
+-    if (nested) {
+-      cleanups.delete(key)
+-      retired.push(nested)
+-      nested.dispose()
+-      errors.push(...nested.errors().map(cleanupError))
+-    }
+     if (closed) {
+       retired.push(scope)
+       scope.dispose()
+       errors.push(...scope.errors().map(cleanupError))
+     } else cleanups.set(key, scope)
+-    return errors
++    return reportCleanupErrors(errors)
+   }
+   const release = () => reportCleanupErrors(dispose())
+   const terminal = (status: 'empty' | 'stale'): G2RenderAttemptResult<T> => {
+@@ -185,9 +186,7 @@
+     if (created.kind === 'empty') return terminal('empty')
+ 
+     const scope: G2RenderScope<T> = {
+-      get instance() {
+-        return instance!
+-      },
++      instance: created.instance,
+       get closed() {
+         return closed
+       },
+--- a/core/core-frontend/src/views/chart/components/views/index.vue
++++ b/core/core-frontend/src/views/chart/components/views/index.vue
+@@ -63,8 +63,10 @@
+   type PreparedPasteWrite
+ } from '@/custom-component/filter-copy/mvp-filter-paste-coordinator'
+ import {
++  createFilterPasteCleanupScope,
+   retireFilterPasteHandle,
+-  runFilterPasteRetirement
++  runFilterPasteRetirement,
++  type CleanupScope
+ } from '@/custom-component/filter-copy/mvp-filter-paste-cleanup'
+ 
+ import { getData } from '@/api/chart'
+@@ -1052,17 +1054,25 @@
+       const report = retirePasteNode(old)
+       return report ? [report] : []
+     })
+-    const notify = (run: () => void) => {
++    const notify = (channel: string, run: () => void) => {
+       try {
+         run()
+       } catch {
+-        /* 已采用结果不受旧资源与通知错误影响。 */
++        try {
++          console.warn('filter_paste_notification_failed', {
++            channel,
++            code: 'notification_failed',
++            phase: 'post_adoption'
++          })
++        } catch {
++          // 已采用结果与脱敏报告分别结算。
++        }
+       }
+     }
+     if (metadata.kind === 'g2' && metadata.publishOrigin)
+-      notify(() => emitter.emit('chart-data-change'))
++      notify('chart-data-change', () => emitter.emit('chart-data-change'))
+     if (metadata.kind === 'rich-text')
+-      notify(() => eventBus.emit('initCurFields-' + canonicalElement.id))
++      notify('rich-fields', () => eventBus.emit('initCurFields-' + canonicalElement.id))
+   } catch {
+     resolve({ ok: false, reason: 'paste_failed' })
+   } finally {
+@@ -1084,6 +1094,14 @@
+   }
+ }
+ let unregisterPaste: (() => void) | null = null
++let pasteReceiverCleanup: CleanupScope | null = null
++let pasteReceiverGeneration = 0
++const retirePasteReceiver = () => {
++  const cleanup = pasteReceiverCleanup
++  unregisterPaste = null
++  pasteReceiverCleanup = null
++  return cleanup?.dispose()
++}
+ watch(
+   () => [
+     view.value.id,
+@@ -1096,8 +1114,8 @@
+     curComponent.value?.id
+   ],
+   () => {
+-    unregisterPaste?.()
+-    unregisterPaste = null
++    const generation = ++pasteReceiverGeneration
++    const previous = retirePasteReceiver()
+     invalidatePaste()
+     const library = chartViewManager.getChartView(view.value.render, view.value.type)?.library
+     const supported =
+@@ -1117,16 +1135,31 @@
+       supported &&
+       ['canvas', 'canvasDataV', 'edit'].includes(showPosition.value)
+     ) {
+-      unregisterPaste = registerMvpPasteReceiver(view.value.id, request => {
+-        void receiveFilterPaste(request)
+-      })
++      const register = () => {
++        if (pasteUnmounted || generation !== pasteReceiverGeneration) return
++        const unregister = registerMvpPasteReceiver(view.value.id, request => {
++          void receiveFilterPaste(request)
++        })
++        if (!unregister) return
++        const cleanup = createFilterPasteCleanupScope()
++        cleanup.add('wrapper:receiver', () => unregister())
++        if (pasteUnmounted || generation !== pasteReceiverGeneration) {
++          cleanup.dispose()
++          return
++        }
++        unregisterPaste = unregister
++        pasteReceiverCleanup = cleanup
++      }
++      if (previous && !previous.terminal) queueMicrotask(register)
++      else register()
+     }
+   },
+   { immediate: true, flush: 'sync' }
+ )
+ onBeforeUnmount(() => {
+   pasteUnmounted = true
+-  unregisterPaste?.()
++  pasteReceiverGeneration++
++  retirePasteReceiver()
+   invalidatePaste()
+   pasteNodes.value.forEach(retirePasteNode)
+ })
+@@ -1381,6 +1414,21 @@
+ }
+ 
+ let registeredQueryEvent = ''
++const queryLifecycleCleanup = createFilterPasteCleanupScope()
++let queryLifecycleCaptured = false
++const disposeQueryLifecycle = () => {
++  if (!queryLifecycleCaptured) {
++    queryLifecycleCaptured = true
++    const cancel = queryDataDebounced.cancel
++    const channel = registeredQueryEvent
++    const listener = queryDataFromSelect
++    registeredQueryEvent = ''
++    queryLifecycleCleanup.add('wrapper:query-debounce', () => cancel())
++    if (channel)
++      queryLifecycleCleanup.add('wrapper:query-event', () => emitter.off(channel, listener))
++  }
++  return queryLifecycleCleanup.dispose()
++}
+ onBeforeMount(() => {
+   if (!showPosition.value.includes('viewDialog')) {
+     nextTick(() => {
+@@ -1483,10 +1531,7 @@
+   checkFieldIsAllowEmpty()
+ }
+ 
+-onBeforeUnmount(() => {
+-  queryDataDebounced.cancel()
+-  if (registeredQueryEvent) emitter.off(registeredQueryEvent, queryDataFromSelect)
+-})
++onBeforeUnmount(disposeQueryLifecycle)
+ 
+ const loadPlugin = ref(false)
+ 

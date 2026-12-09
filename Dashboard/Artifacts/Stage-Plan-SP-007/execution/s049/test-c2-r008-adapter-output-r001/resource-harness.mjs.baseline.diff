@@ -1,0 +1,260 @@
+--- baseline/core/core-frontend/tests/quality/s049-paste-reliability/resource-harness.mjs
++++ candidate/core/core-frontend/tests/quality/s049-paste-reliability/resource-harness.mjs
+@@ -485,6 +485,81 @@
+   observeTransition: 'globalThis.__s049Harness.observeRetirementTransition'
+ }
+ 
++export function instrumentMapOwnerInspection(contents, filename) {
++  if (!filename.endsWith('ChartComponentG2Plot.vue')) return contents
++  const ast = parseAst(contents, { sourceType: 'module', plugins: ['typescript'] })
++  const readers = [],
++    owners = [],
++    componentReports = []
++  const visit = node => {
++    if (!node || typeof node !== 'object') return
++    if (
++      node.type === 'CallExpression' &&
++      node.callee.object?.name === 'mapRefreshReports' &&
++      node.callee.property?.name === 'push'
++    )
++      readers.push(node)
++    if (
++      node.type === 'AssignmentExpression' &&
++      node.left?.name === 'ownerCleanup' &&
++      node.right?.name === 'instanceCleanup'
++    )
++      owners.push(node)
++    if (
++      node.type === 'CallExpression' &&
++      node.callee.name === 'mergeFilterPasteCleanupReports' &&
++      node.arguments[0]?.type === 'ArrayExpression' &&
++      node.arguments[0].elements.some(
++        element =>
++          element?.type === 'SpreadElement' &&
++          element.argument.callee?.object?.name === 'reports' &&
++          element.argument.callee?.property?.name === 'map'
++      )
++    )
++      componentReports.push(node)
++    for (const [key, value] of Object.entries(node)) {
++      if (['loc', 'start', 'end', 'extra'].includes(key)) continue
++      if (Array.isArray(value)) value.forEach(visit)
++      else if (value && typeof value === 'object') visit(value)
++    }
++  }
++  visit(ast)
++  assert.equal(readers.length, 1, 'MAP_REFRESH_REPORT_READER_ANCHOR')
++  assert.equal(readers[0].arguments.length, 1, 'MAP_REFRESH_REPORT_READER_ARGUMENT')
++  assert.equal(owners.length, 1, 'MAP_REFRESH_OWNER_SCOPE_ANCHOR')
++  assert.equal(componentReports.length, 1, 'MAP_COMPONENT_COMPOSITE_REPORT_ANCHOR')
++  const reader = readers[0].arguments[0],
++    owner = owners[0],
++    componentReport = componentReports[0]
++  const edits = [
++    {
++      start: componentReport.start,
++      end: componentReport.end,
++      text:
++        '__s049ObserveMapComponentReport(cleanup,reports,' +
++        contents.slice(componentReport.start, componentReport.end) +
++        ')'
++    },
++    {
++      start: reader.start,
++      end: reader.end,
++      text:
++        '__s049CaptureMapRefreshReader(cleanup,' + contents.slice(reader.start, reader.end) + ')'
++    },
++    {
++      start: owner.start,
++      end: owner.end,
++      text:
++        '__s049ObserveMapRefreshOwner(cleanup,(' +
++        contents.slice(owner.start, owner.end) +
++        '),owner,owner && mapOwnerCleanup.get(owner))'
++    }
++  ]
++  for (const edit of edits.sort((left, right) => right.start - left.start))
++    contents = contents.slice(0, edit.start) + edit.text + contents.slice(edit.end)
++  return contents
++}
++
+ export function instrumentExpressions(contents, filename, plans) {
+   const relevant = plans.filter(plan =>
+     filename.endsWith(plan.path.replace('core/core-frontend/', ''))
+@@ -532,6 +607,11 @@
+         const callback = node.arguments[1]
+         if (
+           role &&
++          (!plan.producer_role_suffix ||
++            (identifier.type === 'TemplateLiteral'
++              ? identifier.quasis.at(-1)?.value.cooked
++              : role
++            )?.endsWith(plan.producer_role_suffix)) &&
+           plan.producer_roles.some(expected =>
+             expected.endsWith(':')
+               ? role.startsWith(expected)
+@@ -545,6 +625,12 @@
+           else if (callback?.type === 'Identifier') directCallbacks.push(callback)
+         }
+       }
++    if (plan.requireUniqueCallback)
++      assert.equal(
++        callbacks.length + directCallbacks.length,
++        1,
++        'AMBIGUOUS_CLEANUP_CALLBACK:' + plan.id
++      )
+     if (directCallbacks.length && !callbacks.length) {
+       assert.equal(directCallbacks.length, 1, 'AMBIGUOUS_DIRECT_CLEANUP_CALLBACK:' + plan.id)
+       const callback = directCallbacks[0],
+@@ -573,7 +659,7 @@
+     let candidates = scoped.filter(node =>
+       contents.slice(node.start, node.end).includes(plan.anchor)
+     )
+-    if (!candidates.length && callbacks.length) {
++    if (!candidates.length && callbacks.length && !plan.requireExactAnchor) {
+       candidates = scoped.filter(
+         node =>
+           ['CallExpression', 'OptionalCallExpression'].includes(node.type) &&
+@@ -594,6 +680,8 @@
+           other => other !== node && other.start >= node.start && other.end <= node.end
+         )
+     )
++    if (plan.requireExactAnchor)
++      assert.equal(matches.length, 1, 'PRODUCTION_CLEANUP_ANCHOR_NOT_UNIQUE:' + plan.id)
+     for (const node of matches) {
+       const source = contents.slice(node.start, node.end)
+       let resource = 'undefined'
+@@ -604,6 +692,12 @@
+             node.arguments[0]?.type === 'Identifier'
+               ? contents.slice(node.arguments[0].start, node.arguments[0].end)
+               : callee.name
++        } else if (
++          callee.type === 'MemberExpression' &&
++          ['call', 'apply'].includes(callee.property.name)
++        ) {
++          assert.ok(node.arguments[0], 'CLEANUP_CALL_RECEIVER_REQUIRED:' + plan.id)
++          resource = contents.slice(node.arguments[0].start, node.arguments[0].end)
+         } else if (
+           callee.object &&
+           ([
+@@ -991,6 +1085,9 @@
+   const cleanupTransitions = []
+   const sdkCleanupEntries = []
+   const observedCompositeScopes = []
++  const mapRefreshReaders = []
++  const mapRefreshOwners = []
++  const mapComponentReports = []
+   let currentCleanupItem = null
+   const observedCarouselOwners = []
+   const productionErrors = []
+@@ -2019,7 +2116,7 @@
+       contents = contents.replace(anchor, '        await __controlledComponentGate()\n' + anchor)
+     }
+     contents = instrumentProductionCatches(
+-      instrumentCleanupInspection(contents, filename),
++      instrumentMapOwnerInspection(instrumentCleanupInspection(contents, filename), filename),
+       filename
+     )
+     const instrumented = instrumentExpressions(contents, filename, injection.planned)
+@@ -2266,6 +2363,24 @@
+         height: String(node.clientHeight)
+       }),
+       __resourceInvoke: invokeResource,
++      __s049CaptureMapRefreshReader: (parent, reader) => {
++        assert.equal(typeof reader, 'function', 'MAP_REFRESH_ACTUAL_REPORT_READER')
++        mapRefreshReaders.push({ parent, reader })
++        return reader
++      },
++      __s049ObserveMapRefreshOwner: (parent, child, owner, weakMapScope) => {
++        if (child) {
++          assert.equal(child, weakMapScope, 'MAP_REFRESH_ACTUAL_WEAKMAP_SCOPE')
++          assert.ok(owner, 'MAP_REFRESH_ACTUAL_OWNER')
++          assert.equal(mapRefreshReaders.filter(record => record.parent === parent).length, 1)
++          mapRefreshOwners.push({ parent, child, owner })
++        }
++        return child
++      },
++      __s049ObserveMapComponentReport: (parent, readers, report) => {
++        mapComponentReports.push({ parent, readers: [...readers], report })
++        return report
++      },
+       __s049CaptureCleanupScope: scope => {
+         cleanupScopes.push(scope)
+         return scope
+@@ -2731,25 +2846,56 @@
+             bindings.map(binding => [binding.scope_identity + '/' + binding.item_id, binding])
+           ).values()
+         ]
+-        return unique.map(binding => ({
+-          scope_identity: binding.scope_identity,
+-          item_id: binding.item_id,
+-          report: cleanupScopes[binding.scope_identity - 1].report(),
+-          owner_reports: observedCompositeScopes
+-            .filter(scope =>
+-              scope.__cleanupScopeObjects?.includes(cleanupScopes[binding.scope_identity - 1])
+-            )
+-            .map(scope => scope.cleanupReport()),
+-          sdk_entries: entries.filter(
+-            entry =>
+-              entry.scope_identity === binding.scope_identity && entry.item_id === binding.item_id
+-          ).length,
+-          injected_attempts: targetedPlans.filter(
+-            entry =>
+-              entry.cleanup_scope_identity === binding.scope_identity &&
+-              entry.cleanup_item_id === binding.item_id
+-          ).length
+-        }))
++        return unique.map(binding => {
++          const targetScope = cleanupScopes[binding.scope_identity - 1]
++          const mapOwners = mapRefreshOwners.filter(record => record.child === targetScope)
++          const mapReaders = mapOwners.map(
++            record => mapRefreshReaders.find(value => value.parent === record.parent).reader
++          )
++          const componentHistory = mapComponentReports.filter(record =>
++            record.readers.some(reader => mapReaders.includes(reader))
++          )
++          const componentOwners = [
++            ...new Map(componentHistory.map(record => [record.parent, record])).values()
++          ]
++          return {
++            scope_identity: binding.scope_identity,
++            item_id: binding.item_id,
++            report: cleanupScopes[binding.scope_identity - 1].report(),
++            owner_reports: [
++              ...observedCompositeScopes
++                .filter(scope =>
++                  scope.__cleanupScopeObjects?.includes(cleanupScopes[binding.scope_identity - 1])
++                )
++                .map(scope => scope.cleanupReport()),
++              ...(componentOwners.length
++                ? componentOwners.map(record => record.report)
++                : mapReaders.map(reader => reader()))
++            ],
++            owner_report_history: componentHistory.map(record => ({
++              parent_scope_identity: cleanupScopes.indexOf(record.parent) + 1,
++              report: record.report
++            })),
++            ownership_edges: mapOwners.map(record => ({
++              parent_scope_identity: cleanupScopes.indexOf(record.parent) + 1,
++              child_scope_identity: binding.scope_identity,
++              actual_weakmap_owner: targets.includes(record.owner),
++              parent_report: record.parent.report(),
++              component_parent_scope_identities: componentOwners.map(
++                component => cleanupScopes.indexOf(component.parent) + 1
++              )
++            })),
++            sdk_entries: entries.filter(
++              entry =>
++                entry.scope_identity === binding.scope_identity && entry.item_id === binding.item_id
++            ).length,
++            injected_attempts: targetedPlans.filter(
++              entry =>
++                entry.cleanup_scope_identity === binding.scope_identity &&
++                entry.cleanup_item_id === binding.item_id
++            ).length
++          }
++        })
+       },
+       observeScope: scope => {
+         if (!observedCompositeScopes.includes(scope)) observedCompositeScopes.push(scope)

@@ -1,0 +1,96 @@
+# S049 第二候选完整运行与新增独立问题
+
+## 现在最先做什么
+
+等/root/s049_validator完成validation-observer-delta-r001四件及final读回。它已列3组新真实observer问题，root核了前两组源码/真实反例及两条alias控制，尚未派下一轮修正、没有生产准入。收到集中报告后逐证据核实并组最小集中测试修正任务。r002–r005保留完整历史。
+
+Goal DE-QUALITY-001 active无预算。原24CR/11QAC/S047–S053及固定顺序不减。S047/S048累计10/24及唯一QAC02关闭，S049生产未改，S050–S053未启动。普通失败、阶段边界及上下文压缩不结束Goal。
+
+## Builder已冻结结束
+
+/root/s049_builder本轮partial候选已停写并结束。输出test-observer-repair-output-r001。唯一完整54 handle85237已20:11:01 UTC自然完成，939.360411秒、exit1。54项为52 exit0、旧C2和第54各exit1，全部error/error_code/signal空，root已读原JSON确认。
+
+733 run_id4311a8c2-844b-464e-b24d-a76a82121d3e，源指纹f09a2e729a6b9dc32871f835981f87abab5c9d425df880b621b9b6b8073a7300。驱动62局部pass/422fail/249unknown，6typegap计入unknown，0execution error/source_drift空。422不能整体称独立已确认缺陷。resources377为213fail/8局部pass/156unknown，旧139分区当前10有实际违例/129unknown。8timeout矩阵pass，9资源策略unknown，2545源起止SHA匹配，2331生产/28摘要及缺席哨兵/39初卡refs匹配。
+
+旧C2 c1原120秒/16MiB下9,568,346B完整捕获，86execok/36fail/50unknown，业务exit1，无ENOBUFS。旧1ed903的ENOBUFS及588分类历史保留。
+
+## 最终固定原件
+
+final-artifact-bindings-r001.json SHA60896d72464eca9bd937939a01eb21818c2a51cb2b8b3de6bc95fbb816cd0ecd，root已逐20项核零漂移。
+
+- handoff.md f9a92216e67934867b775605a324ce5850a0a278f47d842a651956adcf0755ad。
+- results.json 216ad4cee3f05fc5385026683b1f3250688dba93ef62dd78a492b8151ab834c8。
+- finding-dispositions.json a3f1376fa442ecfdb4f90265db4f2608f6bbc26f32f38503dc1c5a8816fc581c。
+- baseline-bindings.json 0228cdc6ad0233f8809b4dec4c23d4003aacfafedc660d53f513d56df7a013b2。
+- base candidate-files.json 0a17d61ef10aa3fd3d2c26adf3d69213793bafb88aab343def0023611b826509。
+- final candidate-files-r002.json 5fd1fd81adeab541132e822cba15221ada11dcda5131fffc5d64c26bf87fe8b3。
+
+实际执行base candidate-source-r001.tar.gz SHA6dc73862d1e1dd36327d3bc7f873bbbf1f5e545ba6f59b8de83c5896c0bccbae，2545文件，相对旧1ed903为10变更+2新增/2533原样，Validator已全核。
+
+完整运行后仅修README局部退出文案，最终candidate-source-r002.tar.gz SHA0106fa4f332fe12176d98bdbb0eb893db4acec452bdf30f9de322b383f2ffbcf。replay-manifest-r002.json SHA33baf93949a5f1db22b1dbccad65bb4b14ae386fbe0e36a2966ea198f8b99efc，stable-source-bindings-r002.json SHA3f58d6ea6c89e76ac438f22a8e23cf1d3cbbbae6326774d24162801bb992e49f，docs-overlay-verification-r001.json SHAeffdb2b784970bfdb3473de926064460a58b53202648f5c2b3e68dc699916b10。
+
+2545路径相同仅README变、2544字节一致，全部可执行/输入/类型/Runner相同，最终另解包逐SHA匹配。原54绑定真实base，最终显式base+docs-only overlay复用，不为文案重跑。单trace允许current_sequence_only局部pass/exit0但overall/policy unknown，完整维护入口政策缺证非零，真实单CLI对照已保留。原8固定原件未改。
+
+## 独立Delta与新3组finding
+
+任务SP007-S049-VALIDATE-OBSERVER-DELTA-r001，包observer-delta-validation-package-r001，canonical card099ae3dd199e140b838f3b9e3e20d1adeed855c8aa569f9757f90a22c13546b2。/root/s049_validator已接收复验全部refs、独立2545、12测试源/两helper/接线/原适用性澄清，风险handle36521等已结束，无在途控制。已独立核62/422/249、0执行错/无漂移、89/733/147/51与registry原样，21822 source_refs/87路径全匹配。最终20项及docs-onlySHA已补给它，待终态四件。
+
+1. generationState的before.timers保存活对象。真实g2ResizeTimer running，clear后identity相同，before的_destroyed也变true，compareGeneration因if(timer._destroyed===false)跳过running检查，仍unchanged=true。timer-generation-control-r001.json真实反例，root已读并核源码。
+2. applyPredicateApplicability在全U02把infinite_recovery_promised强制condition_not_triggered/unknown，整体collector又要求observed pass，合成全匹配报告仍永久unknown。root已读源码确认不可达。须修映射，不能要求生产凭空保留错误终态或加API满足。
+3. 已执行具名check与原expected未关联，至少8positive customFilter及6post cleanup_errors已实证。358谓词/116轨迹机械清单尚分轴，不能把总数当缺陷。root已读predicate-alias-controls的两条原件，等集中报告的完整范围、源行和最小对照。区分真实observer缺口、未来结构和原S053产品层责任。
+
+当前所有源/原件停写，root已通知Builder不要提前修、等新任务，不自行接管实现。原架构三轮历史不重开。可信行为反例保留，缺未来API本身不循环阻断缺陷修复。
+
+## 保留的语义更正与下一步
+
+原r002 before-effect-once成功item应released/api_returned；vendor内部partial_unknown和保留未知是条件策略，由U02真实条件/报告关联，本条未贡献，不复制外场景actual。timeout整8表由同源22矩阵证明，单条只推进指定timer及真实内外层关系。test-predicate-applicability-r001.md和validator-policy-clarification-r001.json保留依据，原expected/89/733/147/51字节与义务不变。
+
+richtext dispose/replace原漏检已拒绝、24family及picture9项/4负控、8lifecycle异常、22精确deadline等证据保留。TYPE-SWITCH完整legacy模板未挂仍test_observer_missing，不关闭或延期；四匿名timer为真实probe executionok/resource_structure_gap，原pending/clear0/晚到guard/阳性及旧executionerror保留。六typegap独立。377同进程序列化OOM/exit134无完整结果不计通过，已用正式逐trace子进程隔离，未加内存，不再跑该诊断。
+
+最新receipt-r035.json valid/CONTINUE/final_allowed=false，next当前Delta已派发。固定authority-root SHA42cd0d50c56bb46e5674f8f7d1e9b2a9da05e767d554790a1527d2477fbdc088。Dashboard七面和D014仍第一次独立partial后集中修正时点，待本轮独立报告后更新，10/24/QAC02/S049doing不变，无Session registry工具。
+
+接下来收四件→root核→集中最小测试修正/必要独立Delta→明确有界支持后签S049生产准入→生产/GREEN/原回归/BDD/独立收尾→S050–S053。不能以测试进度/交接/压缩停Goal或final。
+
+HEAD仍b7edf94903f4b26d5124294ee51febb5ca1135a5，分支pr@dev-v3@update_sge_governance_skill。保护其他任务.codex/skills修改，不安装升级/Git暂存提交切分支推送发布/业务库。测试lane不启服务不扩大为整个Goal禁隔离服务。SymbolicMap已有真实Handler+H211案及历史隔离真实库证据，S053评估具体DB/Provider/权限缺口，S041–S046原延期不变。
+
+个人memory只读registry未写。最终有唯一末尾oai-mem-citation，MEMORY.md226–236，rollout/thread01a1b02f-dfe1-7b72-b738-2ca0b44692df。当前事实已由工具/证据核实。
+
+## 最新动作已经下发
+
+已收独立四件及final并逐SHA复验通过。完整报告明确OD-F03除14alias还含八wrapper delegate/body/SDK计数错配，358/116按7类分轴。root已组新任务SP007-S049-TEST-OBSERVER-REPAIR-r003，包test-observer-repair-package-r003/prompt.md，card canonical bbd96693ccb865d686a9cb12602962a4be35b334cc43d6700eb4d3c607c12c0d，admission check通过并followup派/root/s049_builder。它已明确接收并正在复验/读取。新输出test-observer-repair-output-r002，源仍原S049指定12测试域，旧output-r001/全部证据与生产只读。
+
+新intake test-observer-repair-intake-r002.md要求最小修timer不可变前态/同identity停止负控、finite策略可达真实正反例、14alias、121共享表/26regression等按原steps/实际check映射、358/116全部分轴保留、wrapper外层计数不得代表item预算/释放。148owner/recovery/24type/24slider/1legacy等不得假造API或删义务。两helper职责保持，不新建框架或DSL。原expected与分母不变。
+
+定向稳定先回SHA，再从精确冻结树一次完整S049733及原限C2。旧52可按源/依赖完全相同并明确无影响有据复用，不无差别重跑完整54；若有真实影响则重放对应入口。没有生产准入。此阶段普通失败继续恢复。
+
+root按dashboard-governance同步了七当前面及D015，新快照dashboard-before-observer-r003，读回dashboard-observer-r003-readback.json，diff-check/既有表头形状通过，不是Session registry校验。10/24/QAC02/S049doing未变。最新receipt-r037.json valid/CONTINUE/final_allowed=false，next r003测试修正已派发。原r036首次派发回执保留。
+
+## 原9演进成员来源已核清
+
+r003 Builder发现evolution9的child实际是S04839/184入口，起初缺9成员映射，保留待证并问root。root只读查源码，core/core-frontend/tests/quality/s048-lifecycle-save/check.mjs:1543起extend(QUALITY-EXTENSION)，1607附近固定fault九项，1651附近subtrace label=dependency-evolution-positive-and-negative含trials、normal、historical_red_mapping_rejected。九项为missing-record、dependency-byte、wrong-old、wrong-new、wrong-scope-source、wrong-original-bytes、unknown-second-mapping、scope-byte、missing-source。它们是39入口内的嵌套依赖演进负控。fixtures-r001.json:114提供creation_regression_evolution_r001，旧独立review-r002:68说明两suite第40/53 stdout。
+
+已把精确路径/标签/九成员发Builder，它已回复将核同child report实际QUALITY-EXTENSION/label/trials逐fault非零及EVOLUTION/ENOENT、normal40及historical RED拒映射，独立保留39/184总分母，不取最后9行、不改child_argv、不凭历史文字自动通过。该点不是新增产品范围或需要用户决策。
+
+## 当前r003已稳定并进入同源重放与独立Delta
+
+新输出test-observer-repair-output-r002，精确候选d41e93d263bb366d784c962c27a6fbd4c8a0573b083f6edbc94eabaf31782214，2545文件，相对0106fa仅6个S049文件变化/2539原样。root核归档SHA/12源稳定。20组定向execution error0，14alias已接、8positive局部pass/6post保留真实fail，共享DEV5/negative11矩阵pass，40/7/9和39/184按真实成员分别通过。新增rich-compare伪fail已仅修为run前capture真实canonical resultMode比较，原fixture缺席该字段、expected=preserved原样，最终8query矩阵全pass，before/wire均all，旧targeted-r001保留。
+
+OD1八类控制中四实际running timer同identity clear全部拒绝，四无running明确未创建，不作负控证明。五预算控制bounded-terminal pass、over-budget/unbounded fail、missing-bound/invalid-count unknown，另1坏+23好必须fail；24整代及picture9/4保持。
+
+唯一733 handle50464运行中，原限C2 handle92465已完成23.987460s、9,597,164B/exit1/error-signal空、86execok/36驱动fail/50unknown，2545源前后匹配。旧52源码/argv/依赖及唯一逆向S049引用C2据legacy52-reuse-r001.json复用上一实际52exit0，不无差别跑54。
+
+已派/root/s049_validator执行observer-delta-validation-package-r002，canonical卡cc0302e24e8f9b46c119c8788d0d1e2954dbfeaca30cd0e8836eaac93abc2f65。它已复验接收，暂无独立handle，开始解包/diff/风险控制，不重启Owner50464/92465。输出validation-observer-delta-r002，最终原件/五件后补固定SHA再裁决。最新receipt-r038 valid/CONTINUE/final_allowed=false，已实际派发。当前仍无生产准入。
+
+Builder已明确OD2合成collector可达，但真实24U02仍缺同资源budget+terminal+schedule联合事实，recordBoundedRecoveryCheck目前只机械控制调用，真实driver把已有API/局部计数置recovery_budget_evidence，其余结构unknown。root已交Validator按真实未来结构/现行未接分清阶段影响。
+
+root另发现需核的具体原谓词代理。wrapper-traces DEV段把useChartFilterCopyMvp.ts b760...和FilterPasteRenderer.vue 1c670...旧SHA不变，作为capability_boundary_sources_preserved；helper约384行把原deferred_modules_wired映射此check。这两路径在S049允许生产candidate清单，后续能力/清理可合法改。无行为注释也会破SHA，反过来两文件不变不能独自证明其它mvp/coordinator未接延期模块。已给Validator精确源位置和影响，要求实际最小对照/原steps语义判断，不预判新blocker，不把可改源码默设不可变要求。不要提前改当前冻结包，等集中独立反馈。
+
+## r003长跑及最终21项已完成，等待独立r002收尾
+
+Owner733 handle50464已21:15:42.565Z自然完成851.922362秒，20min/256MiB真实限额exit1/error-signal空、stdout154968276B/stderr0，2545source_stable。run241dfb5b-7f0b-47cc-b474-2f20648efcf7，fp08406ca5384c7e66f3dd9891d532100f83e51ecd0405a461377be9a4a5cd5caf。驱动421fail/94pass/218unknown，6typegap，733execok/无漂移。8timeout/8query/5DEV/6negative共享表报告pass；40/7/9已逐成员核、39/184独立。政策2fail（failure_retry及entered_partial_vendor_reinvocation）、10unknown，均仍驱动范围不当全体独立缺陷数。
+
+/root/s049_builder已停写并结束。output-r002/final-artifact-bindings-r001.json SHAe4839ea72cf0e99c1f2185b97a30e6a5b73a677baef1877eb57118e04081addd，root逐21SHA零漂移。handoff381e18c71348209b9cb6463941393e63bde94a7038f1c72d9e08cb050c68b8e0，results052fd660f44edfb986365bb094755749c1c6ed1fa6b9ea2ce8568448e6c887e6，baseline8360786245a3fd08e86e2698c0facf69369f837bc5c7b3f4571d907330136479，candidate-filesa9f3deceaa186216f27c74f133055edfba4b3f09da0159e3ba47b91c1e0cd928，dispositionsfbf7676f26fcb71193ce4a26d92db608ccbfa6091d6e73677304e4c944a0f19b，manifestec1104e30ba4163ea127b5f49ed08192270358ace97e97c75c99f51376eb23a1。full733 command1ae19f8e7b206adb54f0bb2bf0eb1136c764fcd48257571d9a254e7caa007b03/stdout927f94e5bbd9594b9c0c3915703fbf0429ffe719062420de3a017aa70be422b8。C2 command674f93defd7128a2019fe2929dd2193d8707450b2745bc1f0d06b4378ba05327/stdout7ca5d46c06aad524e2cfb8ad95130249633504dbca99c56b11add88185725800。gap-taxonomy-dispositionsa5ca8cb51b6324398c4776fd427fe12e5d4d784cb9946605e510f833da7d8cc1。所有终态SHA已补Validator，不得改原件。
+
+Validator已独立审计最新733、21822refs/87路径、原registry逐值一致、旧52依赖复用成立、C2捕获、query8和40/7/9/evolution嵌套实际原件。当前无Owner在途handle。它已实证新增source hash误映射反例：自有tmp仅给useChartFilterCopyMvp追加注释，all-allow dispatch仍1，但capability_boundary_sources_preserved及deferred_modules_wired由pass变fail，之后恢复原字节。root已读源并要求按原非目标/范围边界给正确最小见证，不能把可改源码变不可变条件；实际行为可用调用/模块/分派事实，静态范围则明确diff/接线审查及剩余责任，不造API/框架、不填固定false。
+
+独立最新消息称当前剩余blocker仅“源码形式映射”一组，5DEV+1metadata，其它OD三组主体控制已有效，未来结构/TYPE/slider保持。source-layout单空格对照handle50158需由Validator确认终态，root未重启。等最终五件固定SHA（已补）绑定后它给集中四件/final，不再长跑。收到后root核实际推荐再集中最小修该当前问题。可以按真实影响用新定向Delta及未变来源复用，不应因只改局部元规则强制重跑整15分钟。当前仍无S049生产准入/未改生产。

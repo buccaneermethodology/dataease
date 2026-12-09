@@ -1,0 +1,230 @@
+{
+  "schema_version": "s049_input_independent_validation_v1",
+  "reviewer": "/root/s049_validator",
+  "reviewed_at": "2026-11-16T08:52:56.828423+00:00",
+  "mode": "full_baseline",
+  "scope": "窄输入原意/可达性及派生身份，非第四轮架构审查",
+  "verdict": "pass-with-findings",
+  "verdict_zh": "窄输入候选有界通过，保留可得性和正式测试后续事项",
+  "input_consumption_support": "支持root刷新测试上下文/依赖和匹配准入后交测试Builder消费r005",
+  "blocking_input_findings": [],
+  "nonblocking_findings": [
+    {
+      "id": "S049-IV1-N01",
+      "severity": "P2",
+      "title": "旧r002加六文件快照缺两份真实registry依赖",
+      "owner": "root/正式整合Builder",
+      "status": "recovered_for_independent_validation_delivery_followup_open",
+      "evidence": [
+        "logs/creation-probe.stderr",
+        "logs/absence-release-probe.stderr",
+        "dependency-supplement-r001.json",
+        "dependency-rebuild-r001.py",
+        "dependency-rebuild-readback-r001.json"
+      ],
+      "recovery": "由独立r004物化结果生成fixtures派生协议，并按冻结registry硬编码SHA补足S048读回，全部仅写自有tmp",
+      "required_followup": "正式重放包包含两份输入或提供相同固定来源约束的确定性重建入口",
+      "blocking_input_consumption": false
+    },
+    {
+      "id": "S049-IV1-N02",
+      "severity": "P3",
+      "title": "历史probe和本次快照有不同registry/harness来源",
+      "status": "version_bound_and_separated",
+      "evidence": [
+        "provenance-and-same-family-r001.json",
+        "replayed-creation-probe-r002.json",
+        "replayed-absence-release-probe-r001.json"
+      ],
+      "observed": [
+        {
+          "historical_report": "creation-probe-r002.json",
+          "path": "core/core-frontend/tests/quality/s049-paste-reliability/registry.mjs",
+          "historical_sha256": "8e62188655219a011bb801add61c6dea2d1412ade3498422a0570aca7bf463dd",
+          "snapshot_sha256": "7f82f05cd5032f3f0f0221a622c50e1e6105f29b423a57c1de63f45c3b699f6a"
+        },
+        {
+          "historical_report": "creation-probe-r002.json",
+          "path": "core/core-frontend/tests/quality/s049-paste-reliability/harness.mjs",
+          "historical_sha256": "a5233f973e9808a35258ac11fcbc83cd1c4e501805f006dab2cad6d57dc63789",
+          "snapshot_sha256": "61f8000ee7f63672d1f0b98a09d073f37c7b6b18a34caec0546964e9db679fe2"
+        },
+        {
+          "historical_report": "absence-release-probe-r001.json",
+          "path": "core/core-frontend/tests/quality/s049-paste-reliability/harness.mjs",
+          "historical_sha256": "4f2fdc61d2279de8c172837817789a534355166b0511c69ff6cf5c140b91e8b6",
+          "snapshot_sha256": "61f8000ee7f63672d1f0b98a09d073f37c7b6b18a34caec0546964e9db679fe2"
+        }
+      ],
+      "followup": "引用本轮实际snapshot+补足依赖的重放身份，保留旧报告原身份",
+      "blocking_input_consumption": false
+    }
+  ],
+  "input_decisions": [
+    {
+      "family": "picture/carousel-interval",
+      "trace_count": 2,
+      "decision": "新静态fixture真实可创建，原oracle保留",
+      "evidence": "independent-picture-results-r001.json",
+      "observed": "候选无timer，active创建5000msinterval，两卸载顺序均停止；queried阈值与禁用carousel控制不创建",
+      "before_effect_retry_of_r005_formal_trace": "pending"
+    },
+    {
+      "family": "g2-owned/carousel-background-node + carousel-selection-raf",
+      "trace_count": 4,
+      "decision": "有源创建门支持conditional_absence，两顺序真实资源释放API0",
+      "positive_counterparts": "四个同slot/同顺序legacy-bar保留before-effect原义务，实际execution ok且故障命中，每条5项未修业务违例",
+      "evidence": [
+        "replayed-absence-release-probe-r001.json",
+        "legacy-counterpart-results-r001.json"
+      ]
+    },
+    {
+      "family": "slider-pointerdown-off",
+      "trace_count": 4,
+      "decision": "接纳required_release_not_attempted的限定未解绑反例证据",
+      "conditions": "真实注册同target/callback/capture、完整dispose/unmount、留存、匹配remove0和同API阳性控制均成立",
+      "injection": {
+        "hit_count": 0,
+        "exception_injected": false,
+        "status": "required_release_not_attempted"
+      },
+      "before_effect_verified": false,
+      "two_round_retry_verified": false,
+      "browser_vendor_memory_release_claim": false,
+      "evidence": "replayed-creation-probe-r002.json"
+    },
+    {
+      "family": "richtext/setEdit-timer + editCursor-timer",
+      "slot_count": 2,
+      "decision": "保留driver_creation_release_mapping_gap及原fixture/oracle/四trace义务",
+      "source_anchor": "快照resource-traces:26-27错误alias到paragraphTimer，真实SFC:649/677独立setTimeout",
+      "owner": "资源Builder",
+      "required_followup": "从真实入口登记对应timer，观测原释放或回调失活谓词并取得有效执行证据",
+      "full_stage_gap": true
+    }
+  ],
+  "identity_check": {
+    "cases": 89,
+    "traces": 733,
+    "resource_slots": 147,
+    "fixtures": 51,
+    "changed_traces": [
+      {
+        "id": "S049-RESOURCE-G2-OWNED/carousel-selection-raf/line-adopted-carousel/handle-then-unmount",
+        "fixture_before": "F3-4e51612f6bdbb441975b",
+        "fixture_after": "F3-4e51612f6bdbb441975b",
+        "expected_changed": true
+      },
+      {
+        "id": "S049-RESOURCE-G2-OWNED/carousel-selection-raf/line-adopted-carousel/unmount-then-handle",
+        "fixture_before": "F3-4e51612f6bdbb441975b",
+        "fixture_after": "F3-4e51612f6bdbb441975b",
+        "expected_changed": true
+      },
+      {
+        "id": "S049-RESOURCE-G2-OWNED/carousel-background-node/line-adopted-carousel/handle-then-unmount",
+        "fixture_before": "F3-4e51612f6bdbb441975b",
+        "fixture_after": "F3-4e51612f6bdbb441975b",
+        "expected_changed": true
+      },
+      {
+        "id": "S049-RESOURCE-G2-OWNED/carousel-background-node/line-adopted-carousel/unmount-then-handle",
+        "fixture_before": "F3-4e51612f6bdbb441975b",
+        "fixture_after": "F3-4e51612f6bdbb441975b",
+        "expected_changed": true
+      },
+      {
+        "id": "S049-RESOURCE-PICTURE/carousel-interval/picture-group-queried/handle-then-unmount",
+        "fixture_before": "F3-0f4015c3c1e6a3604078",
+        "fixture_after": "F5-df470ba5cb485f63f40b",
+        "expected_changed": false
+      },
+      {
+        "id": "S049-RESOURCE-PICTURE/carousel-interval/picture-group-queried/unmount-then-handle",
+        "fixture_before": "F3-0f4015c3c1e6a3604078",
+        "fixture_after": "F5-df470ba5cb485f63f40b",
+        "expected_changed": false
+      }
+    ],
+    "unchanged_traces": 727,
+    "changed_slots": [
+      "g2-owned/carousel-selection-raf",
+      "g2-owned/carousel-background-node",
+      "picture/carousel-interval"
+    ],
+    "old_50_fixtures_preserved": true,
+    "new_fixture_ids": [
+      "F5-df470ba5cb485f63f40b"
+    ],
+    "registry_sha256": "fc6397e94f7987168b47a1a628a69f403168cb48e91bd868dca99d30196d72c3",
+    "fixtures_sha256": "24cdb97ce552b8e63df24b1a3f7350585cb85e16ed673ad521d699450b4f5e5e",
+    "matrix_classes": {
+      "historical_resource_registration_observed": 140,
+      "current_probe_registered_and_retained": 2,
+      "current_probe_and_source_gate": 2,
+      "current_probe_static_picture_timer": 1,
+      "driver_creation_release_mapping_gap": 2
+    },
+    "r005_equals_delivered_materializer": true,
+    "conditional_counterpart_order_slot_fault_checked": 4
+  },
+  "architecture_review_identity": "DE-EXEC-S049/design-r001",
+  "architecture_rounds_consumed": 3,
+  "architecture_budget_reset": false,
+  "original_denominators": {
+    "CR": 24,
+    "QAC": 11,
+    "sessions": 7,
+    "cases": 89,
+    "traces": 733,
+    "resource_slots": 147
+  },
+  "scope_delta": [],
+  "formal_r005_733_executed": false,
+  "real_54_regression": "pending",
+  "full_current_C2": "pending",
+  "production_admission_granted": false,
+  "CR_QAC_Session_Goal_closed": false,
+  "CG": "skipped: no CG input provided",
+  "unexecuted": [
+    {
+      "scope": "其余140项历史观察的完整当前RED复验",
+      "reason": "本轮核创建门纠正与限定反例，历史来源按原层保留",
+      "impact": "完整733可信RED继续待证"
+    },
+    {
+      "scope": "richtext两slot派生driver、slider故障及两轮重试、全部r005正式故障轨迹",
+      "reason": "需测试Builder消费r005并修派生映射后执行",
+      "impact": "测试阶段后续任务保留"
+    },
+    {
+      "scope": "真实54/C2完整整合、浏览器/DEV49/保存重开/权限/数据库、最终closeout/Stop Gate",
+      "reason": "原Goal和Session分层责任保持",
+      "impact": "原完整Goal未完成"
+    }
+  ],
+  "validator_corrections": [
+    {
+      "issue": "初始误给r004物化器--json-out参数",
+      "exit": 2,
+      "resolution": "实际--check通过，并用独立物化器生成完整结果",
+      "preserved": "logs/materialize-r004.stderr"
+    },
+    {
+      "issue": "缺依赖导致探针失败时副本audit仍读取复制旧报告而exit0",
+      "resolution": "旧复制报告另名保全，补齐依赖后实际重跑探针和audit，本轮运行结论仅引用后者",
+      "preserved": [
+        "command-results-initial-r001.json",
+        "prior-copied-replayed-creation-probe-r002.json",
+        "prior-copied-replayed-semantic-check-r005.json"
+      ]
+    }
+  ],
+  "checked_runtime_cleanup": {
+    "observations": 13,
+    "descriptors_restored": true,
+    "temp_removed": true,
+    "cleanup_errors": []
+  }
+}

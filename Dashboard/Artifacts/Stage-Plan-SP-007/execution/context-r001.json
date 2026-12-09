@@ -1,0 +1,142 @@
+{
+  "schema_version": "context_bootstrap_v1",
+  "task_id": "DE-QUALITY-001-SP007",
+  "task_profile": "implementation",
+  "raw_user_intent": {
+    "text": "请执行这个Goal",
+    "authority_role": "authority"
+  },
+  "intake_projection": {
+    "summary": "按修正版SP007执行24项问题修复，先S047，保留全部完成分母",
+    "authority_role": "projection",
+    "assumptions": [
+      "指代已登记DE-QUALITY-001",
+      "原暂不执行限制被本轮启动指令取代，其他边界保持"
+    ]
+  },
+  "boundaries": {
+    "write_scope": [
+      "core/core-frontend/src",
+      "core/core-frontend/tests",
+      "core/core-frontend/package.json",
+      "Dashboard/Artifacts/Stage-Plan-SP-007",
+      "Dashboard/README.md",
+      "Dashboard/Big_Ideas.md",
+      "Dashboard/Sessions.md",
+      "Dashboard/Decisions.md",
+      "Dashboard/Artifacts/Goal-DE-GOV-003/data/tasks/DE-QUALITY-001-execution"
+    ],
+    "forbidden_actions": [
+      "改写冻结历史",
+      "提交/推送/发布",
+      "修改无关任务或真实业务库",
+      "未经匹配准入进入Builder",
+      "静默安装依赖"
+    ],
+    "maximum_claim": "当前执行进度/候选；独立验证和全部完成谓词前不声称Goal完成"
+  },
+  "required_read_set": [
+    {
+      "path": ".codex/skills/sge-governed-checkpoints/SKILL.md",
+      "revision": "c4d8463bc350c44ad600c92400f783c565b2e968720bfeed1df67a49112b8933",
+      "applicability": "required",
+      "reason": "任务路由与证据",
+      "domains": [
+        "governance"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/goal.md",
+      "revision": "5469426f46268c920f02ed16b7ad8d842e8aa1dd40273a86c8249be354c4aa61",
+      "applicability": "required",
+      "reason": "完整原义务",
+      "domains": [
+        "requirements"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/stage-plan.md",
+      "revision": "6456f978b7ca554e7485e86891fd05e1549dce9c7ded71c7870afd5b52c40eb7",
+      "applicability": "required",
+      "reason": "顺序及QAC",
+      "domains": [
+        "dependencies"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/findings-ledger.json",
+      "revision": "550ede262fd3479ff3f2fae505cfad8a598166a8674510ae8ef43c6908064a87",
+      "applicability": "required",
+      "reason": "具体发现及影响",
+      "domains": [
+        "sources"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/instruction-assessment-r002.md",
+      "revision": "f628e0be059f03fcef4b5b85de120f4060339ea632b41526e5ef2ddee335b9eb",
+      "applicability": "required",
+      "reason": "事实更正和实现预设",
+      "domains": [
+        "semantics"
+      ]
+    }
+  ],
+  "conditional_read_set": [
+    {
+      "trigger_id": "source_change",
+      "condition": "模块或接口变动",
+      "action": "扩读调用方/原合同并rebaseline",
+      "mode": "deterministic",
+      "can_suppress_deterministic": false
+    },
+    {
+      "trigger_id": "evidence_gap",
+      "condition": "发现缺原意、运行或环境证据",
+      "action": "扩读或报告缺口，不缩范围",
+      "mode": "evidence_backed_agent_evaluated",
+      "can_suppress_deterministic": false
+    }
+  ],
+  "semantic_refresh": {
+    "required_when_digest_unchanged": true,
+    "anchors": [
+      "objective",
+      "authority",
+      "claim_ceiling",
+      "critical_dependencies"
+    ]
+  },
+  "epistemic_search_space": {
+    "required_domains": [
+      "governance",
+      "requirements",
+      "dependencies",
+      "sources",
+      "semantics"
+    ],
+    "preservation_statement": "逐Session扩读真实调用链/原合同，不用上下文优化缩义务",
+    "missing_evidence_action": "expand_or_report_evidence_gap"
+  },
+  "change_impact": {
+    "kb_truth": false,
+    "dashboard_state": true,
+    "contract_or_acceptance": true,
+    "runtime_or_schema": true,
+    "external_side_effect": false,
+    "semantic_risk": "high",
+    "write_conflict": false
+  },
+  "topology": {
+    "basis": "change_impact",
+    "route": "root-design/independent-builder/independent-validation/root-closure",
+    "reason": "状态保存高风险与测试证据可靠性要求独立验证；不同Session按固定顺序"
+  },
+  "skipped_reads": [],
+  "validation_evidence_surfaces": [
+    "original objective",
+    "acceptance criteria",
+    "actual diff",
+    "final state"
+  ]
+}

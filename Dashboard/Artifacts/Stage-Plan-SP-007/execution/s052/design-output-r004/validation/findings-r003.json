@@ -1,0 +1,133 @@
+{
+  "schema_version": "de_quality_s052_semantic_pre_review_findings_v3",
+  "session_id": "DE-EXEC-S052",
+  "task_id": "SP007-S052-PRE-REVIEW-r002",
+  "reviewer": "/root/s052_pre_review_r003",
+  "previous_reviewer": "/root/s052_pre_review",
+  "not_previous_source": true,
+  "round": 3,
+  "round_budget": 3,
+  "mode": "round2_B01_B02_delta_and_necessary_impact",
+  "at": "2026-11-25T11:46:50.219994+00:00",
+  "canonical_card_digest": "6a4d0fde55ae686dfa8bd47ecf3e13c667de07619b6fde3521fb9364d02f69ee",
+  "input_bindings_ref": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/design-output-r004/validation/input-bindings.json",
+  "design_freeze_validity": "PASS_WITH_MINOR_FIX",
+  "implementation_entry_readiness": "READY_FOR_BOUNDED_OFFLINE_SLICE",
+  "whole_package_admission": false,
+  "verdict_meaning_zh": "设计可冻结；标准库离线checker可建立匹配最小准入，本结论不是admission；全量S052与安装/产品环境尚未准入。",
+  "blocking_count": 0,
+  "nonblocking_count": 1,
+  "findings": [
+    {
+      "id": "S052-PR3-N01",
+      "blocking": false,
+      "priority": "P3",
+      "taxonomy": [
+        "S2",
+        "S4",
+        "L2"
+      ],
+      "title": "unmatched_mark同时造成同窗口配对及查询不足，不能视为唯一query诊断指纹",
+      "observation": "两个模式首mark.wireEnd=1，排他窗口仅含save0，不含load1/query2。MARK_QUERY_MISSING应按合同的mark窗口规则族理解；未规定窗口内部精确first-error文本。",
+      "source_refs": [
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/design-output-r004/wire/contract.md",
+          "line": 59
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/design-output-r004/wire/fixture-manifest.json",
+          "case_id": "S052-EVIDENCE/*/unmatched_mark/normal"
+        }
+      ],
+      "nonblocking_basis": "原exit1/classification不变，问题位于同一mark窗口保护内，不改变allow/deny、原错误优先级、写入或验收分母；无需通用错误协议或重冻输入。",
+      "required_builder_behavior": "必须实际验证mark窗口失败原因；禁止任意无关输入损坏的非零冒充保护。wrong_order/missing_response/wrong_load_resource/duplicate_save_pair仍分别验证目标敏感性。",
+      "recommendation": "按规则族解释并在实现验证报告说明重叠；不为此变更冻结ZIP或启动第4轮设计审查。",
+      "original_obligations_closed": false
+    }
+  ],
+  "prior_disposition": [
+    {
+      "id": "S052-PR2-B01",
+      "status": "design_corrected",
+      "basis": "实际shape直接读取，来源/资源/窗口/mark规则冻结；两原capture逐字节相等；六正控CSV与树独立复核，前错后对保护保留。"
+    },
+    {
+      "id": "S052-PR2-B02",
+      "status": "design_corrected",
+      "basis": "逐15原源核动作/复制/保存/恢复；controls无copy及无源树常量移除，规范与非规范隔离；五恢复基线比较是有父义务来源的新增细化，不冒充旧assert。"
+    },
+    {
+      "id": "S052-PR2-N01",
+      "status": "current_state_absorbed",
+      "basis": "精确候选和env merge由当前设计引用addendum，安装/Chromium/NOTICE/进程等原执行缺口继续open。"
+    }
+  ],
+  "acceptance_criteria": {
+    "R401": "pass_design_and_frozen_input_only",
+    "R402": "pass_design_only",
+    "R403": "pass_design_only",
+    "R404": "pass_design_only"
+  },
+  "checked_without_new_blocker": [
+    "r003b validate/render与24项handoff/previous refs摘要复验；同一第3/3轮",
+    "86输入定义/39normal-O配对同bytes；原78case身份、退出/分类保留",
+    "2captured原件逐字节一致；6正控Decimal独立重算与保存读取/完整树/mark约束",
+    "captured Symbolic wire4/5/6/12分别5093/6761/5093/5093；wrong_amount只改wire4、末次wire12不变",
+    "新wrong_order只交换save/load；missing_response只缺query body；wrong_load_resource只改load.request.id",
+    "56场景顺序、41missing对象、299迁移保持；整合OBS business_oracle全同步",
+    "15特殊家族原源SHA与可达动作；controls两数组六角色无tree/session固定前置",
+    "父清理义务细化的五场景基线比较不新增save，失败须传播",
+    "成熟工具职责/依赖与env现态、267派生计划非产品分母及QAC10逐项重跑/复用政策"
+  ],
+  "data_evidence": {
+    "structural_ref": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/design-output-r004/validation/structural-probe-r003.json",
+    "positive_data_ref": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/design-output-r004/validation/data-probe-r003.json",
+    "report_ref": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/design-output-r004/validation/pre-review-r003.md",
+    "not_uut_green": true,
+    "product_or_browser_run": false
+  },
+  "same_class_residuals": [
+    "runtime禁止读取non_normative_provenance仍须实现独立验证",
+    "反控目标敏感性未由新UUT实际运行，input probe不冒充GREEN",
+    "原应用自然exit/进程组/env/严格RGBA/干净包可得性等must-have仍open",
+    "真实产品fixture独占/权限/保存恢复与DEV49逐项对账未验"
+  ],
+  "not_checked": [
+    {
+      "scope": "实际安装/归档LICENSE-NOTICE/Chromium",
+      "reason": "本lane禁止安装",
+      "effect": "后续匹配安装准入与验证"
+    },
+    {
+      "scope": "新UUT/PNG/webServer实际行为",
+      "reason": "本轮设计阶段尚未实现且禁止服务",
+      "effect": "不以未来GREEN不存在判设计失败；原义务仍open"
+    },
+    {
+      "scope": "真实DataEase56场景/DEV49/账号/库/权限",
+      "reason": "未证明环境归属及独占fixture",
+      "effect": "不得产品验收或全量运行准入"
+    },
+    {
+      "scope": "全部外部消费者/逐行重验旧180原件",
+      "reason": "delta复用有SHA前序未变面",
+      "effect": "不新增全面历史等价声明"
+    }
+  ],
+  "safe_next_slice": {
+    "name": "Python标准库离线业务checker/thin CLI/unittest",
+    "design_ready": true,
+    "requires_matching_execution_admission": true,
+    "input_card": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/design-output-r004/pre-review-card-r003b.json",
+    "dependencies": "仅Python标准库，不需安装/浏览器/服务/DB",
+    "checks": "同冻结输入normal/-O；结构错误2/证据拒绝1；正控/全symbolic query/代表/树/资源配对与反控；可信RED资格单列",
+    "excludes": [
+      "Playwright/pngjs/Chromium安装",
+      "服务/数据库/产品E2E",
+      "读取或改写历史来源运行目录",
+      "关闭CR/Session/Goal"
+    ]
+  },
+  "scope_delta": "路线修约不减少24CR/11QAC/7Sessions/DEV49/56映射原分母；五恢复比较为父义务细化，不冒充旧源assert",
+  "session_or_goal_closed": false
+}

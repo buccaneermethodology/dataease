@@ -1,0 +1,231 @@
+--- /dev/null
++++ core/core-frontend/tests/quality/s052-tooling/webserver/README.md
+@@ -0,0 +1,15 @@
++# 标准webServer的有限API能力观察
++
++只使用已锁定的Playwright Test 1.65.1：标准config、request fixture、expect、reporter、webServer和timeout。没有page/browser/截图依赖，不下载Chromium，不运行DataEase、JAR或数据库。
++
++操作者为每次run新建0700临时根目录，通过清洁环境提供S052_RUN_ROOT和固定S052_CASE_ID，在本private包用本地`node node_modules/@playwright/test/cli.js test --config=webserver/playwright.config.mjs`运行。原始标准退出、完整stdout/stderr及根目录中的playwright-report.json都必须保存。未知case直接拒绝，不提供任意命令接口；workers1/retries0/forbidOnly固定。
++
++十个固定case见config。natural_leader_descendant需要S052_LEADER_EXIT分别为0、7，两分支仍归同一个case。ready_and_expected_shutdown、TERM_then_KILL和existing_port额外使用本任务新spawn的独立session sentinel（同fixture的sentinel模式）并在4秒内观察其存活；existing_port传入该sentinel实际端口，不认领产品端口。sentinel最终必须等其自限退出并读回，不向其它进程发信号。
++
++toy及子孙/哨兵自身最多4秒。默认grace150ms，lease案globalTimeout固定500ms，后者含setup：未到ready/blocked阶段不得算lease语义已观察。HTTP403案只使用URL准备分支；其他动态端口case通过标准stdout命名捕获，之后由request验证实际HTTP与固定fixture身份。stdout/URL等待不能当AND。
++
++env案父环境只额外放自造S052_ENV_SENTINEL，预期可观察到合并继承；webServer.env不是环境替换。最外层必须只传PATH/LANG/TZ/TMPDIR和明确任务变量，不输出真实环境值。
++
++标准CLI退出、toy退出意图/exit_event、实际OS退出码、信号和清理证明是不同证据。日志不能独自证明raw OS exit7、SIGKILL或进程组为空。after-ready7即使run0也须记录应用失败/框架归因缺口；parent error或成员不足时保留Unknown。所有进程只观察明确spawn的有限PID/PGID/心跳，不扫描或杀其它进程，不将自限4秒退出当框架即时清组。
++
++本目录是固定能力测量，当前尚未独立实现验收，也不关闭CR22/S052/Goal；完整浏览器、业务维护场景和S053义务仍保留。不得以收到标准报告或采集完成冒充原能力满足。
+--- /dev/null
++++ core/core-frontend/tests/quality/s052-tooling/webserver/capability-http-server.mjs
+@@ -0,0 +1,88 @@
++import http from 'node:http'
++import { appendFileSync, lstatSync } from 'node:fs'
++import { join } from 'node:path'
++import { spawn, execFileSync } from 'node:child_process'
++import { fileURLToPath } from 'node:url'
++
++const root = process.env.S052_RUN_ROOT
++if (!root || !lstatSync(root).isDirectory() || (lstatSync(root).mode & 0o777) !== 0o700) {
++  throw new Error('A new private S052_RUN_ROOT is required')
++}
++const mode = process.argv[2]
++const modes = new Set(['ready_and_expected_shutdown', 'natural_seven_before_ready',
++  'natural_seven_after_ready', 'lease_global_timeout', 'TERM_then_KILL',
++  'natural_leader_descendant', 'env_inheritance', 'ready403_wrong_identity',
++  'parent_error_and_group_unknown', 'sentinel', 'descendant'])
++if (!modes.has(mode)) throw new Error('Unknown fixed toy mode')
++
++function event(name, detail = {}) {
++  appendFileSync(join(root, 'events.ndjson'), JSON.stringify({
++    event: name, pid: process.pid, ppid: process.ppid, mode, at_ms: Date.now(), ...detail
++  }) + '\n')
++}
++let group = null
++try {
++  group = Number(execFileSync('/bin/ps', ['-p', String(process.pid), '-o', 'pgid='], {
++    encoding: 'utf8', timeout: 500
++  }).trim()) || null
++} catch {
++  // Missing group observation stays unknown; this does not prove cleanup.
++}
++event('started', { pgid: group })
++process.on('exit', code => event('exit_event', { code }))
++setTimeout(() => {
++  event('self_limit')
++  process.exit(0)
++}, 4000)
++
++if (mode === 'natural_seven_before_ready') {
++  event('exit_intent', { code: 7, before_ready: true })
++  process.exit(7)
++}
++
++if (mode === 'descendant') {
++  setInterval(() => event('heartbeat'), 100)
++} else {
++  if (mode === 'natural_leader_descendant' || mode === 'parent_error_and_group_unknown') {
++    const child = spawn(process.execPath, [fileURLToPath(import.meta.url), 'descendant'], {
++      // Do not keep the leader's stdout/stderr open through this child.
++      // Otherwise leader-close cleanup is never exercised while the child lives.
++      env: process.env, stdio: 'ignore'
++    })
++    event('descendant_spawned', { child_pid: child.pid })
++  }
++  const server = http.createServer((request, response) => {
++    const path = new URL(request.url, 'http://127.0.0.1').pathname
++    event('request', { path })
++    if (path === '/exit') {
++      const code = mode === 'natural_leader_descendant'
++        ? Number(process.env.S052_LEADER_EXIT) : 7
++      if (![0, 7].includes(code)) throw new Error('Unknown fixed leader exit')
++      event('exit_barrier', { code })
++      response.once('finish', () => setImmediate(() => process.exit(code)))
++      response.end('exit barrier reached')
++      return
++    }
++    if (path === '/block') {
++      event('blocked_request')
++      return
++    }
++    response.writeHead(mode === 'ready403_wrong_identity' ? 403 : 200, {
++      'content-type': 'application/json; charset=utf-8'
++    })
++    response.end(JSON.stringify({
++      kind: mode === 'ready403_wrong_identity' ? 'wrong-fixture' : 's052-owned-toy',
++      case_id: process.env.S052_CASE_ID,
++      sentinel_present: Object.hasOwn(process.env, 'S052_ENV_SENTINEL')
++    }))
++  })
++  process.on('SIGTERM', () => {
++    event('term_received')
++    if (mode !== 'TERM_then_KILL') server.close(() => process.exit(0))
++  })
++  const port = Number(process.env.S052_PORT_TO_BIND || 0)
++  server.listen(port, '127.0.0.1', () => {
++    event('ready', { port: server.address().port })
++    process.stdout.write(`S052_READY:${server.address().port}\n`)
++  })
++}
+--- /dev/null
++++ core/core-frontend/tests/quality/s052-tooling/webserver/playwright.config.mjs
+@@ -0,0 +1,64 @@
++import { defineConfig } from '@playwright/test'
++import { lstatSync } from 'node:fs'
++import { join, dirname } from 'node:path'
++import { fileURLToPath } from 'node:url'
++import { createServer } from 'node:net'
++
++const cases = new Set(['ready_and_expected_shutdown', 'natural_seven_before_ready',
++  'natural_seven_after_ready', 'lease_global_timeout', 'TERM_then_KILL',
++  'natural_leader_descendant', 'env_inheritance', 'ready403_wrong_identity',
++  'existing_port', 'parent_error_and_group_unknown'])
++const caseId = process.env.S052_CASE_ID
++const root = process.env.S052_RUN_ROOT
++if (!cases.has(caseId)) throw new Error('S052_CASE_ID must be one of the fixed ten cases')
++if (!root || !lstatSync(root).isDirectory() || (lstatSync(root).mode & 0o777) !== 0o700) {
++  throw new Error('A new private S052_RUN_ROOT is required')
++}
++const here = dirname(fileURLToPath(import.meta.url))
++const quote = value => "'" + value.replace(/'/g, "'\\''") + "'"
++let fixedPort
++if (caseId === 'ready403_wrong_identity') {
++  // Only this URL-readiness case needs a fixed port. A collision fails closed.
++  fixedPort = Number(process.env.S052_FIXED_PORT || 0)
++  if (!fixedPort) {
++    const reservation = createServer()
++    try {
++      await new Promise((resolve, reject) => {
++        reservation.once('error', reject)
++        reservation.listen(0, '127.0.0.1', resolve)
++      })
++      fixedPort = reservation.address().port
++      process.env.S052_FIXED_PORT = String(fixedPort)
++    } finally {
++      if (reservation.listening) await new Promise(resolve => reservation.close(resolve))
++    }
++  }
++} else if (caseId === 'existing_port') {
++  fixedPort = Number(process.env.S052_EXISTING_PORT)
++  if (!Number.isInteger(fixedPort) || fixedPort < 1024 || fixedPort > 65535 ||
++    [7070, 8100, 8110].includes(fixedPort)) throw new Error('Owned sentinel port required')
++}
++const usesUrl = fixedPort !== undefined
++const webServer = {
++  command: `exec ${quote(process.execPath)} ${quote(join(here, 'capability-http-server.mjs'))} ${quote(caseId)}`,
++  cwd: here,
++  env: { S052_PORT_TO_BIND: String(fixedPort || 0) },
++  stdout: 'pipe', stderr: 'pipe', timeout: 1500, reuseExistingServer: false,
++  gracefulShutdown: { signal: 'SIGTERM', timeout: 150 },
++  ...(usesUrl ? { url: `http://127.0.0.1:${fixedPort}/health` } : {
++    wait: { stdout: /S052_READY:(?<s052_port>\d+)/ }
++  })
++}
++if (usesUrl) process.env.S052_PORT = String(fixedPort)
++
++export default defineConfig({
++  testDir: here,
++  testMatch: 'webserver-capability.spec.mjs',
++  workers: 1, retries: 0, forbidOnly: true,
++  globalTimeout: caseId === 'lease_global_timeout' ? 500 : 3000,
++  timeout: 1200,
++  expect: { timeout: 700 },
++  reporter: [['list'], ['json', { outputFile: join(root, 'playwright-report.json') }]],
++  outputDir: join(root, 'test-results'),
++  webServer
++})
+--- /dev/null
++++ core/core-frontend/tests/quality/s052-tooling/webserver/webserver-capability.spec.mjs
+@@ -0,0 +1,52 @@
++import { test, expect } from '@playwright/test'
++import { readFileSync, existsSync } from 'node:fs'
++import { join } from 'node:path'
++
++const root = process.env.S052_RUN_ROOT
++const caseId = process.env.S052_CASE_ID
++const eventFile = join(root, 'events.ndjson')
++const events = () => existsSync(eventFile)
++  ? readFileSync(eventFile, 'utf8').trim().split('\n').filter(Boolean).map(line => JSON.parse(line)) : []
++
++test.afterEach(async ({}, testInfo) => {
++  if (existsSync(eventFile)) await testInfo.attach('owned-toy-events', {
++    path: eventFile, contentType: 'application/x-ndjson'
++  })
++})
++
++test(`S052-WEBSERVER-SPIKE/${caseId}`, async ({ request }, testInfo) => {
++  const base = `http://127.0.0.1:${process.env.S052_PORT}`
++  const response = await request.get(`${base}/health`)
++  const identity = await response.json()
++  await testInfo.attach('observed-http-identity', {
++    body: JSON.stringify({ status: response.status(), identity }), contentType: 'application/json'
++  })
++  // URL readiness (including HTTP403) never replaces this fixed business identity check.
++  expect(response.status()).toBe(200)
++  expect(identity.kind).toBe('s052-owned-toy')
++  expect(identity.case_id).toBe(caseId)
++
++  if (caseId === 'lease_global_timeout') {
++    await request.get(`${base}/block`, { timeout: 0 })
++  } else if (caseId === 'parent_error_and_group_unknown') {
++    throw new Error('S052 intentional parent test error; no full group membership proof')
++  } else if (caseId === 'natural_seven_after_ready' || caseId === 'natural_leader_descendant') {
++    if (caseId === 'natural_leader_descendant') {
++      await expect.poll(() => events().some(row => row.mode === 'descendant' && row.event === 'started')).toBe(true)
++    }
++    try {
++      await request.post(`${base}/exit`)
++    } catch (error) {
++      await testInfo.attach('exit-barrier-request-error', {
++        body: String(error), contentType: 'text/plain'
++      })
++    }
++    await expect.poll(() => events().some(row => row.event === 'exit_event' && row.mode !== 'descendant')).toBe(true)
++    await testInfo.attach('exit-observation-boundary', {
++      body: 'Toy exit event is recorded. Standard run success is not application success, raw OS exit7 or full group cleanup proof.',
++      contentType: 'text/plain'
++    })
++  } else if (caseId === 'env_inheritance') {
++    expect(identity.sentinel_present).toBe(true)
++  }
++})

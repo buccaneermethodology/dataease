@@ -1,3 +1,4 @@
+import { createFilterPasteCleanupScope } from '@/custom-component/filter-copy/mvp-filter-paste-cleanup'
 import type { Scene } from '@antv/l7-scene'
 
 type Point = [number, number]
@@ -270,16 +271,22 @@ export function attachMapLabels(
   observer.observe(host)
   map.on('move', schedule)
   map.on('resize', schedule)
-  const cleanup = () => {
-    if (destroyed) return
-    destroyed = true
-    scene.off('destroy', cleanup)
-    cancelAnimationFrame(frame)
-    observer.disconnect()
-    map.off('move', schedule)
-    map.off('resize', schedule)
-    svg.remove()
-  }
+  const cleanupScope = createFilterPasteCleanupScope()
+  let retiringFrame: number | undefined
+  const cleanup = Object.assign(
+    () => {
+      destroyed = true
+      retiringFrame ??= frame
+      return cleanupScope.dispose()
+    },
+    { cleanupReport: () => cleanupScope.report() }
+  )
+  cleanupScope.add('label:scene-destroy-off', () => scene.off('destroy', cleanup))
+  cleanupScope.add('label:frame', () => cancelAnimationFrame(retiringFrame))
+  cleanupScope.add('label:observer', () => observer.disconnect())
+  cleanupScope.add('label:move-off', () => map.off('move', schedule))
+  cleanupScope.add('label:resize-off', () => map.off('resize', schedule))
+  cleanupScope.add('label:svg', () => svg.remove())
   scene.on('destroy', cleanup)
   draw()
   return cleanup

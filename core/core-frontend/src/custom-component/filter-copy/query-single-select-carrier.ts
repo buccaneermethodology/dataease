@@ -1,3 +1,4 @@
+import { cloneJson } from './query-json-data'
 import { prepareSingleSelectValueState } from './query-single-select-value-state'
 
 export type QuerySingleSelectCarrierError =
@@ -220,17 +221,6 @@ const isJsonValue = (value: unknown, stack: WeakSet<object>): boolean => {
   } finally {
     stack.delete(value)
   }
-}
-
-const cloneJson = <T>(value: T): T => {
-  if (Array.isArray(value)) return value.map(item => cloneJson(item)) as T
-  if (value && typeof value === 'object') {
-    const output: Record<string, unknown> = {}
-    for (const [key, item] of Object.entries(value as Record<string, unknown>))
-      output[key] = cloneJson(item)
-    return output as T
-  }
-  return value
 }
 
 const deepEqual = (left: unknown, right: unknown): boolean => {

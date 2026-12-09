@@ -1,0 +1,28 @@
+--- resource-traces.mjs
++++ validator-wrapper-level.mjs
+@@ -1431,7 +1431,7 @@
+   const sentinel = Error('RESOURCE_BEFORE_EFFECT_SENTINEL')
+   const index = slot.endsWith('first') ? 0 : slot.endsWith('middle') ? 1 : 2
+   const boundaryEntries = []
+-  let targetHandle
++  let targetHandle, validatorTargetInstance
+   const retire = run => {
+     boundaryEntries.push({
+       cleanup_item_entry: 'not_observed',
+@@ -1453,6 +1453,7 @@
+       readyTransform: ready => {
+         if (ready.ok && slot === 'wrapper/candidate-handle' && !targetHandle) {
+           targetHandle = ready.handle
++          validatorTargetInstance = ready.handle.instance
+           const original = ready.handle.dispose.bind(ready.handle)
+           ready.handle.dispose = () => retire(original)
+           h.invalidate()
+@@ -1539,6 +1540,8 @@
+           delegate_attempted_during_first_sequence: firstSequenceDisposals.includes(nodeIndex)
+         })),
+         cleanup_report_observation: reportObservation,
++        validator_native_destroy_count: validatorTargetInstance?.destroyCount,
++        validator_native_destroyed: validatorTargetInstance?.destroyed,
+         target_owner_reference_count: directTargetReferences,
+         target_component_unmounted: targetState?.chartComponentUnmounted,
+         local_cleanup_item: {

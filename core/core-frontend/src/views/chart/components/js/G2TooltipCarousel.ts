@@ -1,3 +1,4 @@
+import { createFilterPasteCleanupScope } from '@/custom-component/filter-copy/mvp-filter-paste-cleanup'
 import { isFilterPasteInteractionAllowed } from './panel/common/filter-paste-interaction'
 import { isInstanceDataRefreshEnabled } from './panel/types/impl/g2-data-refresh'
 import type { DisplayObject } from '@antv/g'
@@ -49,6 +50,9 @@ class G2TooltipCarousel {
     'pie-rose',
     'pie-donut-rose'
   ]
+  private cleanupScope = createFilterPasteCleanupScope()
+  private cleanupCaptured = false
+  private tooltipListenerTarget: HTMLElement | null = null
   private newChart: any
   private chart: any
   private data: any[]
@@ -242,24 +246,6 @@ class G2TooltipCarousel {
     G2TooltipCarousel.pageScrollListenerReady = true
   }
 
-  private static releasePageScrollListener() {
-    if (G2TooltipCarousel.instanceCache.size || !G2TooltipCarousel.pageScrollListenerReady) {
-      return
-    }
-    document.removeEventListener('scroll', G2TooltipCarousel.handlePageScroll, true)
-    G2TooltipCarousel.pageScrollListenerReady = false
-    G2TooltipCarousel.pageScrolling = false
-    if (G2TooltipCarousel.scrollEndTimer) {
-      clearTimeout(G2TooltipCarousel.scrollEndTimer)
-      G2TooltipCarousel.scrollEndTimer = null
-    }
-    if (G2TooltipCarousel.startQueueTimer) {
-      clearTimeout(G2TooltipCarousel.startQueueTimer)
-      G2TooltipCarousel.startQueueTimer = null
-    }
-    G2TooltipCarousel.startQueue = []
-  }
-
   private static enqueueStart(instance: G2TooltipCarousel) {
     if (
       instance.isDestroyed ||
@@ -305,6 +291,10 @@ class G2TooltipCarousel {
     G2TooltipCarousel.instanceCache.get(containerId)?.suspendForPageScroll()
     G2TooltipCarousel.resizeQueue.set(containerId, resizeTask)
     G2TooltipCarousel.drainResizeQueue()
+    return () => {
+      if (G2TooltipCarousel.resizeQueue.get(containerId) === resizeTask)
+        G2TooltipCarousel.resizeQueue.delete(containerId)
+    }
   }
 
   static dequeueResize(containerId: string) {
@@ -428,6 +418,23 @@ class G2TooltipCarousel {
     return G2TooltipCarousel.instanceCache.get(containerId)
   }
 
+  static cleanupForChart(containerId: string, owner: unknown) {
+    const empty = createFilterPasteCleanupScope()
+    let captured = false
+    let instance: G2TooltipCarousel | undefined
+    return Object.assign(
+      () => {
+        if (!captured) {
+          captured = true
+          const current = G2TooltipCarousel.instanceCache.get(containerId)
+          if (current?.newChart === owner) instance = current
+        }
+        return instance ? instance.destroy() : empty.dispose()
+      },
+      { cleanupReport: () => (instance ? instance.cleanupReport() : empty.report()) }
+    )
+  }
+
   /**
    * 销毁指定容器的 G2TooltipCarousel 实例
    */
@@ -475,7 +482,8 @@ class G2TooltipCarousel {
     document.addEventListener('visibilitychange', this.handleVisibility)
     this.chartElement.addEventListener('mouseenter', this.handleMouseEnter)
     this.chartElement.addEventListener('mouseleave', this.handleMouseLeave)
-    getTooltipWrapper(this.chart.container)?.addEventListener(
+    this.tooltipListenerTarget = getTooltipWrapper(this.chart.container)
+    this.tooltipListenerTarget?.addEventListener(
       TOOLTIP_HOVER_LEAVE_EVENT,
       this.handleTooltipMouseLeave
     )
@@ -492,15 +500,6 @@ class G2TooltipCarousel {
    * 移除事件监听
    * 解绑时用同一函数引用，防止内存泄漏
    */
-  private removeEventListeners() {
-    this.chartElement.removeEventListener('mouseenter', this.handleMouseEnter)
-    this.chartElement.removeEventListener('mouseleave', this.handleMouseLeave)
-    getTooltipWrapper(this.chart.container)?.removeEventListener(
-      TOOLTIP_HOVER_LEAVE_EVENT,
-      this.handleTooltipMouseLeave
-    )
-    document.removeEventListener('visibilitychange', this.handleVisibility)
-  }
 
   /**
    * IntersectionObserver回调，处理元素进入/离开视口
@@ -1420,12 +1419,76 @@ class G2TooltipCarousel {
    */
   destroy() {
     this.isDestroyed = true
-    this.stop()
-    this.removeEventListeners()
-    this.intersectionObserver?.disconnect()
-    G2TooltipCarousel.dequeueStart(this)
-    G2TooltipCarousel.instanceCache.delete(this.chart.container)
-    G2TooltipCarousel.releasePageScrollListener()
+    this.isPaused = true
+    this.isExecuting = false
+    if (!this.cleanupCaptured) {
+      this.cleanupCaptured = true
+      const cleanup = this.cleanupScope
+      const container = this.chart.container
+      const element = this.chartElement
+      const tooltip = this.tooltipListenerTarget
+      this.tooltipListenerTarget = null
+      const scroll = this.cancelTooltipScroll
+      this.cancelTooltipScroll = undefined
+      this.pendingDataUpdateAction = undefined
+      cleanup.add('carousel:tooltip-scroll', () => scroll?.())
+      for (const name of ['interval', 'nextItem', 'hoverLeave'] as const) {
+        const timer = this.timers[name]
+        cleanup.add(`carousel:timer:${name}`, () => {
+          clearTimeout(timer)
+          if (this.timers[name] === timer) this.timers[name] = null
+        })
+      }
+      cleanup.add('carousel:tooltip-hide', () => this.hideTooltipAtData())
+      cleanup.add('carousel:mouseenter-off', () =>
+        element?.removeEventListener('mouseenter', this.handleMouseEnter)
+      )
+      cleanup.add('carousel:mouseleave-off', () =>
+        element?.removeEventListener('mouseleave', this.handleMouseLeave)
+      )
+      cleanup.add('carousel:tooltip-leave-off', () =>
+        tooltip?.removeEventListener(TOOLTIP_HOVER_LEAVE_EVENT, this.handleTooltipMouseLeave)
+      )
+      cleanup.add('carousel:visibility-off', () =>
+        document.removeEventListener('visibilitychange', this.handleVisibility)
+      )
+      const observer = this.intersectionObserver
+      cleanup.add('carousel:observer', () => observer?.disconnect())
+      cleanup.add('carousel:start-queue', () => G2TooltipCarousel.dequeueStart(this))
+      cleanup.add('carousel:cache', () => {
+        if (G2TooltipCarousel.instanceCache.get(container) === this)
+          G2TooltipCarousel.instanceCache.delete(container)
+      })
+      const scrollTimer = G2TooltipCarousel.scrollEndTimer
+      const startTimer = G2TooltipCarousel.startQueueTimer
+      cleanup.add('carousel:page-scroll-off', () => {
+        if (G2TooltipCarousel.instanceCache.size || !G2TooltipCarousel.pageScrollListenerReady)
+          return
+        document.removeEventListener('scroll', G2TooltipCarousel.handlePageScroll, true)
+        G2TooltipCarousel.pageScrollListenerReady = false
+        G2TooltipCarousel.pageScrolling = false
+      })
+      cleanup.add('carousel:page-scroll-timer', () => {
+        if (G2TooltipCarousel.instanceCache.size) return
+        clearTimeout(scrollTimer)
+        if (G2TooltipCarousel.scrollEndTimer === scrollTimer)
+          G2TooltipCarousel.scrollEndTimer = null
+      })
+      cleanup.add('carousel:page-start-timer', () => {
+        if (G2TooltipCarousel.instanceCache.size) return
+        clearTimeout(startTimer)
+        if (G2TooltipCarousel.startQueueTimer === startTimer)
+          G2TooltipCarousel.startQueueTimer = null
+      })
+      cleanup.add('carousel:page-start-queue', () => {
+        if (!G2TooltipCarousel.instanceCache.size) G2TooltipCarousel.startQueue = []
+      })
+    }
+    return this.cleanupScope.dispose()
+  }
+
+  cleanupReport() {
+    return this.cleanupScope.report()
   }
 
   /**

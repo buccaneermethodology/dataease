@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -7,6 +8,16 @@ import ts from 'typescript'
 import { parse, compileScript } from '@vue/compiler-sfc'
 import { build } from 'esbuild'
 import * as lodash from 'lodash-es'
+import { createHarnessScope, harnessCLI } from '../quality/harness-scope.mjs'
+import { pathToFileURL } from 'node:url'
+import { actualStoreSource } from '../quality/s049-legacy-regression/actual-store-source.mjs'
+// Preserve the existing witness body in place; avoid reformatting every original assertion.
+// prettier-ignore
+export async function runHarness(options = {}) {
+const root = fileURLToPath(new URL('../../', import.meta.url))
+const scope = await createHarnessScope(root, 'paste', ['performance', 'window'], options)
+let primary
+try {
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const artifactParent = path.resolve(root, '../../Dashboard/Artifacts')
 const artifactOwner = (await fs.readdir(artifactParent)).find(name =>
@@ -83,10 +94,11 @@ console.log('C1 wrapper SFC compilation passed')
 
 const doubles = `
 import {reactive,ref,toRef} from 'vue'
+import {attachActualStore} from 'test:actual-store-actions'
 export const env=reactive({
   route:{path:'/dashboard',query:{}}, context:{filter:[]}, requests:[], writes:[], snapshots:[],
   dv:{nowPanelJumpInfo:{},publicLinkStatus:false,dvInfo:{id:'resource',type:'dashboard'},curComponent:{id:'target'},
-    canvasStyleData:{dashboard:{themeColor:'light'}},mobileInPc:false,inMobile:false,editMode:'edit',firstLoadMap:[],canvasViewInfo:{} }
+    canvasStyleData:{dashboard:{themeColor:'light'}},mobileInPc:false,inMobile:false,editMode:'edit',firstLoadMap:[],canvasViewInfo:{},dataPrepareState:false,lastViewRequestInfo:{},canvasViewDataInfo:{},canvasViewOriginDataInfo:{},pureCanvasViewDataInfo:{},canvasViewInstanceInfo:{} }
 })
 export const pending=[]
 export const user=reactive({uid:'uid',oid:'oid',token:'test-session',time:1,proxyInfo:{proxy:false,proxyOid:null}})
@@ -94,12 +106,6 @@ export const useUserStoreWithOut=()=>user
 export const getFieldByDQ=async()=>({dimensionList:[{id:'f1',deType:2}],quotaList:[]})
 export const ElMessageBox={confirm:()=>env.confirmCancel?Promise.reject('cancel'):Promise.resolve()}
 Object.assign(env.dv,{
- setLastViewRequestInfo:(id,value)=>env.writes.push({setter:'last',id,value}),
- setViewDataDetails:(id,value)=>env.writes.push({setter:'details',id,value}),
- setViewOriginData:(id,value)=>env.writes.push({setter:'origin',id,value}),
- setPureCanvasViewDataInfo:(id,value)=>env.writes.push({setter:'pure',id,value}),
- setViewPageInfo:(id,value)=>env.writes.push({setter:'page',id,value}),
- setViewInstanceInfo:(id,value)=>env.writes.push({setter:'instance',id,value}),
  getViewPageInfo:()=>({pageSize:50}),clearViewLinkage:()=>{}
 })
 export const getData=(input,options)=>{env.requests.push({input,options});return new Promise((resolve,reject)=>pending.push({resolve,reject}))}
@@ -120,7 +126,8 @@ export const useFilter=()=>env.context
 export const useCache=()=>({wsCache:{get:key=>({'user.uid':env.queryUser||'uid','user.oid':'oid','user.token':'test-session','user.time':1})[key]}})
 export const dvMainStoreWithOut=()=>env.dv
 export const storeToRefs=obj=>Object.fromEntries(Object.keys(obj).map(key=>[key,toRef(obj,key)]))
-export const snapshotStoreWithOut=()=>({recordSnapshotCache:(...args)=>env.snapshots.push(args)})
+const actualSnapshot=attachActualStore(env)
+export const snapshotStoreWithOut=()=>actualSnapshot
 export const normalizeExternalLinkUrl=()=>({valid:true})
 export const setIdValueTrans=()=>''
 export const sanitizeHtml=value=>value
@@ -185,6 +192,8 @@ export default defineComponent({props:['pasteBinding','suffixId'],setup(props,{e
  return ()=>{if(fail.value)throw Error('controlled child render failure');return h('div','6761')}
 }})
 `
+const childImports = new Set(['@/views/component/plugins-handler/ViewCategoryHandler.vue', '@/views/component/embedded-iframe/OpenHandler.vue', './components/ChartComponentG2Plot.vue', '@/custom-component/indicator/DeIndicator.vue', '@/views/chart/components/views/components/DrillPath.vue', '@/views/chart/components/views/components/ChartComponentS2.vue', '@/custom-component/rich-text/DeRichTextView.vue', '@/custom-component/picture-group/Component.vue', './components/FilterPasteRenderer.vue', '@/views/chart/components/views/components/ChartEmptyInfo.vue', '@/components/visualization/DePreviewPopDialog.vue', './ChartComponentG2Plot.vue', './ChartComponentS2.vue'])
+const iconImports = new Set(['@/assets/svg/icon_info_outlined.svg', '@/assets/svg/icon_link-record_outlined.svg', '@/assets/svg/icon_viewinchat_outlined.svg', '@/assets/svg/icon_drilling_outlined.svg'])
 const harnessOptions = {
   stdin: {
     contents: `import Wrapper from 'test:wrapper';export {Wrapper};export {default as Thin} from 'test:thin';export * from './src/custom-component/filter-copy/mvp-chart-filter-paste.ts';export * from './src/custom-component/filter-copy/mvp-chart-filter-copy.ts';export * from './src/views/chart/components/editor/filter/useChartFilterCopyMvp.ts';export {reactive,ref,shallowRef,createRenderer,h,nextTick,watch,markRaw} from 'vue';export {env,pending} from 'test:providers';export {default as contentBus} from './src/utils/eventBus.ts';`,
@@ -204,40 +213,43 @@ const harnessOptions = {
       name: 'explicit-c1-providers',
       setup(builder) {
         builder.onResolve({ filter: /.*/ }, args => {
+          if (args.path === 'test:actual-store-actions') return { path: 'actual-store-actions', namespace: 'test' }
           if (args.path === 'test:wrapper') return { path: 'wrapper', namespace: 'test' }
           if (args.path === 'test:thin') return { path: 'thin', namespace: 'test' }
           if (args.path === 'test:providers' || providerPaths.has(args.path))
             return { path: 'providers', namespace: 'test' }
-          if (args.path.endsWith('.vue')) return { path: 'child', namespace: 'test' }
-          if (args.path.endsWith('.svg')) return { path: 'component', namespace: 'test' }
+          if (childImports.has(args.path)) return { path: 'child', namespace: 'test' }
+          if (iconImports.has(args.path)) return { path: 'component', namespace: 'test' }
+          if (/\.(vue|svg)$/.test(args.path) || args.path.startsWith('test:')) throw Error(`UNKNOWN_MOCK_IMPORT: ${args.path}`)
           if (args.path.startsWith('@/'))
             return {
               path:
                 path.join(root, 'src', args.path.slice(2)) + (path.extname(args.path) ? '' : '.ts')
             }
         })
-        builder.onLoad({ filter: /.*/, namespace: 'test' }, args => ({
-          contents:
-            args.path === 'wrapper'
-              ? compiled
-              : args.path === 'thin'
-              ? thinCompiled
-              : args.path === 'providers'
-              ? doubles
-              : args.path === 'child'
-              ? childDouble
-              : 'export default {}',
-          loader: 'ts',
-          resolveDir: root
-        }))
+        builder.onLoad({ filter: /.*/, namespace: 'test' }, args => {
+          const testModules = {
+            wrapper: compiled,
+            thin: thinCompiled,
+            providers: doubles,
+            child: childDouble,
+            component: 'export default {}'
+          }
+          const contents = args.path === 'actual-store-actions'
+            ? actualStoreSource(root)
+            : testModules[args.path]
+          if (typeof contents !== 'string') throw Error(`UNKNOWN_TEST_MODULE: ${args.path}`)
+          return { contents, loader: 'ts', resolveDir: root }
+        })
       }
     }
   ]
 }
+if (options.unknownImport) harnessOptions.stdin.contents += '\nimport \"test:undeclared.vue\"'
 const built = await build(harnessOptions)
-const m = await import(
-  `data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`
-)
+const bundlePath = path.join(scope.temp, 'component.mjs')
+await fs.writeFile(bundlePath, (options.failAt === 'load' ? `throw Error('CONTROLLED_LOAD_FAILURE');\n` : '') + built.outputFiles[0].text)
+const m = await import(pathToFileURL(options.failAt === 'import' ? bundlePath + '.missing' : bundlePath).href)
 const renderer = m.createRenderer({
   createElement: type => ({ type, children: [] }),
   insert: (node, parent) => parent.children.push(node),
@@ -259,10 +271,9 @@ const renderer = m.createRenderer({
     node.props[key] = next
   }
 })
-const originalPerformance = globalThis.performance
 let now = 100
 globalThis.performance = { now: () => now }
-globalThis.window = { setInterval, clearInterval }
+globalThis.window = { setInterval, clearInterval, setTimeout, clearTimeout }
 const tree = {
   logic: 'and',
   items: [
@@ -389,7 +400,7 @@ function fixture(type = 'line', frozenId = null) {
       return () => m.h('div')
     }
   })
-  app.mount({ children: [] })
+  scope.mount(app, { children: [] })
   state.queryDataDebounced.cancel()
   let node, prepared, readyResolve
   const calls = { calc: 0, render: 0, dispose: 0 }
@@ -694,7 +705,7 @@ await check('真实composable→专用emitter→wrapper：成功/查询失败和
         return () => m.h('div')
       }
     })
-    app.mount({ children: [] })
+    scope.mount(app, { children: [] })
     await wait()
     ui.permission.value = 'allow'
     ui.copy()
@@ -740,7 +751,7 @@ await check('UI04 各角色在query或preview准备中撤权，旧tree/data保�
         const pane = m.ref({ ...JSON.parse(JSON.stringify(f.view)), id: 'source', customFilter: tree })
         m.env.dv.curComponent = { id: 'source' }
         const app = renderer.createApp({ setup() { ui = m.useChartFilterCopyMvp(pane); return () => m.h('div') } })
-        app.mount({ children: [] })
+        scope.mount(app, { children: [] })
         await wait()
         ui.permission.value = 'allow'
         ui.copy()
@@ -778,7 +789,7 @@ await check('真实薄SFC父级error boundary：子render抛错即使prepare报o
       })
     }
     const app = renderer.createApp(m.Thin, { binding, suffixId: 'unique-node' })
-    const proxy = app.mount({ children: [] })
+    const proxy = scope.mount(app, { children: [] })
     const result = await proxy.prepareFilterPaste(
       { kind: 'queried', request: binding.current.value.view, response: {} },
       binding,
@@ -1028,7 +1039,7 @@ await check('DEV观测：真实composable取消/前置拒绝0query；diagnostic�
         return () => m.h('div')
       }
     })
-    app.mount({ children: [] })
+    scope.mount(app, { children: [] })
     await wait()
     ui.permission.value = 'allow'
     ui.copy()
@@ -1104,7 +1115,7 @@ await check('DEV观测：production或显式flag=false编译不采集/不导出d
           return () => closed.h('div')
         }
       })
-    app.mount({})
+    scope.mount(app, {})
     assert.equal(ui.diagnostic.value, '')
     app.unmount()
   }
@@ -1164,7 +1175,6 @@ await check('DEV观测：投影/诊断订阅异常不抛出或改业务；计数
   offBusiness()
   f.close()
 })
-globalThis.performance = originalPerformance
 console.log(
   JSON.stringify({
     passed: count,
@@ -1174,3 +1184,11 @@ console.log(
     independent_validation: false
   })
 )
+
+} catch (error) { primary = error } finally {
+  await scope.close(primary)
+}
+return scope.report
+}
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url))
+  await harnessCLI(runHarness)

@@ -1,0 +1,23 @@
+# 身份collector第2轮三项修复交接
+
+本轮是新revision的Builder候选，原Reviewer独立第2轮尚待执行。当前仅在collector-repair-output-r002写修后collector、前后快照/完整差异和合成控制六件；原backend五件、原请求d84477eacbad6d2308b47049b8747cf37f01b2ca7e38bd6bf2d0e5aa2ffb21a6、旧script、维护spec和独立FAIL完全保持。没有重prepare、实际B I/O、配置/凭据/DB读取、main/subprocess/真实CLI/Java/Vite/Chrome/网络或信号调用。
+
+B01根因是把成功标签和统计当成必要身份观察组合。新有限validate_observations只消费当前writer必要协议：两case的schema/caseId/actualResult、空token bootstrap、无primary/cleanup失败；FI01真实模块/dekey/encryption、login/token/cache、0600 state和新context消费的完成标志；FI02真实应用拒绝/精确错误口令、无token/cache为空、未写成功cache；当前network列表/必要POST/HTTP/dekey计数与无失败/拒绝计数；fixture当前schema与已创建/listen/close/not-listening/失败布尔；standard stats严格非bool整数及errors空列表。FI02必须完整有效才派生allow_wrong，而且它直接进入总candidate合取。完整浏览器/业务assert仍由原绑定spec承担，不重新登录、读取Store或扩成通用schema框架。不消费的原metadata/业务字段不另造验收义务。
+
+B02根因是可空login/stats的.get与inventory枚举在EOF落盘前抛错。新collect_final_evidence把读取资格、库存、四路径EOF分开；当前每个消费层都有有限类型守卫，缺/坏观察保留固定状态并not_ready；库存缺失/抛错或任一raw缺失/mode/symlink失败也逐路径尝试固定stdout/stderr/info/error四项，尽可能把完整结果独占落盘。只要evidence可写就保留final-eof-observations。无法写文件本身仍是失败，不能承诺凭空取证或把异常转成功；main沿旧失败回执路径收紧。标准JSON统计不手改，真实CLI与collector退出码仍分列。
+
+B03根因是整block任意位置搜索wrongpwd cause。新有限分类只接受当前logback header和%logger{40}对当前类名的i.d.exception.GlobalExceptionHandler缩写、Method[deExceptionHandler]的两种精确message形态，以及首个非空续行必须为同一公开三语消息的顶层io.dataease.exception.DEException。后续只允许正常Java stack/公共省略帧续行；任意nested cause、Suppressed、其它logger/方法/顶层错误、缺/未知消息和初始化pattern都不豁免。只做当前logback SGR与标准[WebServer]逐行前缀的有限规范化，不写生产日志或通用日志平台。未知ERROR保留unclassified/not_ready，不忽略整份error.log。
+
+## 实际验证与保全
+
+record-checks.py先完整AST解析候选，再仅提取指定pure/file helper函数节点到没有main/subprocess/BASE/BACKEND的namespace运行。全部临时4raw/观察/日志只在本output的synthetic-*目录，0700/0600并finally清理；没有import或执行候选main。驱动读取原非秘密request只复用其原初始化pattern，没有修改已撤回的转义疑点。
+
+实际唯一一次驱动执行exit0：754 checks/754 pass/0 fail。736项实际合成文件控制逐次断言candidate、四路径实际尝试、EOF结果落盘和0600；18项额外纯日志分类控制。覆盖每个必要字段/新增消费容器的missing/null/错误类型/失败值，四个top文件坏JSON/缺失、库存不符与注入枚举失败、日志目录缺失、每一raw缺失/mode/symlink；覆盖三语当前处理器两种顶层正例，以及其它logger/方法/顶层、nested cause/Suppressed/混合事件/初始化/空缺文本反例。正例确实通过，不是一律拒绝。没有首次失败或反复调整测试；没有跑Java296、不变准备或业务fixture。首次工具调用未额外采时钟，因此checks中的起止保留null，不用mtime推估。原始控制清单和实际命令/exit由checks.json索引。
+
+before.py/after.py与repair-diff.patch给出旧script到新revision的完整差异；候选AST语法通过。12条当前受影响原件及handler/LogUtil/logback来源逐SHA/bytes前后保持。没有访问实际backend来重复已通过的准备验收，原准备的stat/非秘密PASS和历史cache因果Unknown边界继续沿父记录保留。
+
+## 后续精确入口
+
+新script仍读取原backend-preparation-output-r001/execution-request.json，且代码显式只接受原固定请求SHA d84477eacbad6d2308b47049b8747cf37f01b2ca7e38bd6bf2d0e5aa2ffb21a6。旧request中的collector描述/旧script inputref作为历史绑定保持，未改成新SHA；root须以本revision实际collector SHA额外进入匹配runtime卡/admission。不是任意request/caller入口，不让同文件自摘要循环。准确future host argv在bindings.json，是新script路径加原请求SHA；本轮未执行。
+
+原Reviewer下一步短Delta核三项、完整diff和合成family。独立通过后才由root给单次FI01/FI02真实runtime准入，确认既有准备仍fresh与来源未漂移。实际身份、Vite/Chrome/WS、最终真实EOF/错误分类及CLI均not_run；Java薄helper仍不在此caller集成、raw Unknown。原24CR/11QAC/7Sessions、20/24、CR21–24 open、S052 doing、S053 todo和全部业务/延期义务保持，不关闭CR/Session/Goal。交接后停写等待followup。

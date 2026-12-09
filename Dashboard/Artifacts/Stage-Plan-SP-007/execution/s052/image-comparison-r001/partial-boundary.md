@@ -1,0 +1,3 @@
+# 部分候选实施边界
+
+按首轮独立预审，只实现离线文件/Buffer的尺寸和严格RGBA小函数及标准node:test。必须全跑29原案，short_scanline和trailing_scanline_bytes原拒绝断言保持，实际失败非零保留。另补错误左右对称、多通道同像素计数与缺文件对称。不得skip/todo、改冻结oracle、默认入口接线、自写PNG parser或声称图片/CR已完成。后续Contract Patch由设计方另交独立审查，当前不以风险登记取代未满足项。

@@ -1,0 +1,33 @@
+--- fresh-runtime-tools/prepare-r003.py
++++ fresh-runtime-tools/prepare-r004.py
+@@ -61,8 +61,10 @@
+         suffix = " WHERE version<>'985188400292302848'" if name == 'de_template_version' else ''
+         if name in ['core_datasource', 'core_de_engine']:
+             continue
+-        data = mysql('SELECT * FROM `' + name + '`' + suffix, schema)
+-        hashes[name] = hashlib.sha256(data.encode()).hexdigest()
++        statement='SELECT * FROM `' + name + '`' + suffix
++        raw=subprocess.run([MYSQL,DEFAULTS,'--batch','--skip-column-names','--database='+schema],input=statement.encode(),capture_output=True,timeout=60)
++        check(raw.returncode==0,'BINARY_TABLE_HASH_QUERY_FAILED')
++        hashes[name] = hashlib.sha256(raw.stdout).hexdigest()
+     return hashes
+ 
+ 
+@@ -223,7 +225,7 @@
+         'private_modes':{'root':'0700','config':'0600','dump':'0600','substitule':'0600'},
+         'application_started':False,'read_model_verification':'NEXT_STEP_BEFORE_START',
+         'watchdog_simulation':'separate evidence','claim':'仅新schema准备；未读写原元库/服务，未启动Spring，真实连接身份待正常重建后验证'}
+-    (EVIDENCE / 'SymbolicFreshPreparation-r003.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
++    (EVIDENCE / 'SymbolicFreshPreparation-r004.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
+     print(json.dumps({'prepared':True,'table_count':len(counts),'metadata_delta_rowcounts':[2,1,1],
+                       'commit_state':commit_state,'app_started':False},ensure_ascii=False))
+ 
+@@ -233,7 +235,7 @@
+         main()
+     except BaseException as error:
+         if ROOT.exists():
+-            (ROOT / 'prepare-failure-r003.json').write_text(json.dumps({'type':type(error).__name__,
++            (ROOT / 'prepare-failure-r004.json').write_text(json.dumps({'type':type(error).__name__,
+                 'reason':str(error) if isinstance(error,RuntimeError) else 'DETAILS_REDACTED',
+                 'at':datetime.datetime.now(datetime.timezone.utc).isoformat()},indent=2)+'\n')
+         print(json.dumps({'prepared':False,'reason':str(error) if isinstance(error,RuntimeError) else 'DETAILS_REDACTED'},ensure_ascii=False))

@@ -1,0 +1,108 @@
+{
+  "schema_version": "de_quality_s050_independent_validation_findings_v1",
+  "session_id": "DE-EXEC-S050",
+  "reviewer": "/root/s050_validator_delta",
+  "round": "第二次实现复核，库存变化full_baseline重新绑定；不重启设计预算",
+  "at": "2026-11-19T05:05:09.931360+00:00",
+  "verdict": "pass_with_findings",
+  "verdict_zh": "有界实现通过，保留原有非阻断缺口；实际收尾与最终状态待独立绑定",
+  "blocking": [],
+  "resolved_prior_findings": [
+    {
+      "id": "S050-V-B01",
+      "disposition": "当前26现态及完整57/733已通过独立复核",
+      "evidence": [
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/validation-implementation-r002/probes/full-baseline-verification.json",
+          "serialization": "raw_bytes",
+          "sha256": "efee9f7fa76670d2c46e45a2c370d5ad9939a0ff885e1726a29b25d79019fb79",
+          "bytes": 54909
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/validation-implementation-r002/probes/adversarial-summary.json",
+          "serialization": "raw_bytes",
+          "sha256": "233ebc50cecbe89fbdba840c5665a3cb3b67713aad778104a0ff262de5164ea8",
+          "bytes": 4525
+        }
+      ]
+    }
+  ],
+  "maintenance_notes": [
+    {
+      "id": "S050-PR3-N02",
+      "disposition": "实际原字节controller缺helper触发ENOENT且零残留；raw路径与finally所有权已核",
+      "evidence": {
+        "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/validation-implementation-r002/probes/adversarial-summary.json",
+        "serialization": "raw_bytes",
+        "sha256": "233ebc50cecbe89fbdba840c5665a3cb3b67713aad778104a0ff262de5164ea8",
+        "bytes": 4525
+      }
+    }
+  ],
+  "non_blocking": [
+    {
+      "id": "S050-V-N01",
+      "severity": "non_blocking",
+      "title": "三个原候选重建器仍接受重复关联ID加额外Map键",
+      "classification": "修复前已有的同类验证域缺口；后续Scope Delta候选，未加入冻结290身份或原24分母",
+      "original_contract_refs": [
+        {
+          "path": "Dashboard/Artifacts/DT_DM-478391 【2026年8月】仪表盘-功能优化合集/S02-F01/QueryProductAdapterFixtures-r003.json",
+          "pointer": "/support_constraints/ids"
+        },
+        {
+          "path": "Dashboard/Artifacts/DT_DM-478391 【2026年8月】仪表盘-功能优化合集/S02-F01/QuerySingleSelectRebuildFixtures-r001.json",
+          "pointer": "/baseline_contract"
+        },
+        {
+          "path": "Dashboard/Artifacts/DT_DM-478391 【2026年8月】仪表盘-功能优化合集/S02-F01/QuerySingleSelectDefaultRebuildFixtures-r003.json",
+          "pointer": "/explicit_variable_constraints/checkedFields"
+        }
+      ],
+      "contract_text": "checkedFields非空唯一且Map恰对应键；single继承ordinary该限制，default再次明文规定",
+      "source": {
+        "path": "core/core-frontend/src/custom-component/filter-copy/query-select-rebuild.ts",
+        "line": 369
+      },
+      "trigger": "checkedFields=[同一合法ID,同一合法ID]，checkedFieldsMap含该ID及另一未引用键，plan含两条相同目标ref",
+      "actual": "ordinary/single/default在冻结before与当前均返回相同ok结果；完整输入及完整两份输出保存在独立probe",
+      "impact": "不在原支持域内的输入可能被接受并在重绑时去重，弱化失败显式性与后续维护判断；未观察到当前合法支持输入回归，也未据此认定安全漏洞",
+      "evidence": [
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/validation-implementation-r002/probes/independent-domain.mjs",
+          "serialization": "raw_bytes",
+          "sha256": "7b8c365273344d6cca8955f13e5b221c91dbd5748d190112f3c6c6b76910a6d1",
+          "bytes": 2237
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/validation-implementation-r002/probes/independent-domain.json",
+          "serialization": "raw_bytes",
+          "sha256": "67454e326ac0197a3d74d0dce82bafbc7f0cdfeb65f4e128f0a68df290f2cdf5",
+          "bytes": 42021
+        }
+      ],
+      "nonblocking_basis": "独立before/current相等证明非本次引入或加重；原CR08针对空引用及TypeError，CR12要求共同流程与既有差异/拒绝兼容。当前冻结合同不含完整唯一性强化；保留发现并独立告知root，不扩冻结分母求关闭。",
+      "recommendation": "root在后续候选中评估唯一性和Map精确键集校验、固定拒绝阶段、最小回归及真实调用影响，单独冻结后再实施",
+      "owner": "root登记明确后续候选及owner，本轮保持未修复并最终用户披露",
+      "forbidden_claim": "不得宣称完整支持域没有其它缺陷或原唯一性合同已被全面实现",
+      "rechecked_at": "2026-11-19T05:05:09.931360+00:00"
+    }
+  ],
+  "open_questions": [],
+  "required_builder_repair": [],
+  "required_closeout_actions": [
+    "落实际26文件closeout和Implementation Delta，维护BDD/OPCM/台账/Dashboard/Progress及N01候选",
+    "独立final-state绑定实际closeout、最终状态、完整diff、post-closeout后才关闭Session/进入S051"
+  ],
+  "original_denominators": {
+    "CR": 24,
+    "QAC": 11,
+    "Sessions": 7
+  },
+  "local_stable_id_count": 290,
+  "maintenance_controls_separate": 23,
+  "replay_controls_separate": 10,
+  "original_scope_changed": false,
+  "final_state_binding_pending": true,
+  "checked_all_predeclared_dimensions": true
+}

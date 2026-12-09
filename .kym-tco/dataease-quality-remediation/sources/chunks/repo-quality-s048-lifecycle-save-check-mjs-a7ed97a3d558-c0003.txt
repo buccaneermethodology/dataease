@@ -1,0 +1,530 @@
+        canvasSave: cb => {
+          const promise = ctx.api.canvasSave(cb)
+          promise.catch(() => undefined)
+          return promise
+        },
+        ElMessage: {
+          success() {
+            messages++
+          }
+        },
+        t: x => x
+      }
+    )
+    mobile()
+    await drain(ctx.api)
+    assert.equal(ctx.snapshot.styleChangeTimes, 6)
+    gate.reject(Error('network'))
+    await drain(ctx.api)
+    assert.equal(ctx.snapshot.styleChangeTimes, 6)
+    assert.equal(messages, 0)
+  })
+})
+extend('LOCAL-THROW', async parent => {
+  for (const failure of ['http', 'callback'])
+    await fresh(
+      parent,
+      'legacy-early-public/' + failure,
+      async ctx => {
+        const gate = deferred()
+        ctx.port.request = () => gate.promise
+        let callback = 0
+        const e = start(ctx, () => {
+          callback++
+          return Promise.reject(Error('async callback rejection'))
+        })
+        let publicValue = await e.publicCompletion
+        assert.equal(publicValue, undefined)
+        if (failure === 'http') gate.reject(Error('network failure'))
+        else gate.resolve({ data: 'server-id' })
+        const r = await finish(e)
+        assert.equal(r.error, undefined)
+        assert.equal(r.terminal.remote, failure === 'http' ? 'unknown' : 'success')
+        assert.equal(r.terminal.local, failure === 'http' ? 'ok' : 'error')
+        assert.equal(callback, failure === 'http' ? 0 : 1)
+        assert.equal(ctx.port.messages.length, 1)
+      },
+      { managed: false }
+    )
+})
+extend('SAVE-COMPATIBILITY', async parent => {
+  for (const invalidName of ['   ', 'x'.repeat(65)])
+    for (const app of [false, true])
+      for (const repeat of [false, true])
+        await fresh(
+          parent,
+          'legacy-name/' + invalidName.length + '/' + app + '/' + repeat,
+          async ctx => {
+            ctx.dv.dvInfo.name = invalidName
+            ctx.dv.appData = app ? { datasetFolderPid: 'f', datasetFolderName: 'd' } : null
+            ctx.port.request = async o => {
+              ctx.port.requests.push(clone(o))
+              return { data: repeat ? 'repeat' : 'success' }
+            }
+            const e = start(ctx)
+            const r = await finish(e)
+            assert.equal(saveRequests(ctx).length, 0)
+            assert.equal(ctx.port.requests.length, app ? 1 : 0)
+            assert.equal(!!r.error, !(app && repeat))
+            assert.equal(ctx.port.messages.length, 1)
+          },
+          { managed: false }
+        )
+  await fresh(parent, 'real-update-api-transform', async ctx => {
+    await makeUpdate(ctx)
+    ctx.dv.setCanvasViewInfo({ chart: { xAxis: [{ extField: 2, originName: '测试' }] } })
+    await finish(start(ctx))
+    const request = saveRequests(ctx).at(-1)
+    assert.equal(request.url, '/dataVisualization/updateCanvas')
+    assert.equal(request.loading, true)
+    assert.equal(
+      request.data.canvasViewInfo.chart.xAxis[0].originName,
+      Buffer.from('测试').toString('base64')
+    )
+    assert.equal(ctx.dv.canvasViewInfo.chart.xAxis[0].originName, '测试')
+  })
+})
+extend('LOCAL-THROW', async parent =>
+  fresh(parent, 'ignored-old-wrapper-no-unhandled', async ctx => {
+    const unhandled = []
+    const listener = error => unhandled.push(error)
+    process.on('unhandledRejection', listener)
+    try {
+      ctx.api.canvasSave(() => {
+        throw Error('ignored callback failure')
+      })
+      await drain(ctx.api)
+      await new Promise(resolve => setImmediate(resolve))
+      assert.deepEqual(unhandled, [])
+      assert.equal(ctx.port.messages.length, 1)
+    } finally {
+      process.off('unhandledRejection', listener)
+    }
+  })
+)
+for (const timing of ['PRECHECK', 'INFLIGHT'])
+  extend(timing + '-TARGET', async parent =>
+    fresh(parent, 'actual-load-exits-query-and-preserves-old-save', async ctx => {
+      seedUpdate(ctx)
+      const gate = deferred(),
+        original = ctx.port.request
+      ctx.dv.appData =
+        timing === 'PRECHECK' ? { datasetFolderPid: 'f', datasetFolderName: 'd' } : null
+      const query = { ...clone(ctx.dv.componentData[0]), id: 'loaded-query' }
+      const loaded = {
+        ...clone(ctx.dv.dvInfo),
+        id: 'loaded-resource',
+        checkVersion: null,
+        componentData: JSON.stringify([query]),
+        canvasStyleData: JSON.stringify({
+          dashboard: { gap: 'no' },
+          component: {},
+          fontFamily: 'fixture'
+        }),
+        canvasViewInfo: {},
+        version: 3
+      }
+      ctx.port.request = o =>
+        o.url.endsWith('/findById')
+          ? Promise.resolve({ data: loaded })
+          : o.url.endsWith(timing === 'PRECHECK' ? '/appCanvasNameCheck' : '/updateCanvas')
+          ? gate.promise
+          : original(o)
+      let callback = 0
+      const e = start(ctx, () => callback++)
+      await drain(ctx.api)
+      globalThis.document = { documentElement: { style: { setProperty() {} } } }
+      const generation = ctx.api.readCanvasSaveActivation().generation
+      await ctx.api.initCanvasData(
+        'loaded-resource',
+        { busiFlag: 'dashboard', resourceTable: 'snapshot' },
+        () => {}
+      )
+      await drain(ctx.api)
+      assert.ok(ctx.api.readCanvasSaveActivation().generation > generation)
+      assert.equal(state(ctx).phase, 'unmanaged')
+      assert.equal(ctx.dv.querySingleSelectAllows(ctx.dv.componentData[0]), true)
+      assert.equal(ctx.dv.componentData[0].id, 'loaded-query')
+      const current = clone(ctx.dv.dvInfo)
+      gate.resolve({ data: timing === 'PRECHECK' ? 'success' : { status: 2 } })
+      await finish(e)
+      assert.equal(callback, 0)
+      assert.deepEqual(clone(ctx.dv.dvInfo), current)
+      assert.deepEqual(state(ctx).pending, [])
+    })
+  )
+extend('QUALITY-EXTENSION', async parent => {
+  const old = Object.getOwnPropertyDescriptor(globalThis, '__s048Harness')
+  const h = await createHarness({ scopeOptions: { cleanupFailure: true } })
+  const ctx = h.setup()
+  ctx.mount()
+  ctx.mount()
+  setTimeout(() => {
+    throw Error('unowned timer')
+  }, 10000)
+  await assert.rejects(h.cleanup(), /HARNESS_CLEANUP_FAILURE/)
+  assert.equal(h.scope.report.unmount_attempts, 2)
+  assert.equal(h.scope.report.temp_removed, true)
+  assert.equal(h.scope.report.descriptors_restored, true)
+  assert.equal(h.scope.report.cancelled_timers, 1)
+  assert.deepEqual(Object.getOwnPropertyDescriptor(globalThis, '__s048Harness'), old)
+  parent.subtraces.push({ label: 'cleanup-error-continues', report: h.scope.report })
+})
+extend('CREATE-SCALAR', async parent =>
+  fresh(parent, 'copy-create-narrow-adoption', async ctx => {
+    ctx.dv.dvInfo.id = 'copy-source'
+    ctx.dv.dvInfo.optType = 'copy'
+    let callbacks = 0
+    const before = ctx.api.readCanvasSaveActivation?.().generation
+    const e = start(ctx, () => callbacks++)
+    const generation = ctx.api.readCanvasSaveActivation().generation
+    await finish(e)
+    assert.equal(ctx.dv.dvInfo.id, 'server-id')
+    assert.equal(state(ctx).targetId, 'server-id')
+    assert.equal(ctx.dv.dvInfo.optType, null)
+    assert.equal(ctx.api.readCanvasSaveActivation().generation, generation)
+    assert.equal(callbacks, 1)
+    await finish(start(ctx))
+    assert.equal(saveRequests(ctx).at(-1).url, '/dataVisualization/updateCanvas')
+    assert.equal(state(ctx).dirty, false)
+  })
+)
+extend('MANIFEST-OWNERSHIP', async parent =>
+  fresh(parent, 'different-epoch-manifest-rejected', async ctx => {
+    ctx.snapshot.recordSnapshot('old')
+    const old = ctx.api.toRaw(ctx.snapshot.snapshotData[0])
+    ctx.dv.invalidateQuerySingleSelectSession()
+    assert.equal(
+      ctx.dv.beginQuerySingleSelectSession({
+        resourceId: null,
+        isTemplate: false,
+        createInitCompleted: true,
+        rootEmpty: true
+      }).ok,
+      true
+    )
+    ctx.dv.registerPendingQuerySingleSelect(ctx.dv.componentData[0])
+    ctx.confirm()
+    assert.equal(
+      ctx.dv.prepareQuerySingleSelectHistory(old, ctx.dv.dvInfo).reason,
+      'MANIFEST_UNAVAILABLE'
+    )
+  })
+)
+for (const fault of ['manifest', 'register', 'publish'])
+  extend('INFLIGHT-CREATE-CONFIRM', async parent =>
+    fresh(parent, 'query-only-failure/' + fault, async ctx => {
+      const gate = deferred()
+      ctx.port.request = o => {
+        ctx.port.requests.push(clone(o))
+        return gate.promise
+      }
+      let callbacks = 0
+      const e = start(ctx, () => callbacks++)
+      await drain(ctx.api)
+      if (fault === 'manifest') {
+        const fake = { dvInfo: clone(ctx.dv.dvInfo), componentData: clone(ctx.dv.componentData) }
+        assert.equal(
+          ctx.dv.prepareQuerySingleSelectHistory(fake, ctx.dv.dvInfo).reason,
+          'MANIFEST_UNAVAILABLE'
+        )
+      }
+      if (fault === 'register')
+        assert.equal(
+          ctx.dv.registerPendingQuerySingleSelect({ id: 'wrong', component: 'VText' }).ok,
+          false
+        )
+      if (fault === 'publish') {
+        const before = state(ctx),
+          p = ctx.dv.prepareQuerySingleSelectConfirmation({
+            component: ctx.dv.componentData[0],
+            queryRoot: clone(fixtures.query),
+            outerRoot: clone(ctx.dv.componentData),
+            componentId: 'query-1',
+            expectedRevision: before.revision
+          })
+        assert.throws(() =>
+          ctx.dv.commitQuerySingleSelectConfirmation(p, before.revision, {
+            replaceRoot: r => ctx.dv.setComponentData(r),
+            select: c => ctx.dv.setCurComponent({ component: c, index: 0 }),
+            publishEvents() {
+              throw Error('controlled query publish failure')
+            }
+          })
+        )
+      }
+      assert.equal(state(ctx).phase, 'unmanaged')
+      assert.equal(state(ctx).saveAuthenticated, true)
+      gate.resolve({ data: 'server-id' })
+      await finish(e)
+      assert.equal(ctx.dv.dvInfo.id, 'server-id')
+      assert.equal(state(ctx).targetId, 'server-id')
+      assert.equal(callbacks, 0)
+      assert.equal(state(ctx).dirty, true)
+      assert.deepEqual(state(ctx).pending, [])
+    })
+  )
+extend('UPDATE-OVERLAP-ORDERS', async parent =>
+  fresh(parent, 'forward-order-does-not-prove-server-order', async ctx => {
+    await makeUpdate(ctx)
+    const gates = [deferred(), deferred()]
+    let n = 0,
+      calls = 0
+    ctx.port.request = o =>
+      o.url.endsWith('/updateCanvas') ? gates[n++].promise : Promise.resolve({ data: 'success' })
+    const a = start(ctx, () => calls++),
+      b = start(ctx, () => calls++)
+    await drain(ctx.api)
+    gates[0].resolve({ data: { status: 2 } })
+    await finish(a)
+    gates[1].resolve({ data: { status: 2 } })
+    await finish(b)
+    assert.equal(calls, 0)
+    assert.equal(state(ctx).dirty, true)
+    assert.equal(state(ctx).saveOrderUncertain, true)
+    assert.deepEqual(state(ctx).pending, [])
+  })
+)
+extend('CREATE-SCALAR', async parent =>
+  fresh(parent, 'adoption-does-not-hide-unexpected-identity-transition', async ctx => {
+    ctx.snapshot.styleChangeTimes = 5
+    const gate = deferred()
+    ctx.port.request = () => gate.promise
+    let callbacks = 0
+    const e = start(ctx, () => callbacks++)
+    await drain(ctx.api)
+    const before = ctx.api.readCanvasSaveActivation().generation
+    const unsubscribe = ctx.dv.$subscribe(
+      () => {
+        if (ctx.dv.dvInfo.id === 'server-id' && ctx.user.uid === 'user-a')
+          ctx.user.setUid('other-user')
+      },
+      { flush: 'sync' }
+    )
+    try {
+      gate.resolve({ data: 'server-id' })
+      const r = await finish(e)
+      assert.equal(r.terminal.application, 'none')
+      assert.ok(ctx.api.readCanvasSaveActivation().generation > before)
+      assert.equal(callbacks, 0)
+      assert.equal(state(ctx).dirty, true)
+      assert.equal(ctx.snapshot.styleChangeTimes, 5)
+    } finally {
+      unsubscribe()
+    }
+  })
+)
+extend('INFLIGHT-IDENTITY', async parent =>
+  fresh(
+    parent,
+    'clear-hook-precedes-throwing-cleanup',
+    async ctx => {
+      const gate = deferred()
+      ctx.port.request = () => gate.promise
+      let callbacks = 0
+      const e = start(ctx, () => callbacks++)
+      await drain(ctx.api)
+      const before = ctx.api.readCanvasSaveActivation().generation
+      assert.throws(() => ctx.user.clear(), /controlled_cleanup/)
+      assert.ok(ctx.api.readCanvasSaveActivation().generation > before)
+      gate.resolve({ data: 'server-id' })
+      await finish(e)
+      assert.equal(callbacks, 0)
+      assert.equal(ctx.dv.dvInfo.id, null)
+      assert.deepEqual(state(ctx).pending, [])
+    },
+    {},
+    {
+      boundaryOverrides: {
+        '@/custom-component/filter-copy/mvp-chart-filter-copy':
+          "export const invalidateMvpFilterSession=()=>{throw Error('controlled_cleanup')}"
+      }
+    }
+  )
+)
+extend('TOOLBAR-CALLER-EFFECTS', async parent =>
+  fresh(parent, 'dv-unmount-before-nextTick-releases-lease', async ctx => {
+    let queued,
+      lease = 0,
+      releases = 0
+    const lifecycle = { active: true }
+    const save = await extractSfcFunction(
+      'src/components/data-visualization/DvToolbar.vue',
+      'saveResource',
+      {
+        styleChangeTimes: { value: 5 },
+        eventBus: { emit() {} },
+        permissionStore: { getCurrentPath: 'isolated' },
+        tryShowLoading: () => lease++,
+        tryHideLoading: () => {
+          lease--
+          releases++
+        },
+        saveToolbarState: lifecycle,
+        nextTick: fn => {
+          queued = fn
+          return Promise.resolve()
+        },
+        canvasSaveWithCompletion: () => {
+          throw Error('must-not-start')
+        }
+      }
+    )
+    save({ withPublish: true, status: 1 })
+    assert.equal(lease, 1)
+    lifecycle.active = false
+    queued()
+    await drain(ctx.api)
+    assert.equal(lease, 0)
+    assert.equal(releases, 1)
+    assert.equal(saveRequests(ctx).length, 0)
+  })
+)
+extend('UNKNOWN-SCOPE', async parent =>
+  fresh(parent, 'same-source-inflight-reentry-cannot-create-twice', async ctx => {
+    const gate = deferred()
+    ctx.port.request = o => {
+      ctx.port.requests.push(clone(o))
+      return gate.promise
+    }
+    const first = start(ctx)
+    await drain(ctx.api)
+    ctx.dv.invalidateQuerySingleSelectSession()
+    const second = start(ctx)
+    await drain(ctx.api)
+    try {
+      assert.equal(saveRequests(ctx).length, 1)
+    } finally {
+      gate.resolve({ data: 'server-id' })
+      await finish(first)
+      await finish(second)
+    }
+  })
+)
+extend('UNKNOWN-UPDATE', async parent =>
+  fresh(parent, 'saved-resource-reentry-does-not-clean-old-unknown', async ctx => {
+    await makeUpdate(ctx)
+    ctx.port.request = async o => {
+      if (o.url.endsWith('/updateCanvas')) throw Error('unknown update')
+      return { data: 'success' }
+    }
+    await finish(start(ctx))
+    assert.equal(state(ctx).outcomeUnknown.length, 1)
+    ctx.dv.invalidateQuerySingleSelectSession()
+    ctx.dv.updateCurDvInfo({ ...clone(ctx.dv.dvInfo), pid: 'moved-parent' })
+    ctx.dv.setComponentData(clone(ctx.dv.componentData))
+    ctx.snapshot.styleChangeTimes = 5
+    ctx.port.request = async () => ({ data: { status: 2 } })
+    let callbacks = 0
+    await finish(start(ctx, () => callbacks++))
+    assert.equal(callbacks, 0)
+    assert.equal(ctx.snapshot.styleChangeTimes, 5)
+    assert.equal(state(ctx).outcomeUnknown.length, 1)
+    assert.equal(ctx.dv.querySingleSelectAllows(ctx.dv.componentData[0]), true)
+  })
+)
+extend('QUALITY-EXTENSION', async parent => {
+  const { mkdtemp, mkdir, copyFile, symlink, rm } = await import('node:fs/promises')
+  const { tmpdir } = await import('node:os')
+  const { executeEntry } = await import('../run.mjs')
+  const temp = await mkdtemp(path.join(tmpdir(), 's048-evolution-negative-'))
+  const record = fixtures.creation_regression_evolution_r001
+  const mapping = record.mappings[0]
+  const contractPath = mapping.contract.path
+  const contract = JSON.parse(await readFile(path.join(root, contractPath), 'utf8'))
+  const runner =
+    'core/core-frontend/tests/filter-copy-query-saved-canvas-owner/saved-canvas-owner.test.mjs'
+  const fixture = 'core/core-frontend/tests/quality/s048-lifecycle-save/fixtures-r001.json'
+  const selected = new Set([
+    runner,
+    fixture,
+    contractPath,
+    mapping.path,
+    mapping.original_bytes.path,
+    ...mapping.scope_sources.map(x => x.path),
+    fixtures.source,
+    ...contract.execution_identity.creation_regression_dependencies.map(x => x.path),
+    'core/core-frontend/src/custom-component/filter-copy/query-single-select-saved-canvas-owner.ts',
+    'core/core-frontend/src/custom-component/filter-copy/query-single-select-session.ts',
+    'core/core-frontend/src/custom-component/filter-copy/query-single-select-carrier.ts',
+    'core/core-frontend/src/custom-component/filter-copy/query-json-data.ts',
+    'core/core-frontend/src/custom-component/filter-copy/query-single-select-value-state.ts',
+    'core/core-frontend/src/utils/canvasSaveActivation.ts',
+    'core/core-frontend/package.json'
+  ])
+  const feature = path.dirname(contractPath)
+  selected.add(path.join(feature, 'QuerySingleSelectSavedCanvasOwnerCases-r004.json'))
+  const pristine = new Map()
+  try {
+    for (const name of selected) {
+      const destination = path.join(temp, name)
+      await mkdir(path.dirname(destination), { recursive: true })
+      await copyFile(path.join(root, name), destination)
+      pristine.set(name, await readFile(destination))
+    }
+    await symlink(
+      path.join(frontend, 'node_modules'),
+      path.join(temp, 'core/core-frontend/node_modules'),
+      'dir'
+    )
+    const run = mode =>
+      executeEntry(
+        {
+          path: runner,
+          entry_command: [
+            'node',
+            'tests/filter-copy-query-saved-canvas-owner/saved-canvas-owner.test.mjs',
+            '--mode',
+            mode
+          ]
+        },
+        path.join(temp, 'core/core-frontend')
+      )
+    const normal = run('green')
+    assert.equal(normal.exit, 0, normal.stderr)
+    const green = JSON.parse(normal.stdout)
+    assert.equal(green.case_results.length, 40)
+    assert.equal(green.creation_regression.status, 0)
+    const trials = []
+    for (const fault of [
+      'missing-record',
+      'dependency-byte',
+      'wrong-old',
+      'wrong-new',
+      'wrong-scope-source',
+      'wrong-original-bytes',
+      'unknown-second-mapping',
+      'scope-byte',
+      'missing-source'
+    ]) {
+      for (const [name, bytes] of pristine) await writeFile(path.join(temp, name), bytes)
+      const changed = clone(fixtures)
+      if (fault === 'missing-record') delete changed.creation_regression_evolution_r001
+      if (fault === 'wrong-old')
+        changed.creation_regression_evolution_r001.mappings[0].old_sha256 = '0'.repeat(64)
+      if (fault === 'wrong-new')
+        changed.creation_regression_evolution_r001.mappings[0].new_sha256 = '0'.repeat(64)
+      if (fault === 'wrong-scope-source')
+        changed.creation_regression_evolution_r001.mappings[0].scope_sources[0].path =
+          'wrong-source.md'
+      if (fault === 'unknown-second-mapping')
+        changed.creation_regression_evolution_r001.mappings.push(clone(mapping))
+      await writeFile(path.join(temp, fixture), JSON.stringify(changed))
+      if (fault === 'dependency-byte')
+        await writeFile(path.join(temp, mapping.path), String(pristine.get(mapping.path)) + '\n')
+      if (fault === 'wrong-original-bytes')
+        await writeFile(
+          path.join(temp, mapping.original_bytes.path),
+          String(pristine.get(mapping.original_bytes.path)) + '\n'
+        )
+      if (fault === 'scope-byte')
+        await writeFile(
+          path.join(temp, mapping.scope_sources[0].path),
+          String(pristine.get(mapping.scope_sources[0].path)) + '\n'
+        )
+      if (fault === 'missing-source') await rm(path.join(temp, mapping.scope_sources[0].path))
+      const result = run('green')
+      assert.notEqual(result.exit, 0, fault)
+      assert.match(result.stderr, /EVOLUTION_|ENOENT/, fault)
+      trials.push({ fault, exit: result.exit, stderr: result.stderr.slice(0, 1200) })
+    }

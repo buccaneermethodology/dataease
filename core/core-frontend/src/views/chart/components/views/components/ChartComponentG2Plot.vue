@@ -1,5 +1,13 @@
 <script lang="ts" setup>
 import {
+  createFilterPasteCleanupScope,
+  mergeFilterPasteCleanupReports,
+  retainFilterPasteCleanupReport,
+  filterPasteCleanupCallback,
+  type CleanupScope,
+  type CleanupReport
+} from '@/custom-component/filter-copy/mvp-filter-paste-cleanup'
+import {
   FilterPasteMapReady,
   canPrepareFilterPasteMap
 } from '@/views/chart/components/js/panel/charts/map/filter-paste-ready'
@@ -642,6 +650,7 @@ const renderChart = async (view, callback?, autoRefresh = false, strict = false)
   if (!view) {
     return
   }
+  invalidateMapRefresh()
   curView = view
   // view 为引用对象 需要存库 view.data 直接赋值会导致保存不必要的数据
   // 与默认图表对象合并，方便增加配置项
@@ -651,6 +660,12 @@ const renderChart = async (view, callback?, autoRefresh = false, strict = false)
     ...(props.fontFamily && props.fontFamily !== 'inherit' ? { fontFamily: props.fontFamily } : {})
   })
   const chartView = chartViewManager.getChartView(view.render, view.type)
+  if (currentMapLibrary && currentMapLibrary !== chartView.library) {
+    if (mapPasteInstance && myChart === mapPasteInstance) releaseMapPreparation()
+    if (myChart) releaseOrdinaryMap(myChart)
+    myChart = null
+    currentMapLibrary = undefined
+  }
   // 只附于本次临时 chart；可枚举 string/function 键经真实 deepCopy/spread 保留。
   if (strict && chartView.library === ChartLibraryType.G2) {
     chart.__deFilterPasteInteraction = pasteInteractionAllowed
@@ -699,7 +714,13 @@ let activeG2Scope: G2RenderScope<G2Chart> | null = null
 let activeG2Version = 0
 let ownedG2Generation = false
 const reportG2CleanupErrors = (errors: unknown[]) => {
-  if (errors.length) console.warn('G2 cleanup errors', errors)
+  if (errors.length) {
+    try {
+      console.warn('G2 cleanup errors', { count: errors.length, code: 'cleanup_failed' })
+    } catch {
+      /* 诊断隔离 */
+    }
+  }
 }
 const isActiveG2Scope = (version: number, scope: G2RenderScope<G2Chart>, instance: G2Chart) =>
   !chartComponentUnmounted &&
@@ -713,12 +734,14 @@ const disposeActiveG2Scope = () => {
   myChart = null
   if (scope) reportG2CleanupErrors(scope.dispose())
 }
+let currentResizeCleanup: CleanupScope | undefined
+const resizeCleanupReports: Array<() => CleanupReport> = []
 const clearG2ResizeSchedule = () => {
-  g2ResizeTimer && clearTimeout(g2ResizeTimer)
-  g2ResizeTimer = undefined
-  G2TooltipCarousel.dequeueResize(containerId)
+  const scope = currentResizeCleanup
+  currentResizeCleanup = undefined
+  scope?.dispose()
 }
-let g2Timer: number
+let g2Timer: ReturnType<typeof setTimeout> | undefined
 let finishG2Schedule: (() => void) | undefined
 let g2RenderQueue = Promise.resolve()
 let g2RenderVersion = 0
@@ -885,13 +908,6 @@ const renderG2 = async (
               const result = await createG2RenderAttempt<G2Chart>({
                 isCurrent,
                 onCleanupErrors: notifyCleanupErrors,
-                initialCleanups: [
-                  {
-                    key: 'carousel',
-                    cleanup: () => G2TooltipCarousel.destroyByContainer(containerId)
-                  },
-                  { key: 'resize', cleanup: clearG2ResizeSchedule }
-                ],
                 create: async () => {
                   if (Array.isArray(chart.data?.data) && chart.data.data.length === 0) {
                     configEmptyDataStyle([], containerId)
@@ -902,6 +918,10 @@ const renderG2 = async (
                 },
                 setup: scope => {
                   const chartInstance = scope.instance
+                  scope.replaceCleanup(
+                    'carousel',
+                    G2TooltipCarousel.cleanupForChart(containerId, chartInstance)
+                  )
                   listenerTooltipShow(chartInstance, { ...chart, container: containerId })
                   configAxisTitleOverflowTooltip(
                     { ...chart, container: containerId },
@@ -1080,7 +1100,111 @@ const appStore = useAppStoreWithOut()
 let gadmName
 const chartContainer = ref<HTMLElement>(null)
 let scope
-let mapTimer: ReturnType<typeof setTimeout>
+let mapTimer: ReturnType<typeof setTimeout> | undefined
+let mapRefreshVersion = 0
+let currentMapRefresh: CleanupScope | undefined
+let currentMapLibrary: ChartLibraryType | undefined
+const mapRefreshReports: Array<() => CleanupReport> = []
+const ordinaryMapInstances = new WeakSet<object>()
+const mapOwnerCleanup = new WeakMap<object, CleanupScope>()
+const preparedMapRetirements = new WeakMap<object, () => CleanupReport>()
+let mapOwnerSequence = 0
+const mapOwner = instance =>
+  typeof instance?.getScene === 'function' ? instance.getScene() : instance
+const invalidateMapRefresh = () => {
+  mapRefreshVersion++
+  currentMapRefresh?.dispose()
+  currentMapRefresh = undefined
+}
+const mapCleanupFor = instance => {
+  if (!instance) return undefined
+  ordinaryMapInstances.add(instance)
+  const owner = mapOwner(instance)
+  // 无 Scene 的空 wrapper 不贡献 SDK 释放证据。
+  if (!owner || preparedMapRetirements.has(owner)) return undefined
+  let cleanup = mapOwnerCleanup.get(owner)
+  if (!cleanup) {
+    cleanup = createFilterPasteCleanupScope()
+    cleanup.add(`chart:map-refresh:${++mapOwnerSequence}:sdk`, invocation => {
+      const destroy = instance.destroy
+      invocation.enterVendor()
+      destroy.call(instance)
+    })
+    mapOwnerCleanup.set(owner, cleanup)
+  }
+  return cleanup
+}
+const releaseOrdinaryMap = instance => {
+  const cleanup = mapCleanupFor(instance)
+  cleanup?.dispose()
+}
+const startMapRefresh = () => {
+  const version = mapRefreshVersion
+  const cleanup = createFilterPasteCleanupScope()
+  currentMapRefresh = cleanup
+  let inFlight = false
+  let ownerCleanup: CleanupScope | undefined
+  let preparedRetirement: (() => CleanupReport) | undefined
+  const isCurrent = () =>
+    !chartComponentUnmounted &&
+    version === mapRefreshVersion &&
+    (!filterPasteBinding.value || pasteIsCurrent())
+  mapRefreshReports.push(
+    retainFilterPasteCleanupReport(() =>
+      mergeFilterPasteCleanupReports([
+        cleanup.report(),
+        ...(ownerCleanup ? [ownerCleanup.report()] : []),
+        ...(preparedRetirement ? [preparedRetirement()] : []),
+        ...(inFlight
+          ? [
+              {
+                liveness: 'invalidated' as const,
+                terminal: false,
+                inProgress: true,
+                items: [
+                  {
+                    id: 'chart:map-refresh:draw-return',
+                    attempts: 1,
+                    callEntered: true,
+                    completion: 'pending' as const
+                  }
+                ]
+              }
+            ]
+          : [])
+      ])
+    )
+  )
+  return {
+    cleanup,
+    isCurrent,
+    enter: () => {
+      inFlight = true
+    },
+    settle: () => {
+      inFlight = false
+      cleanup.dispose()
+    },
+    accept: instance => {
+      const owner = mapOwner(instance)
+      const existingOwner = owner && mapOwnerCleanup.has(owner)
+      const instanceCleanup = mapCleanupFor(instance)
+      if (!existingOwner) ownerCleanup = instanceCleanup
+      preparedRetirement = owner && preparedMapRetirements.get(owner)
+      if (
+        !isCurrent() ||
+        preparedRetirement ||
+        instanceCleanup?.report().liveness === 'invalidated'
+      ) {
+        if (owner && owner !== mapOwner(myChart)) instanceCleanup?.dispose()
+        return false
+      }
+      if (myChart && mapOwner(myChart) !== owner) releaseOrdinaryMap(myChart)
+      myChart = instance
+      return true
+    }
+  }
+}
 const renderL7Plot = async (chart: ChartObj, chartView: L7PlotChartView<any, any>, callback) => {
   const map = parseJson(chart.customAttr).map
   let areaId = map.id
@@ -1094,19 +1218,21 @@ const renderL7Plot = async (chart: ChartObj, chartView: L7PlotChartView<any, any
       areaId = dynamicAreaId.value
     }
   }
+  const refresh = startMapRefresh()
   mapTimer && clearTimeout(mapTimer)
   mapTimer = setTimeout(async () => {
+    if (!refresh.isCurrent()) return
+    refresh.enter()
     try {
       clearG2SliderAdapter()
       clearG2LegendPaginationAdapter()
-      // 旧 strict 桥只释放自己持有的实例；普通刷新产生的新实例仍走原清理路径。
       if (mapPasteInstance && myChart === mapPasteInstance) releaseMapPreparation()
-      myChart?.destroy()
-      if (chartContainer.value) {
-        chartContainer.value.textContent = ''
-      }
-      myChart = await chartView.drawChart({
-        chartObj: myChart,
+      const previous = myChart
+      if (previous) releaseOrdinaryMap(previous)
+      myChart = null
+      if (chartContainer.value) chartContainer.value.textContent = ''
+      const instance = await chartView.drawChart({
+        chartObj: previous,
         container: containerId,
         chart,
         areaId,
@@ -1114,38 +1240,54 @@ const renderL7Plot = async (chart: ChartObj, chartView: L7PlotChartView<any, any
         scope,
         gadmName
       })
+      if (!refresh.accept(instance)) return
+      currentMapLibrary = chartView.library
       callback?.()
-    } catch (e) {
-      console.error('renderL7Plot error', e)
-      callback?.()
+    } catch (error) {
+      if (refresh.isCurrent()) {
+        console.error('renderL7Plot error', error)
+        callback?.()
+      }
     } finally {
-      emit('resetLoading')
+      refresh.settle()
+      if (refresh.isCurrent()) emit('resetLoading')
     }
   }, 500)
+  const timer = mapTimer
+  refresh.cleanup.add('chart:map-refresh:plot-delay', () => clearTimeout(timer))
 }
 
-let mapL7Timer: number
+let mapL7Timer: ReturnType<typeof setTimeout> | undefined
 const renderL7 = async (chart: ChartObj, chartView: L7ChartView<any, any>, callback) => {
+  const refresh = startMapRefresh()
   mapL7Timer && clearTimeout(mapL7Timer)
   mapL7Timer = setTimeout(async () => {
+    if (!refresh.isCurrent()) return
+    refresh.enter()
     try {
-      // 首次普通重绘结束 strict 桥的旧 layer/scene 所有权，避免复用时的正常 destroy 被当作准备失败。
       if (mapPasteInstance && myChart === mapPasteInstance) releaseMapPreparation()
-      myChart = await chartView.drawChart({
+      const instance = await chartView.drawChart({
         chartObj: myChart,
         container: containerId,
-        chart: chart,
+        chart,
         action
       })
-      myChart?.render()
+      if (!refresh.accept(instance)) return
+      currentMapLibrary = chartView.library
+      instance?.render()
       callback?.()
-    } catch (e) {
-      console.error('renderL7 error', e)
-      callback?.()
+    } catch (error) {
+      if (refresh.isCurrent()) {
+        console.error('renderL7 error', error)
+        callback?.()
+      }
     } finally {
-      emit('resetLoading')
+      refresh.settle()
+      if (refresh.isCurrent()) emit('resetLoading')
     }
   }, 500)
+  const timer = mapL7Timer
+  refresh.cleanup.add('chart:map-refresh:l7-delay', () => clearTimeout(timer))
 }
 
 const pointClickTrans = () => {
@@ -1544,20 +1686,29 @@ let mapPasteReady: FilterPasteMapReady | undefined
 let mapPasteInstance
 let cancelMapPreparation: (() => void) | undefined
 const releaseMapPreparation = () => {
+  const owner = mapOwner(mapPasteInstance)
+  const ready = mapPasteReady
+  if (owner && ready)
+    preparedMapRetirements.set(
+      owner,
+      retainFilterPasteCleanupReport(() => ready.cleanupReport())
+    )
   if (mapPasteInstance && myChart === mapPasteInstance) myChart = null
   cancelMapPreparation?.()
+  if (owner) preparedMapRetirements.get(owner)?.()
 }
 const assertMapPreparation = () => {
   if (mapPasteReady && !mapPasteReady.check()) throw new Error('paste_map_cancelled')
 }
 const renderPreparedMap = (chart, chartView) =>
   new Promise<void>((resolve, reject) => {
+    let ready: FilterPasteMapReady | undefined
     cancelMapPreparation = () => {
-      mapPasteReady?.dispose()
+      ready?.dispose()
       reject(new Error('paste_map_cancelled'))
     }
     mapTimer = setTimeout(async () => {
-      const ready = new FilterPasteMapReady(pasteIsCurrent)
+      ready = new FilterPasteMapReady(pasteIsCurrent)
       mapPasteReady = ready
       try {
         if (!ready.check()) throw new Error('paste_map_cancelled')
@@ -1580,6 +1731,7 @@ const renderPreparedMap = (chart, chartView) =>
         }
         if (!instance) throw new Error('paste_map_instance_missing')
         mapPasteInstance = instance
+        currentMapLibrary = chartView.library
         myChart = instance
         if (chartView.library === ChartLibraryType.L7) instance.render()
         await ready.ready
@@ -1591,6 +1743,118 @@ const renderPreparedMap = (chart, chartView) =>
       }
     }, 500)
   })
+let preparedComponentCleanup: (() => CleanupReport) | undefined
+const createComponentCleanup = () => {
+  const cleanup = createFilterPasteCleanupScope()
+  let captured = false
+  const reports: Array<() => CleanupReport> = []
+  return () => {
+    if (!captured) {
+      captured = true
+      invalidateMapRefresh()
+      reports.push(...mapRefreshReports)
+      g2RenderVersion++
+      const ownedScope = activeG2Scope
+      const chart = myChart
+      const ordinaryMap = chart && ordinaryMapInstances.has(chart)
+      activeG2Scope = null
+      myChart = null
+      const ownedMap = mapPasteReady
+      const preparedOwner = mapOwner(mapPasteInstance)
+      if (ownedMap && preparedOwner) {
+        const ready = ownedMap
+        preparedMapRetirements.set(
+          preparedOwner,
+          retainFilterPasteCleanupReport(() => ready.cleanupReport())
+        )
+      }
+      const mapOwnsChart = !!ownedMap && chart === mapPasteInstance
+      const cancelMap = cancelMapPreparation
+      cancelMapPreparation = undefined
+      mapPasteReady = undefined
+      mapPasteInstance = undefined
+      const resize = currentResizeCleanup
+      currentResizeCleanup = undefined
+      const scheduledMap = mapTimer
+      const scheduledL7 = mapL7Timer
+      const scheduledG2 = g2Timer
+      mapTimer = undefined
+      mapL7Timer = undefined
+      g2Timer = undefined
+      cleanup.add('chart:map-delay', () => clearTimeout(scheduledMap))
+      cleanup.add('chart:map-l7-delay', () => clearTimeout(scheduledL7))
+      if (ordinaryMap) cleanup.add('chart:map-current', () => releaseOrdinaryMap(chart))
+      cleanup.add('chart:map-cancel', () => cancelMap?.())
+      cleanup.add('chart:g2-delay', () => clearTimeout(scheduledG2))
+      const finish = finishG2Schedule
+      finishG2Schedule = undefined
+      cleanup.add('chart:g2-settle', () => finish?.())
+      cleanup.add('chart:resize', () => {
+        resize?.dispose()
+      })
+      if (resize) reports.push(retainFilterPasteCleanupReport(() => resize.report()))
+      reports.push(...resizeCleanupReports)
+      if (ownedMap) {
+        const bridge = ownedMap
+        cleanup.add('chart:map-ready', () => {
+          bridge.dispose()
+        })
+        reports.push(
+          preparedOwner
+            ? preparedMapRetirements.get(preparedOwner)!
+            : retainFilterPasteCleanupReport(() => bridge.cleanupReport())
+        )
+      }
+      if (ownedScope) {
+        const scope = ownedScope
+        cleanup.add('chart:g2-scope', () => {
+          reportG2CleanupErrors(scope.dispose())
+        })
+        reports.push(retainFilterPasteCleanupReport(() => scope.cleanupReport()))
+      } else {
+        const adapters = [
+          ['slider', g2SliderCleanup],
+          ['assist', assistLineCleanup],
+          ['tiled', g2TiledLegendCleanup],
+          ['pagination', g2LegendPaginationCleanup]
+        ] as const
+        g2SliderCleanup = undefined
+        assistLineCleanup = undefined
+        g2TiledLegendCleanup = undefined
+        g2LegendPaginationCleanup = undefined
+        for (const [name, release] of adapters) {
+          if (release) {
+            cleanup.add(`chart:${name}`, () => release())
+            if ('cleanupReport' in release)
+              reports.push(
+                retainFilterPasteCleanupReport(() =>
+                  (release as { cleanupReport(): CleanupReport }).cleanupReport()
+                )
+              )
+          }
+        }
+        const carousel = G2TooltipCarousel.cleanupForChart(containerId, chart)
+        cleanup.add('chart:carousel', () => {
+          carousel()
+        })
+        reports.push(retainFilterPasteCleanupReport(() => carousel.cleanupReport()))
+        if (chart && !mapOwnsChart && !ordinaryMap)
+          cleanup.add('chart:sdk', invocation => {
+            invocation.enterVendor()
+            chart.destroy()
+          })
+      }
+      const resizeObservation = resizeObserver
+      const intersection = intersectionObserver
+      resizeObserver = undefined
+      intersectionObserver = undefined
+      cleanup.add('chart:resize-observer', () => resizeObservation?.disconnect())
+      cleanup.add('chart:intersection-observer', () => intersection?.disconnect())
+    }
+    cleanup.dispose()
+    return mergeFilterPasteCleanupReports([cleanup.report(), ...reports.map(read => read())])
+  }
+}
 const prepareFilterPaste = async (
   input: PreparedQuery,
   binding: PasteBinding,
@@ -1611,23 +1875,15 @@ const prepareFilterPaste = async (
   pasteIsCurrent = () => alive && !chartComponentUnmounted && isCurrent()
   pasteInteractionAllowed = () =>
     alive && !chartComponentUnmounted && binding.current.value.phase === 'active'
+  const disposeResources = createComponentCleanup()
+  const preparationCleanup = createFilterPasteCleanupScope()
   const dispose = () => {
-    if (!alive) return
     alive = false
-    g2RenderVersion++
-    clearTimeout(mapTimer)
-    releaseMapPreparation()
-    clearTimeout(g2Timer)
-    finishG2Schedule?.()
-    clearG2ResizeSchedule()
-    if (activeG2Scope) disposeActiveG2Scope()
-    else {
-      clearG2SliderAdapter()
-      clearG2LegendPaginationAdapter()
-      releaseCurrentChart()
-    }
+    return mergeFilterPasteCleanupReports([disposeResources(), preparationCleanup.dispose()])
   }
+  preparedComponentCleanup = dispose
   let timeout: ReturnType<typeof setTimeout>
+  preparationCleanup.add('chart:preparation-timeout', () => clearTimeout(timeout))
   try {
     if (!pasteIsCurrent()) throw new Error('paste_cancelled')
     const response = cloneDeep(input.response)
@@ -1677,6 +1933,10 @@ const prepareFilterPaste = async (
         instance: myChart,
         get metadata() {
           // 调用方 await 返回后、同步发布前读取 metadata 时再核已知失败。
+          if (!alive || chartComponentUnmounted || !isCurrent())
+            throw new Error(
+              library === ChartLibraryType.G2 ? 'paste_cancelled' : 'paste_map_cancelled'
+            )
           assertMapPreparation()
           return metadata
         },
@@ -1687,7 +1947,7 @@ const prepareFilterPaste = async (
     dispose()
     return { ok: false, reason: 'paste_render_failed' }
   } finally {
-    clearTimeout(timeout)
+    preparationCleanup.dispose()
   }
 }
 defineExpose({
@@ -1703,7 +1963,6 @@ let resizeObserver
 const TOLERANCE = 0.01
 // 热力图的水平端点文字占位依赖容器宽度，resize 时重新生成图例配置
 const RESIZE_MONITOR_CHARTS = ['map', 'bubble-map', 'flow-map', 'heat-map', 't-heatmap', 'gauge']
-let g2ResizeTimer: number
 let chartComponentUnmounted = false
 onMounted(() => {
   const containerDom = document.getElementById(containerId)
@@ -1721,19 +1980,21 @@ onMounted(() => {
     const isNowVisible = size.inlineSize > 1 && size.blockSize > 1
     // 隐藏态取消待执行的尺寸调整，避免图表按零尺寸自适应
     if (!isNowVisible) {
-      g2ResizeTimer && clearTimeout(g2ResizeTimer)
+      clearG2ResizeSchedule()
     }
     const canResizeRender = isNowVisible
     if (myChart && canResizeRender) {
       if (requiresFullRender) {
         renderChart(curView)
       } else {
-        g2ResizeTimer && clearTimeout(g2ResizeTimer)
+        clearG2ResizeSchedule()
         const resizeVersion = activeG2Scope ? activeG2Version : g2RenderVersion
         const resizeScope = activeG2Scope
         const resizeInstance = resizeScope?.instance
-        g2ResizeTimer = setTimeout(() => {
-          G2TooltipCarousel.enqueueResize(containerId, async () => {
+        const resizeCleanup = createFilterPasteCleanupScope()
+        currentResizeCleanup = resizeCleanup
+        const resizeTimer = setTimeout(() => {
+          const cancel = G2TooltipCarousel.enqueueResize(containerId, async () => {
             const chartView = chartViewManager.getChartView(curView.render, curView.type)
             const chartInstance = resizeScope ? resizeInstance : myChart
             if (
@@ -1771,7 +2032,12 @@ onMounted(() => {
               replayLinkageActive()
             }
           })
+          resizeCleanup.add('resize:queue', cancel)
         }, 300)
+        resizeCleanup.add('resize:timer', () => clearTimeout(resizeTimer))
+        resizeCleanupReports.push(retainFilterPasteCleanupReport(() => resizeCleanup.report()))
+        if (resizeScope)
+          resizeScope.replaceCleanup('resize', filterPasteCleanupCallback(resizeCleanup))
       }
     }
     preSize[0] = size.inlineSize
@@ -1803,34 +2069,9 @@ const onWheel = (e: WheelEvent) => {
   }
 }
 onBeforeUnmount(() => {
-  // 先同步失效，已开始的库 Promise 只能 settle，不能再发布或回放。
   chartComponentUnmounted = true
-  releaseMapPreparation()
-  clearTimeout(mapTimer)
-  g2RenderVersion++
-  const cleanup = (release: () => void) => {
-    try {
-      release()
-    } catch (error) {
-      reportG2CleanupErrors([error])
-    }
-  }
-  try {
-    cleanup(() => clearTimeout(g2Timer))
-    cleanup(() => finishG2Schedule?.())
-    cleanup(clearG2ResizeSchedule)
-    if (activeG2Scope) {
-      cleanup(disposeActiveG2Scope)
-    } else {
-      cleanup(() => G2TooltipCarousel.destroyByContainer(containerId))
-      cleanup(clearG2SliderAdapter)
-      cleanup(clearG2LegendPaginationAdapter)
-      cleanup(releaseCurrentChart)
-    }
-  } finally {
-    cleanup(() => resizeObserver?.disconnect())
-    cleanup(() => intersectionObserver?.disconnect())
-  }
+  const dispose = preparedComponentCleanup || createComponentCleanup()
+  dispose()
 })
 </script>
 

@@ -1,0 +1,191 @@
+--- a/backend-preparation-output-r001/fixed-host-command.py
++++ b/collector-repair-output-r002/fixed-host-command.py
+@@ -13,6 +13,7 @@
+ REPO = Path('/Users/xiaomei/Documents/projects/dataease')
+ BASE = REPO / 'Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-frontend-identity-r001'
+ REQUEST = BASE / 'backend-preparation-output-r001/execution-request.json'
++BOUND_REQUEST_SHA = 'd84477eacbad6d2308b47049b8747cf37f01b2ca7e38bd6bf2d0e5aa2ffb21a6'
+ EVIDENCE = BASE / 'run-r001/evidence'
+ BACKEND = BASE / 'run-r001/backend'
+ 
+@@ -53,12 +54,11 @@
+     return json.loads(Path(path).read_text())
+ 
+ 
+-def optional_observation(path):
++def read_observation(path):
+     try:
+-        value = read_json(path)
+-        return value if isinstance(value, dict) else {}
+-    except Exception:
+-        return {}  # 缺/坏观察不是通过；仍读取已有raw的完整EOF。
++        return read_json(path), {'read_json': True}
++    except Exception as error:
++        return None, {'read_json': False, 'failure_class': type(error).__name__}
+ 
+ 
+ def eof_read(path):
+@@ -77,22 +77,35 @@
+ 
+ 
+ def error_counts(text, patterns, allow_wrong_password):
+-    lines = text.splitlines()
++    # 只消除当前logback控制台的SGR与标准webServer逐行前缀；不建通用日志解析器。
++    lines = [re.sub(r'\x1b\[[0-9;]*m', '', line) for line in text.splitlines()]
++    lines = [line[len('[WebServer] '):] if line.startswith('[WebServer] ') else line for line in lines]
+     init = sum(any(re.search(pattern, line, re.I) for pattern in patterns) for line in lines)
+     expected = 0
+     unclassified = 0
+-    # 日志事件边界来自当前logback时间/level格式；不把整个ERROR文件豁免。
+-    header = re.compile(r'\d{4}-\d\d-\d\d \d\d:\d\d:\d\d[.,]\d{3}.*?\b(?:INFO|WARN|ERROR|DEBUG|TRACE)\b')
+-    starts = [index for index, line in enumerate(lines) if header.search(line)]
++    header = re.compile(r'^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3} +(INFO|WARN|ERROR|DEBUG|TRACE) +--- +\[[^\r\n\]]+\] +(\S+) +: (.*)$')
++    matches = {index: header.fullmatch(line) for index, line in enumerate(lines)}
++    starts = [index for index, match in matches.items() if match]
+     starts.append(len(lines))
+     covered_errors = set()
+-    wrong = re.compile(r'io\.dataease\.exception\.DEException: (?:用户名或密码错误|用戶名或密碼錯誤|Username or password is incorrect)(?:\s|$)')
++    messages = ['用户名或密码错误', '用戶名或密碼錯誤', 'Username or password is incorrect']
++    # %logger{40}对当前44字符类名的有限缩写；其它logger或未知格式不豁免。
++    logger = 'i.d.exception.GlobalExceptionHandler'
++    frame = re.compile(r'^\s+at [\w.$/]+\([^\r\n]*\)(?: ~?\[[^\r\n]*\])?$')
+     for first, last in zip(starts, starts[1:]):
+-        if not re.search(r'\bERROR\b', lines[first]):
++        match = matches[first]
++        if match.group(1) != 'ERROR':
+             continue
+         block = '\n'.join(lines[first:last])
+         covered_errors.add(first)
+-        if allow_wrong_password and wrong.search(block) and not any(re.search(p, block, re.I) for p in patterns):
++        continuation = [line for line in lines[first + 1:last] if line.strip()]
++        known_top = False
++        for message in messages:
++            top = 'io.dataease.exception.DEException: ' + message
++            expected_messages = ['Method[deExceptionHandler][' + message + ']', 'Method[deExceptionHandler][' + top + ']']
++            if match.group(2) == logger and match.group(3) in expected_messages and continuation and continuation[0] == top:
++                known_top = all(frame.fullmatch(line) or re.fullmatch(r'\s*\.\.\. \d+ (?:common frames omitted|more)', line) for line in continuation[1:])
++        if allow_wrong_password is True and known_top and not any(re.search(p, block, re.I) for p in patterns):
+             expected += 1
+         else:
+             unclassified += 1
+@@ -100,10 +113,90 @@
+     return {'initialization_fingerprint_lines': init, 'expected_wrong_password_error_events': expected, 'unclassified_ERROR_lines_or_events': unclassified}
+ 
+ 
++def validate_observations(fi01, fi02, fixture, report):
++    """仅固定writer的必要持久观察组合；浏览器/业务完整assert仍由绑定spec承担。"""
++    def object_is(value):
++        return isinstance(value, dict)
++
++    def flags(value, true=(), false=()):
++        return object_is(value) and all(value.get(key) is True for key in true) and all(value.get(key) is False for key in false)
++
++    def integer(value, minimum=0):
++        return type(value) is int and value >= minimum
++
++    def case_valid(value, case_id):
++        if not flags(value, ['emptyTokenBootstrapObserved']):
++            return False
++        if value.get('schema_version') != 's052_frontend_identity_case_observation_v1' or value.get('caseId') != case_id or value.get('actualResult') != 'observed_pass_bounded_case_candidate':
++            return False
++        if 'primaryFailureStage' not in value or value['primaryFailureStage'] is not None or not integer(value.get('cleanupFailureCount')) or value['cleanupFailureCount'] != 0:
++            return False
++        login = value.get('login')
++        if not flags(login, ['modulesLoaded', 'dekeyReady', 'encryptionReady']):
++            return False
++        if case_id == 'FI01':
++            if not flags(login, ['actualLoginResolved', 'tokenReturned', 'cacheWrittenByRealModule']) or not flags(value, ['storageStateMode0600', 'freshContextRealUidOidAndCacheStoreConsistent']):
++                return False
++        elif not flags(login, ['applicationRejected', 'wrongPasswordMessageMatched', 'cacheTokenAbsent'], ['actualLoginResolved', 'tokenReturned', 'cacheWrittenByRealModule']):
++            return False
++        networks = value.get('network')
++        if not isinstance(networks, list) or len(networks) != (2 if case_id == 'FI01' else 1):
++            return False
++        count_keys = ['requestCount', 'loginPostCount', 'loginResponseCount', 'loginResponseHttpOkCount', 'dekeyResponseHttpOkCount', 'deniedBusinessMutationCount', 'deniedExternalCount', 'requestFailureCount', 'teardownRequestFailureCount', 'moduleHttpFailureCount', 'pageErrorCount', 'websocketCount']
++        zero_keys = ['deniedBusinessMutationCount', 'deniedExternalCount', 'requestFailureCount', 'moduleHttpFailureCount', 'pageErrorCount']
++        for index, item in enumerate(networks):
++            if not object_is(item) or not all(integer(item.get(key)) for key in count_keys) or any(item[key] != 0 for key in zero_keys) or item['requestCount'] < 1:
++                return False
++            login_count = 1 if index == 0 else 0
++            if any(item[key] != login_count for key in ['loginPostCount', 'loginResponseCount', 'loginResponseHttpOkCount']) or (index == 0 and item['dekeyResponseHttpOkCount'] < 1):
++                return False
++        return True
++
++    first = case_valid(fi01, 'FI01')
++    second = case_valid(fi02, 'FI02')
++    fixture_valid = flags(fixture, ['created', 'listened', 'closeReturned', 'ownedHttpServerNotListening'], ['setupOrUseFailed', 'cleanupFailed']) and fixture.get('schema_version') == 's052_owned_vite_fixture_observation_v1'
++    stats = report.get('stats') if object_is(report) else None
++    stats_valid = object_is(stats) and all(integer(stats.get(key)) for key in ['expected', 'unexpected', 'skipped', 'flaky']) and stats['expected'] == 2 and all(stats[key] == 0 for key in ['unexpected', 'skipped', 'flaky'])
++    errors_valid = object_is(report) and isinstance(report.get('errors'), list) and len(report['errors']) == 0
++    valid = {'FI01': first, 'FI02': second, 'fixture': fixture_valid, 'stats': stats_valid, 'report_errors': errors_valid}
++    return {'valid': all(valid.values()), 'allow_wrong_password': second, 'invalid_sections': [key for key, ok in valid.items() if not ok], 'standard_test_stats': {key: stats.get(key) if object_is(stats) and integer(stats.get(key)) else None for key in ['expected', 'unexpected', 'skipped', 'flaky']}}
++
++
++def log_inventory(path):
++    return sorted(item.name for item in Path(path).iterdir()) == ['error.log', 'info.log']
++
++
++def collect_final_evidence(evidence, logs, request, cli_returncode):
++    evidence, logs = Path(evidence), Path(logs)
++    values, reads = [], []
++    for name in ['fi01-identity-observations.json', 'fi02-identity-observations.json', 'vite-fixture-observations.json', 'playwright-report.json']:
++        value, state = read_observation(evidence / name)
++        values.append(value)
++        reads.append({'name': name, **state})
++    qualification = validate_observations(*values)
++    inventory_ok, inventory_failure = False, None
++    try:
++        inventory_ok = log_inventory(logs)
++    except Exception as error:
++        inventory_failure = type(error).__name__
++    observations = []
++    for path in [Path(request['stdout_path']), Path(request['stderr_path']), logs / 'info.log', logs / 'error.log']:
++        try:
++            text, observation = eof_read(path)
++            observation.update(error_counts(text, request['initialization_error_patterns'], qualification['allow_wrong_password']))
++        except Exception as error:
++            observation = {'path': str(path), 'eof_at_read_window': False, 'read_failure_class': type(error).__name__}
++        observations.append(observation)
++    passed = type(cli_returncode) is int and cli_returncode == 0 and qualification['valid'] and qualification['allow_wrong_password'] and inventory_ok and all(item.get('eof_at_read_window') is True and item.get('initialization_fingerprint_lines') == 0 and item.get('unclassified_ERROR_lines_or_events') == 0 for item in observations)
++    payload = {'read_at': now(), 'finite_read_window_only': True, 'fixed_two_log_inventory': inventory_ok, 'inventory_failure_class': inventory_failure, 'observation_reads': reads, 'qualification': qualification, 'files': observations, 'FI02_expected_wrong_password_qualified': qualification['allow_wrong_password'], 'standard_test_stats': qualification['standard_test_stats'], 'candidate_gate': 'observed_bounded_candidate' if passed else 'not_ready', 'Java_raw': 'Unknown', 'OS_or_future_writes': 'Unknown'}
++    write_once(evidence / 'final-eof-observations.json', payload)
++    return passed
++
++
+ def main():
+     os.umask(0o077)
+     # 请求摘要由root在未来runtime卡/准入中绑定，避免request/script自摘要循环。
+-    require(len(sys.argv) == 2 and re.fullmatch(r'[a-f0-9]{64}', sys.argv[1]), 'EXACT_REQUEST_SHA_ARGUMENT_REQUIRED')
++    require(len(sys.argv) == 2 and sys.argv[1] == BOUND_REQUEST_SHA, 'EXACT_REQUEST_SHA_ARGUMENT_REQUIRED')
+     regular(REQUEST, 0o600)
+     request_bytes = REQUEST.read_bytes()
+     require(hashlib.sha256(request_bytes).hexdigest() == sys.argv[1], 'REQUEST_DRIFT')
+@@ -165,27 +258,7 @@
+         finally:
+             os.close(stdout_fd)
+         stage = 'final_eof'
+-        fi01 = optional_observation(EVIDENCE / 'fi01-identity-observations.json')
+-        fi02 = optional_observation(EVIDENCE / 'fi02-identity-observations.json')
+-        fixture = optional_observation(EVIDENCE / 'vite-fixture-observations.json')
+-        report = optional_observation(EVIDENCE / 'playwright-report.json')
+-        allow_wrong = fi02.get('login', {}).get('applicationRejected') is True and fi02.get('login', {}).get('wrongPasswordMessageMatched') is True
+-        actual_logs = sorted(path.name for path in (BACKEND / 'logs').iterdir())
+-        fixed_log_inventory = actual_logs == ['error.log', 'info.log']
+-        observations = []
+-        for path in [Path(request['stdout_path']), Path(request['stderr_path']), BACKEND / 'logs/info.log', BACKEND / 'logs/error.log']:
+-            try:
+-                text, observation = eof_read(path)
+-                observation.update(error_counts(text, request['initialization_error_patterns'], allow_wrong))
+-            except Exception as error:
+-                observation = {'path': str(path), 'eof_at_read_window': False, 'read_failure_class': type(error).__name__}
+-            observations.append(observation)
+-        stats = report.get('stats', {})
+-        passed = receipt['cli_returncode'] == 0 and stats.get('expected') == 2 and all(stats.get(key) == 0 for key in ['unexpected', 'skipped', 'flaky'])
+-        passed = passed and all(case.get('actualResult') == 'observed_pass_bounded_case_candidate' for case in [fi01, fi02])
+-        passed = passed and fixture.get('closeReturned') is True and fixture.get('ownedHttpServerNotListening') is True and fixture.get('setupOrUseFailed') is False and fixture.get('cleanupFailed') is False
+-        passed = passed and fixed_log_inventory and all(item.get('eof_at_read_window') is True and item.get('initialization_fingerprint_lines') == 0 and item.get('unclassified_ERROR_lines_or_events') == 0 for item in observations)
+-        write_once(EVIDENCE / 'final-eof-observations.json', {'read_at': now(), 'finite_read_window_only': True, 'fixed_two_log_inventory': fixed_log_inventory, 'files': observations, 'FI02_expected_wrong_password_qualified': allow_wrong, 'standard_test_stats': {key: stats.get(key) for key in ['expected', 'unexpected', 'skipped', 'flaky']}, 'candidate_gate': 'observed_bounded_candidate' if passed else 'not_ready', 'Java_raw': 'Unknown', 'OS_or_future_writes': 'Unknown'})
++        passed = collect_final_evidence(EVIDENCE, BACKEND / 'logs', request, receipt['cli_returncode'])
+         receipt['status'] = 'observed_bounded_candidate_pending_independent_validation' if passed else 'not_ready'
+         exit_code = 0 if passed else 1
+     except Exception as error:

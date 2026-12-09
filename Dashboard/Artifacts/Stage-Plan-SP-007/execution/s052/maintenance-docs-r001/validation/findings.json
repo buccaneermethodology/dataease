@@ -1,0 +1,69 @@
+{
+  "schema_version": "s052_maintenance_docs_validation_findings_v1",
+  "at": "2026-11-26T08:18:22.196364+00:00",
+  "reviewer": "/root/s052_smoke_independent_validation",
+  "blocking": [],
+  "non_blocking": [
+    {
+      "id": "S052-MAINT-DOCS-VAL1-N01",
+      "classification": "non-blocking cleanup",
+      "title": "原spike标准CLI0应解释为旧测试断言通过，避免与collector采集完成混称",
+      "location": {
+        "path": "tests/bdd/readable_cards/de-quality-s052-tooling.md",
+        "line": 31
+      },
+      "quoted_text": "原测量入口的CLI0保留原“采集完成”含义",
+      "evidence": [
+        {
+          "path": "core/core-frontend/tests/quality/s052-tooling/webserver/playwright.config.mjs",
+          "meaning": "该入口为标准Playwright Test config，list/json报告且无应用exit reporter"
+        },
+        {
+          "path": "core/core-frontend/tests/quality/s052-tooling/webserver/webserver-capability.spec.mjs",
+          "meaning": "原spec断言HTTP200/固定identity与toy自报exit_event，boundary附件明确standard run success不是application success或raw OS exit7/group proof"
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/builder-recovery-r001/exit-witness-contract-r001/validation-r001/review.md",
+          "meaning": "同A缺gate RED记录标准expected1/CLI0，缺直接child终态/gate；报告的采集完成简称不替代标准CLI语义"
+        }
+      ],
+      "impact": "同段已明确CLI0不能当新见证通过，故没有提升应用通过或改变oracle；但该简称容易混淆标准测试CLI、一次性collector及旧watchdog的退出责任。",
+      "requested_fix": "只改文字为：原测量标准CLI0说明旧spec断言通过；旧spec没有应用退出终态gate，因此不代表应用成功，也不应与外层collector采集完成的退出0混称。保留旧原件和原数值，不改实现、不重跑矩阵。",
+      "blocks_bounded_docs_acceptance": false
+    }
+  ],
+  "questions": [],
+  "checks": [
+    {
+      "id": "CURRENT-ENTRY",
+      "result": "pass",
+      "evidence": "runSuite显式s051-v1；独立JSON重算base50+maintenance2+extensions1/1/3/1=58，S052在完整inventory中不存在。历史validateInventory默认s048-v1仍保留，52/53/54/57阶段准确。"
+    },
+    {
+      "id": "BDD-SYNC",
+      "result": "pass-with-nonblocking-wording",
+      "evidence": "五组中文给定/当/那么映射Python/PNG/toy自然非零/Unknown与stop/Chrome；只有N01需澄清CLI责任，无自动runner或新产品case声明。"
+    },
+    {
+      "id": "NO-CLAIM-UPGRADE",
+      "result": "pass",
+      "evidence": "158为每轮离线CLI；30 PNG标准断言另2宽容观察；23合成记录、10固定运行3CLI0/7CLI1；Chrome2技术case及3786记录/3785路径。图片独立报告中实现与旧状态阻断分开，文档只复用实现层，不称状态全通过。"
+    },
+    {
+      "id": "PRESERVE-HISTORY",
+      "result": "pass",
+      "evidence": "两原文件前像摘要相符，4-doc完整diff精确重算；BDDindex原文完整前缀只追加一条；34保护文件全匹配，四子README/runner/inventory/package锁不变。"
+    }
+  ],
+  "builder_repair": "仅N01文字澄清；无需代码返修或测试重跑",
+  "same_family_residuals": "其他CLI0/CLI1说明均保持原始测试/gate/应用结果分层；未发现第二处新增同类混称。",
+  "scope_narrowing": false,
+  "overclaim": "没有产品通过或CR关闭；N01为责任术语含混，按非阻断整理处置。",
+  "unchecked_domains": [
+    "all unchanged158/30/23/toy10/Chrome2/default58 runtime matrices intentionally not rerun",
+    "no new environment/product/backend/private H2/CSV/permission/save-reopen verification",
+    "parallel Maven/file Design not read or used",
+    "no final Goal closeout/Stop Gate or full integration verdict"
+  ],
+  "verdict": "pass-with-findings"
+}

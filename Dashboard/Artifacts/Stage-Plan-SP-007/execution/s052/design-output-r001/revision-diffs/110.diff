@@ -1,0 +1,52 @@
+--- runtime-state-tools/observe-indicator-abort-r001.js
++++ runtime-state-tools/observe-indicator-abort-r002.js
+@@ -5,17 +5,19 @@
+ const reader = fs.readFileSync(readerPath, 'utf8')
+ const crypto = await import('node:crypto')
+ const hash = text => crypto.createHash('sha256').update(text).digest('hex')
+-const output = root + 'RuntimeIndicatorOldState-events-r001.json'
+-const invocation = root + 'RuntimeIndicatorOldState-invocation-r001.jsonl'
++const output = root + 'RuntimeIndicatorOldState-events-r002.json'
++const invocation = root + 'RuntimeIndicatorOldState-invocation-r002.jsonl'
+ if (fs.existsSync(output) || fs.existsSync(invocation)) throw Error('OLDSTATE_OUTPUT_SLOT_USED')
+ const startedAt = new Date().toISOString()
+-const ownSource = fs.readFileSync(toolDir + 'observe-indicator-abort-r001.js', 'utf8')
++const ownSource = fs.readFileSync(toolDir + 'observe-indicator-abort-r002.js', 'utf8')
+ fs.writeFileSync(invocation, JSON.stringify({ phase: 'started', at: startedAt, readerPath, readerSha256: hash(reader), driverSha256: hash(ownSource), loginRecorded: false }) + '\n', { flag: 'wx' })
+ const events = [], requests = [], responses = [], failures = [], errors = []
+ const state = { case: 'MVP-UI-08-09-INDICATOR-ABORT-OLDSTATE-r001', startedAt, events, requests, responses, failures, errors, readerSha256: hash(reader), driverSha256: hash(ownSource), claim: '单indicator受控失败active投影，不等于全部old-state/SDK destroy计数/真实权限' }
+ const select = async id => {
+   const tile = page.locator('#enlarge-inner-shape-' + id)
+-  await tile.locator('..').locator('.de-drag-top').click()
++  const title = tile.locator('..').locator('.de-drag-top')
++  if (await title.count()) await title.click()
++  else await tile.click({ position: { x: 70, y: 80 } })
+   await page.getByRole('combobox', { name: '权限测试桩' }).selectOption({ label: '允许（测试）' })
+   await page.waitForFunction(() => JSON.parse(document.querySelector('[data-testid="chart-filter-copy-diagnostic"] pre').textContent).fieldsReady)
+ }
+@@ -93,7 +95,7 @@
+     }
+     return { at: performance.now(), channels: ['emitter', 'eventBus'].filter(k => typeof st[k]?.on === 'function') }
+   })
+-  await page.locator('#enlarge-inner-shape-' + target).screenshot({ path: root + 'RuntimeIndicatorOldState-before-r001.png' })
++  await page.locator('#enlarge-inner-shape-' + target).screenshot({ path: root + 'RuntimeIndicatorOldState-before-r002.png' })
+   await page.route(routePattern, abortCandidate)
+   routeInstalled = true
+   await page.getByRole('button', { name: '粘贴过滤条件', exact: true }).click()
+@@ -109,7 +111,7 @@
+   state.testFailureEnd = failures.length
+   state.emitterEvents = await page.evaluate(() => window.__s02OldEmitterEvents || [])
+   state.comparisons = Object.fromEntries(Object.keys(projected(before)).map(k => [k, JSON.stringify(before[k]) === JSON.stringify(state.after[k])]))
+-  await page.locator('#enlarge-inner-shape-' + target).screenshot({ path: root + 'RuntimeIndicatorOldState-after-r001.png' })
++  await page.locator('#enlarge-inner-shape-' + target).screenshot({ path: root + 'RuntimeIndicatorOldState-after-r002.png' })
+   state.observedOutcome = state.afterDiagnostic.queryObservation?.outcome
+ } catch (err) {
+   failure = { type: err.name, message: err.message }
+@@ -147,6 +149,6 @@
+   state.listenersRemoved = true
+   state.recordingStopped = true
+   fs.writeFileSync(output, JSON.stringify(state, null, 2), { flag: 'wx' })
+-  fs.appendFileSync(invocation, JSON.stringify({ phase: 'finished', at: state.finishedAt, failure, readerSha256: hash(fs.readFileSync(readerPath, 'utf8')), driverSha256: hash(fs.readFileSync(toolDir + 'observe-indicator-abort-r001.js', 'utf8')), outputSha256: hash(fs.readFileSync(output, 'utf8')) }) + '\n')
++  fs.appendFileSync(invocation, JSON.stringify({ phase: 'finished', at: state.finishedAt, failure, readerSha256: hash(fs.readFileSync(readerPath, 'utf8')), driverSha256: hash(fs.readFileSync(toolDir + 'observe-indicator-abort-r002.js', 'utf8')), outputSha256: hash(fs.readFileSync(output, 'utf8')) }) + '\n')
+ }
+ return { observedOutcome: state.observedOutcome, comparisonFalse: Object.entries(state.comparisons || {}).filter(([, v]) => !v).map(([k]) => k), testRequests: state.testRequestEnd - state.testRequestStart, executionFailure: state.executionFailure || null, restorationFailure: state.restorationFailure || null, output }

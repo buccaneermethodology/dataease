@@ -3095,6 +3095,7 @@ export default {
     variable_name_empty: 'Parameter name cannot be empty'
   },
   v_query: {
+    configuration_not_applied: 'The configuration was not applied. Reopen it and try again.',
     display_sort: 'Display fields and sort fields are inconsistent, custom sorting is not possible',
     custom_sort: 'Custom sorting',
     msg_center: 'Message center',

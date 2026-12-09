@@ -1,0 +1,15 @@
+# 标准webServer能力核对：只用API请求，不下载浏览器
+
+目标是核实Playwright1.65.1的标准webServer实际能解决原CR22哪些退出/清理问题，哪些仍须必要补充；不新造进程管理平台。沿用独立safe-next-slice的10个固定toy case，期望与原must-have保持。用Playwright Test自己的config/fixtures/request/expect/reporter/timeout运行，APIRequestContext即可，不请求page/browser。因此本阶段无需为进程行为下载Chromium；真实浏览器/产品义务仍待后续，不把API阶段当完整原safe-slice或产品验收。
+
+当前依赖已标准安装并独立核SRI/许可/14保护字节。实际已装runner/index.js:884–1070具有webServer.wait.stdout及命名捕获转env能力，可优先让自有toy监听127.0.0.1:0后输出准备标记，用标准wait取得端口，避免自研等待器/默认固定产品端口。必须测试url/HTTP403及reuseExistingServer的案例采用独立临时端口，已有监听拒绝/身份不符须fail closed，绝不停止已有7070/8100/8110或任何不明进程。
+
+最小文件是独立config、一个固定API能力spec、一个有界toy-server fixture及README。不新增通用runner/normalizer/任意命令CLI；每case直接运行本包已装标准Playwright CLI，operator用工具保留其命令/退出/完整stdout-stderr/标准JSON报告，不能把自定义总成功盖过子失败。case_id只能来自固定10枚举，cwd/输出域/进程输入明确。
+
+所有toy/同组descendant/sentinel自身最多4秒；标准整体运行另有有限timeout。非相关sentinel只由本任务新spawn独立session且自限退出；只观察明确spawn的PID/PGID/已知心跳，不扫描、认领或杀外部进程。TERM→KILL交标准webServer；无法证明group empty保留Unknown，不用leader被回收代替。若正常关闭来不及在4秒内完成，保留实际失败，不擅自延长原边界。
+
+CLI最外层只注入PATH/LANG/TZ/TMPDIR和本任务非秘密变量（或原显式允许的locale项）；不打印真实env值或读取业务秘密。env继承案仅放自造S052_ENV_SENTINEL。webServer.env会合并process.env已由源码确认，观察该行为不等于满足原最小env保障；后续生产启动必须外层清洁环境或固定必要preflight。
+
+不同层的结果分开：标准CLI测试退出、实际toy应用退出原因/码、清理观察、能力满足与否。after-ready自然exit7即使标准run0也必须报告原义务缺口；不能把成功采到观察写成应用成功。HTTP403可被框架当ready也不能当正确JAR/fixture身份。lease/globalTimeout、父错误和同组子孙不确定时如实保留，不能默认绿色。
+
+此设计尚待独立核该最小API阶段与原safe-slice的关系及匹配执行准入；当前不运行server/Playwright测试，不安装浏览器。后续只有实测覆盖不了的原要求才补小范围身份/结果检查，不预造完整watchdog/manager。原24CR/11QAC/7Sessions、CR21–24未关闭、S053/DEV49/真实权限边界保持。

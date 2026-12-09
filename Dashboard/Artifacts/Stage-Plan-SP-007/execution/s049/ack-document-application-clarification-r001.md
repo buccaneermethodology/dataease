@@ -1,0 +1,15 @@
+# 创建ACK的文档应用轴与API结果澄清
+
+## 事实核查与原不准确判断
+
+production-core-matrix-r001的181为S049-U01/document-compensation/ack-after-current。真实capture token记录method=saveCanvas、targetId=null，补偿后ACK返回application=identity_only且dirty=true。原S049 design-r003第54行写application=none，没有区分创建资源身份回填与文档已保存确认。该原句对当前创建场景不准确，原文与冻结expected=none保留追溯。
+
+已核S048原案例185/199/213对应的创建响应与新编辑保护，以及当前owner既有返回分支canClear→clean、create→identity_only、其余→none。该规则在S048已有独立有界支持。创建成功回填已确认的新资源ID，可以与当前文档仍dirty、旧保存不能确认补偿后的新文档同时成立。不能为满足这条内部设计文字而改变原S048公共语义。
+
+## 显式投影与验证义务
+
+原用户要求区分保存请求结算、确认成功及响应更新当前画布资格。本条expected=none继续表达迟到ACK对补偿后当前文档的应用为零。观测器新增document_application轴，同时保留完整原API application值和实际capture方法。API clean表示应用文档确认，API identity_only/none均不确认当前文档已保存。
+
+此投影须同时核对实际create/update分支的API结果、资源ID回填、dirty和editGeneration保护、当前文档值及迟到ACK前后变化。创建成功且有新编辑时须观察真实identity_only及确认ID，更新路径继续按其真实none规则。只做字符串映射不能满足本条。原API返回、expected原值、原错误语句和实际运行证据均保留。
+
+本澄清是对内部oracle描述和观察轴的纠错，保持24CR、11QAC、七Session、原case/trace/fixture/argv与产品支持范围。没有把创建回填身份升级为当前文档已保存，没有删除原迟到ACK保护义务。最终独立Validation必须复核此解释与原始用户目标、S048契约及真实S049调用链相符。当前没有新增关闭结论，也没有重置原架构审查预算。

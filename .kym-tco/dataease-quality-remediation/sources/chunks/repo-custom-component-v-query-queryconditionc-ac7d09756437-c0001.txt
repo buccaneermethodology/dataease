@@ -1,0 +1,601 @@
+# Repo evidence: core/core-frontend/src/custom-component/v-query/QueryConditionConfiguration.vue
+<script lang="ts" setup>
+import more_v from '@/assets/svg/more_v.svg'
+import icon_add_outlined from '@/assets/svg/icon_add_outlined.svg'
+import icon_drag_outlined from '@/assets/svg/icon_drag_outlined.svg'
+import icon_visible_outlined from '@/assets/svg/icon_visible_outlined.svg'
+import de_pwd_invisible from '@/assets/svg/de_pwd_invisible.svg'
+import dvFolder from '@/assets/svg/dv-folder.svg'
+import icon_dataset from '@/assets/svg/icon_dataset.svg'
+import icon_deleteTrash_outlined from '@/assets/svg/icon_delete-trash_outlined.svg'
+import icon_warning_filled from '@/assets/svg/icon_warning_filled.svg'
+import icon_info_outlined from '@/assets/svg/icon_info_outlined.svg'
+import icon_edit_outlined from '@/assets/svg/icon_edit_outlined.svg'
+import {
+  ref,
+  reactive,
+  nextTick,
+  computed,
+  shallowRef,
+  toRefs,
+  watch,
+  defineAsyncComponent,
+  provide,
+  onUnmounted,
+  unref,
+  toRaw
+} from 'vue'
+import { storeToRefs } from 'pinia'
+import { classifyQuerySingleSelectConfirmationShape } from '@/custom-component/filter-copy/query-single-select-session'
+import { enumValueObj } from '@/api/dataset'
+import CustomSortFilter from './CustomSortFilter.vue'
+import { addQueryCriteriaConfig, attributes } from './options'
+import { getCustomTime } from './time-format'
+import { dvMainStoreWithOut } from '@/store/modules/data-visualization/dvMain'
+import {
+  getThisStart,
+  getThisEnd,
+  getLastStart,
+  getAround,
+  getAroundStart,
+  getCustomRange
+} from './time-format-dayjs'
+import { snapshotStoreWithOut } from '@/store/modules/data-visualization/snapshot'
+import { useI18n } from '@/hooks/web/useI18n'
+import { fieldType } from '@/utils/attr'
+import { ElMessage, ElSelect, ElMessageBox } from 'element-plus-secondary'
+import type { DatasetDetail } from '@/api/dataset'
+import { getDsDetailsWithPerm, getSqlParams, listFieldsWithPermissions } from '@/api/dataset'
+import EmptyBackground from '@/components/empty-background/src/EmptyBackground.vue'
+import TreeFieldDialog from '@/custom-component/v-query/TreeFieldDialog.vue'
+import { cloneDeep } from 'lodash-es'
+import { getDatasetTree } from '@/api/dataset'
+import { Tree } from '@/views/visualized/data/dataset/form/CreatDsGroup.vue'
+import draggable from 'vuedraggable'
+import type { ManipulateType } from 'dayjs'
+import dayjs from 'dayjs'
+import ConditionDefaultConfiguration from '@/custom-component/v-query/ConditionDefaultConfiguration.vue'
+import { iconChartMap } from '@/components/icon-group/chart-list'
+import { iconFieldMap } from '@/components/icon-group/field-list'
+import treeSort from '@/utils/treeSortUtils'
+import { useCache } from '@/hooks/web/useCache'
+import { cancelAllRequest } from '@/config/axios/service'
+
+const { t } = useI18n()
+const { wsCache } = useCache()
+const dvMainStore = dvMainStoreWithOut()
+const { componentData, canvasViewInfo } = storeToRefs(dvMainStore)
+const defaultConfigurationRef = ref(null)
+interface DatasetField {
+  type?: string
+  innerType?: string
+  title: string
+  id: string
+  tableId: string
+}
+
+const props = defineProps({
+  queryElement: {
+    type: Object,
+    default() {
+      return {
+        id: null,
+        propValue: []
+      }
+    }
+  }
+})
+const dialogVisible = ref(false)
+const renameInput = ref([])
+const valueSource = ref([])
+const conditions = ref([])
+const checkAll = ref(false)
+const activeConditionForRename = reactive({
+  id: '',
+  name: '',
+  visible: false
+})
+const datasetMap = {}
+const snapshotStore = snapshotStoreWithOut()
+const dfsComponentData = () => {
+  let arr = componentData.value.filter(
+    com => !['VQuery', 'DeTabs'].includes(com.innerType) && com.component !== 'Group'
+  )
+  componentData.value.forEach(ele => {
+    if (ele.innerType === 'DeTabs') {
+      ele.propValue?.forEach(itx => {
+        arr = [
+          ...arr,
+          ...itx.componentData.filter(
+            com => !['VQuery', 'DeTabs'].includes(com.innerType) && com.component !== 'Group'
+          )
+        ]
+
+        itx.componentData.forEach(j => {
+          if (j.component === 'Group') {
+            arr = [
+              ...arr,
+              j.propValue.filter(
+                com => !['VQuery', 'DeTabs'].includes(com.innerType) && com.component !== 'Group'
+              )
+            ]
+          }
+        })
+      })
+    } else if (ele.component === 'Group') {
+      arr = [
+        ...arr,
+        ele.propValue.filter(
+          com => !['VQuery', 'DeTabs'].includes(com.innerType) && com.component !== 'Group'
+        )
+      ]
+      ele.propValue?.forEach(element => {
+        if (element.innerType === 'DeTabs') {
+          element.propValue?.forEach(itx => {
+            arr = [
+              ...arr,
+              ...itx.componentData.filter(
+                com => !['VQuery', 'DeTabs'].includes(com.innerType) && com.component !== 'Group'
+              )
+            ]
+          })
+        }
+      })
+    }
+  })
+
+  return arr.flat()
+}
+
+const datasetFieldList = computed(() => {
+  return dfsComponentData()
+    .map(ele => {
+      const obj = canvasViewInfo.value[ele.id]
+      if (!obj) return null
+      const { id, title, tableId, type } = obj as DatasetField
+      return !!id && !!tableId
+        ? {
+            id,
+            type,
+            title,
+            tableId
+          }
+        : null
+    })
+    .filter(ele => !!ele)
+})
+const setCascadeDefault = val => {
+  conditions.value.forEach(ele => {
+    if (
+      ele.optionValueSource === 1 &&
+      [0, 2, 5].includes(+ele.displayType) &&
+      val.includes(ele.id)
+    ) {
+      ele.selectValue = Array.isArray(ele.selectValue) ? [] : undefined
+      ele.defaultValue = Array.isArray(ele.defaultValue) ? [] : undefined
+      ele.mapValue = Array.isArray(ele.mapValue) ? [] : undefined
+      ele.defaultMapValue = Array.isArray(ele.defaultMapValue) ? [] : undefined
+    }
+  })
+}
+let cascadeArr = []
+const saveCascade = arr => {
+  cascadeArr = arr
+}
+const getCascadeList = () => {
+  return cascadeArr
+}
+provide('set-cascade-default', setCascadeDefault)
+provide('cascade-list', getCascadeList)
+
+const curComponent = ref()
+const manual = ref()
+const activeCondition = ref('')
+const isIndeterminate = ref(false)
+const datasetTree = shallowRef([])
+const fields = ref<DatasetDetail[]>()
+
+const { queryElement } = toRefs(props)
+const getDetype = (id, arr) => {
+  return arr.flat().find(ele => ele.id === id)?.deType
+}
+const showConfiguration = computed(() => {
+  if (!curComponent.value) return false
+  if (!curComponent.value.checkedFields?.length) return false
+  return curComponent.value.checkedFields.some(ele => {
+    return !!curComponent.value.checkedFieldsMap[ele]
+  })
+})
+
+const showTypeError = computed(() => {
+  if (!curComponent.value) return false
+  if (!curComponent.value.checkedFields?.length) return false
+  if (!fields.value?.length) return false
+  if (!!curComponent.value.parameters.length && isTimeParameter.value) {
+    const timeArr = curComponent.value.parameters.map(ele => ele.type[1])
+    const [typeOne] = timeArr
+    if (timeArr.some(ele => ele !== typeOne)) {
+      return true
+    }
+  }
+  let displayTypeField = null
+  let hasParameterNumArrType = 0
+  let allNum =
+    curComponent.value.checkedFields.every(id => {
+      return curComponent.value.checkedFieldsMapArrNum?.[id]?.length
+    }) && ['22'].includes(curComponent.value.displayType)
+  return curComponent.value.checkedFields.some(id => {
+    if (allNum) {
+      return false
+    }
+
+    if (
+      curComponent.value.checkedFieldsMapArrNum?.[id]?.length &&
+      ['22', '2'].includes(curComponent.value.displayType)
+    ) {
+      if (hasParameterNumArrType === 0) {
+        hasParameterNumArrType = 1
+      }
+
+      if (hasParameterNumArrType === 2) {
+        return true
+      }
+    }
+
+    if (
+      !curComponent.value.checkedFieldsMapArrNum?.[id]?.length &&
+      ['22', '2'].includes(curComponent.value.displayType) &&
+      curComponent.value.parameters.some(ele => [2, 3].includes(ele.deType)) &&
+      curComponent.value.checkedFieldsMap[id]
+    ) {
+      if (hasParameterNumArrType === 0) {
+        hasParameterNumArrType = 2
+      }
+
+      if (hasParameterNumArrType === 1) {
+        return true
+      }
+    }
+
+    const arr = fields.value.find(ele => ele.componentId === id)
+    const checkId = curComponent.value.checkedFieldsMap?.[id]
+    const field = duplicateRemoval(Object.values(arr?.fields || {}).flat()).find(
+      ele => checkId === ele.id
+    )
+    if (!field) return false
+    if (displayTypeField === null) {
+      displayTypeField = field
+      return false
+    }
+    if (displayTypeField?.deType === field?.deType && displayTypeField?.deType === 1) {
+      if (!Array.isArray(field.type) || !Array.isArray(displayTypeField.type)) {
+        return false
+      }
+      if (!displayTypeField.type?.length && !field.type?.length) {
+        return false
+      }
+      if (displayTypeField.type?.length !== field.type?.length) {
+        return true
+      }
+    }
+    return [2, 3].includes(field?.deType) && [2, 3].includes(displayTypeField.deType)
+      ? false
+      : displayTypeField.deType !== field?.deType
+  })
+})
+
+const typeList = [
+  {
+    label: t('data_fill.rename'),
+    command: 'rename'
+  },
+  {
+    label: t('data_fill.delete'),
+    command: 'del'
+  }
+]
+
+const handleCheckAllChange = (val: boolean) => {
+  curComponent.value.checkedFields = val ? fields.value.map(ele => ele.componentId) : []
+  isIndeterminate.value = false
+  val && setSameId()
+}
+
+const handleCheckedFieldsChange = (value: string[]) => {
+  handleDialogClick()
+  const checkedCount = value.length
+  checkAll.value = checkedCount === fields.value.length
+  isIndeterminate.value = checkedCount > 0 && checkedCount < fields.value.length
+  if (curComponent.value.displayType === '8') return
+  setType()
+}
+const setSameId = () => {
+  const comIdMap = {}
+  Object.keys(curComponent.value.checkedFieldsMap).forEach(ele => {
+    if (curComponent.value.checkedFieldsMap[ele]) {
+      fields.value.forEach(itx => {
+        if (
+          itx.componentId === ele &&
+          curComponent.value.checkedFields?.includes(itx.componentId)
+        ) {
+          comIdMap[itx.id] = curComponent.value.checkedFieldsMap[itx.componentId]
+          comIdMap[`active-${itx.id}`] = itx.activelist
+        }
+      })
+    }
+  })
+
+  Object.keys(curComponent.value.checkedFieldsMap).forEach(ele => {
+    if (!curComponent.value.checkedFieldsMap[ele]) {
+      fields.value.forEach(itx => {
+        if (
+          itx.componentId === ele &&
+          curComponent.value.checkedFields?.includes(itx.componentId) &&
+          comIdMap[itx.id]
+        ) {
+          curComponent.value.checkedFieldsMap[itx.componentId] = comIdMap[itx.id]
+          itx.activelist = comIdMap[`active-${itx.id}`]
+        }
+      })
+    }
+  })
+}
+const handleCheckedFieldsChangeTree = (value: string[]) => {
+  handleDialogClick()
+  const checkedCount = value.length
+  checkAll.value = checkedCount === fields.value.length
+  isIndeterminate.value = checkedCount > 0 && checkedCount < fields.value.length
+  setSameId()
+  if (curComponent.value.displayType === '8') return
+  setTreeDefault()
+  setRelationBack()
+  setType()
+}
+
+const isParametersDisable = item => {
+  let isDisabled = false
+  if (!isNumParameter.value && isTimeParameter.value) {
+    if (notTimeRangeType.value.length && item.deType !== 1) {
+      isDisabled = true
+    }
+  }
+  return isDisabled
+}
+
+const setParametersArrNum = (val, componentId) => {
+  if (curComponent.value.checkedFieldsMapArr?.[componentId]?.length) {
+    curComponent.value.checkedFieldsMapArr[componentId] = []
+    curComponent.value.checkedFieldsMapEnd[componentId] = ''
+    curComponent.value.checkedFieldsMapStart[componentId] = ''
+  }
+  const timeStartId = curComponent.value.checkedFieldsMapStartNum[componentId]
+  const timeEndId = curComponent.value.checkedFieldsMapEndNum[componentId]
+  if (timeStartId) {
+    curComponent.value.checkedFieldsMapEndNum[componentId] = val.find(ele => ele !== timeStartId)
+  }
+
+  if (timeEndId) {
+    curComponent.value.checkedFieldsMapStartNum[componentId] = val.find(ele => ele !== timeEndId)
+  }
+
+  if (!val.length) {
+    curComponent.value.checkedFieldsMap[componentId] = ''
+    curComponent.value.checkedFieldsMapEndNum[componentId] = ''
+    curComponent.value.checkedFieldsMapStartNum[componentId] = ''
+    curComponent.value.parametersArr[componentId] = []
+  }
+
+  if (curComponent.value.checkedFieldsMapArrNum[componentId].length) {
+    setParametersNumType(componentId)
+  }
+  setTypeChange()
+}
+
+const setParametersArr = (val, componentId) => {
+  if (curComponent.value.checkedFieldsMapArrNum?.[componentId]?.length) {
+    curComponent.value.checkedFieldsMapArrNum[componentId] = []
+    curComponent.value.checkedFieldsMapEndNum[componentId] = ''
+    curComponent.value.checkedFieldsMapStartNum[componentId] = ''
+  }
+  const timeStartId = curComponent.value.checkedFieldsMapStart[componentId]
+  const timeEndId = curComponent.value.checkedFieldsMapEnd[componentId]
+  if (timeStartId) {
+    curComponent.value.checkedFieldsMapEnd[componentId] = val.find(ele => ele !== timeStartId)
+  }
+
+  if (timeEndId) {
+    curComponent.value.checkedFieldsMapStart[componentId] = val.find(ele => ele !== timeEndId)
+  }
+
+  if (!val.length) {
+    curComponent.value.checkedFieldsMap[componentId] = ''
+    curComponent.value.checkedFieldsMapEnd[componentId] = ''
+    curComponent.value.checkedFieldsMapStart[componentId] = ''
+    curComponent.value.displayType = '1'
+    curComponent.value.parametersArr[componentId] = []
+    curComponent.value.timeGranularity = ''
+    curComponent.value.timeGranularityMultiple = ''
+  }
+
+  if (curComponent.value.checkedFieldsMapArr[componentId].length) {
+    setParametersTimeType(componentId)
+  }
+  setTypeChange()
+}
+
+let currentComponentId = ''
+let currentParameterId = ''
+const timeDialogShow = ref(false)
+const timeParameterType = ref(0)
+const timeName = ref('')
+
+const numDialogShow = ref(false)
+const numParameterType = ref(0)
+const numName = ref('')
+
+const timeTypeChange = () => {
+  if (!curComponent.value.checkedFieldsMapArr[currentComponentId]) {
+    curComponent.value.checkedFieldsMapArr[currentComponentId] = []
+  }
+
+  if (timeParameterType.value === 0) {
+    curComponent.value.checkedFieldsMap[currentComponentId] = currentParameterId
+    curComponent.value.checkedFieldsMapArr[currentComponentId] = []
+    curComponent.value.checkedFieldsMapStart[currentComponentId] = ''
+    curComponent.value.checkedFieldsMapEnd[currentComponentId] = ''
+  }
+
+  if (timeParameterType.value === 1) {
+    curComponent.value.checkedFieldsMapStart[currentComponentId] = currentParameterId
+    curComponent.value.checkedFieldsMapArr[currentComponentId] = [
+      ...new Set([
+        ...curComponent.value.checkedFieldsMapArr[currentComponentId],
+        currentParameterId
+      ])
+    ]
+
+    if (curComponent.value.checkedFieldsMapArr[currentComponentId].length === 1) {
+      curComponent.value.checkedFieldsMapEnd[currentComponentId] = ''
+    } else {
+      curComponent.value.checkedFieldsMapEnd[currentComponentId] =
+        curComponent.value.checkedFieldsMapArr[currentComponentId].length === 2
+          ? curComponent.value.checkedFieldsMapArr[currentComponentId].find(
+              ele => ele !== currentParameterId
+            )
+          : currentParameterId
+    }
+  }
+
+  if (timeParameterType.value === 2) {
+    curComponent.value.checkedFieldsMapArr[currentComponentId] = [
+      ...new Set([
+        ...curComponent.value.checkedFieldsMapArr[currentComponentId],
+        currentParameterId
+      ])
+    ]
+
+    curComponent.value.checkedFieldsMapEnd[currentComponentId] = currentParameterId
+
+    if (curComponent.value.checkedFieldsMapArr[currentComponentId].length === 1) {
+      curComponent.value.checkedFieldsMapStart[currentComponentId] = ''
+    } else {
+      curComponent.value.checkedFieldsMapStart[currentComponentId] =
+        curComponent.value.checkedFieldsMapArr[currentComponentId].length === 2
+          ? curComponent.value.checkedFieldsMapArr[currentComponentId].find(
+              ele => ele !== currentParameterId
+            )
+          : currentParameterId
+    }
+  }
+
+  curComponent.value.displayType = curComponent.value.checkedFieldsMapArr[currentComponentId].length
+    ? '7'
+    : '1'
+  setParametersTimeType(currentComponentId)
+  setTypeChange()
+  timeDialogShow.value = false
+}
+
+const setTreeDefault = () => {
+  if (curComponent.value.displayType !== '9' || relationshipChartIndex.value !== 0) return
+  if (!!curComponent.value.checkedFields.length) {
+    let tableId = ''
+    fields.value.forEach(ele => {
+      if (
+        curComponent.value.checkedFields.includes(ele.componentId) &&
+        curComponent.value.checkedFieldsMap[ele.componentId] &&
+        !tableId
+      ) {
+        tableId = datasetFieldList.value.find(itx => itx.id === ele.componentId)?.tableId
+      }
+    })
+    if (tableId && !curComponent.value.treeDatasetId) {
+      curComponent.value.treeDatasetId = tableId
+      getOptions(curComponent.value.treeDatasetId, curComponent.value)
+    }
+  }
+}
+
+const setTreeDefaultBatch = ele => {
+  if (!!ele.checkedFields.length) {
+    let tableId = ''
+    fields.value.forEach(ele => {
+      if (
+        ele.checkedFields.includes(ele.componentId) &&
+        ele.checkedFieldsMap[ele.componentId] &&
+        !tableId
+      ) {
+        tableId = datasetFieldList.value.find(itx => itx.id === ele.componentId)?.tableId
+      }
+    })
+    if (tableId && !ele.treeDatasetId) {
+      ele.treeDatasetId = tableId
+    }
+  }
+}
+
+const numTypeChange = () => {
+  if (!curComponent.value.checkedFieldsMapArrNum[currentComponentId]) {
+    curComponent.value.checkedFieldsMapArrNum[currentComponentId] = []
+  }
+
+  if (numParameterType.value === 0) {
+    curComponent.value.checkedFieldsMap[currentComponentId] = currentParameterId
+    curComponent.value.checkedFieldsMapArrNum[currentComponentId] = []
+    curComponent.value.checkedFieldsMapStartNum[currentComponentId] = ''
+    curComponent.value.checkedFieldsMapEndNum[currentComponentId] = ''
+  }
+
+  if (numParameterType.value === 1) {
+    curComponent.value.checkedFieldsMapStartNum[currentComponentId] = currentParameterId
+    curComponent.value.checkedFieldsMapArrNum[currentComponentId] = [
+      ...new Set([
+        ...curComponent.value.checkedFieldsMapArrNum[currentComponentId],
+        currentParameterId
+      ])
+    ]
+
+    if (curComponent.value.checkedFieldsMapArrNum[currentComponentId].length === 1) {
+      curComponent.value.checkedFieldsMapEndNum[currentComponentId] = ''
+    } else {
+      curComponent.value.checkedFieldsMapEndNum[currentComponentId] =
+        curComponent.value.checkedFieldsMapArrNum[currentComponentId].length === 2
+          ? curComponent.value.checkedFieldsMapArrNum[currentComponentId].find(
+              ele => ele !== currentParameterId
+            )
+          : currentParameterId
+    }
+  }
+
+  if (numParameterType.value === 2) {
+    curComponent.value.checkedFieldsMapArrNum[currentComponentId] = [
+      ...new Set([
+        ...curComponent.value.checkedFieldsMapArrNum[currentComponentId],
+        currentParameterId
+      ])
+    ]
+
+    curComponent.value.checkedFieldsMapEndNum[currentComponentId] = currentParameterId
+
+    if (curComponent.value.checkedFieldsMapArrNum[currentComponentId].length === 1) {
+      curComponent.value.checkedFieldsMapStartNum[currentComponentId] = ''
+    } else {
+      curComponent.value.checkedFieldsMapStartNum[currentComponentId] =
+        curComponent.value.checkedFieldsMapArrNum[currentComponentId].length === 2
+          ? curComponent.value.checkedFieldsMapArrNum[currentComponentId].find(
+              ele => ele !== currentParameterId
+            )
+          : currentParameterId
+    }
+  }
+
+  curComponent.value.displayType = curComponent.value.checkedFieldsMapArrNum[currentComponentId]
+    .length
+    ? '22'
+    : '2'
+  setParametersNumType(currentComponentId)
+  setTypeChange()
+  numDialogShow.value = false
+}
+
+const setParametersNumType = componentId => {

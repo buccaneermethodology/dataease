@@ -1,0 +1,23 @@
+# S049实际接口观测器的集中增量修复
+
+## 精确基线和范围
+
+原observer任务r001五件及r008快照停写保留，r008归档SHA0f26a17c936ee50fd346552f4a902fb64fb15d44d64a775d065645be975a60a1。当前14测试字节已由root逐项核匹配。原89case/733trace/147slot/51fixture、expected/ID/argv/registry/fixtures和所有失败保持。
+
+## 集中修复项
+
+G2最小normal真实首因已在production-g2-normal-diagnosis-r001记录。installG2SliderAdapter的AST提取只保留函数声明，遗漏common_antv真实import的createFilterPasteCleanupScope和mergeFilterPasteCleanupReports，导致ReferenceError再被生产catch为paste_render_failed。保留该函数使用的真实cleanup import声明，由同moduleAt严格解析路径装载实际模块，保持源函数/参数/返回/try边界及SDK/DOM/事件副作用观察。不加全局no-op，不改生产prepare，不fake ready，不把未知import静默接受。
+
+独立validation-vendor-boundary-r001完成6组真实方法控制，支持仅Rich生产调用改公开Manager入口。当前API总2包含direct正常内部depth2递归及save异常后独立框架depth1，不等于rich:sdk自身重试。保留原expected0和旧actual1，生产修复后仍保留Editor/Manager总数、scope/item、phase/depth、对象身份、guard、body/返回/异常。Editor double卸载应匹配真实Tiny Vue getTinymce().remove(vueEditor)，并保留Manager真实登记门控、按对象移除、RemoveEditor事件顺序及递归。可以复用已绑定真实SDK方法体及明确DOM/event seam，不能只加一个Manager.remove无副作用替身求绿。生产r002与将冻结r003差异须准确绑定，完整Tiny Vue/浏览器未执行仍保留unknown。
+
+继续已识别FOREIGN6结果与U01条件时点的真实联合作用域观察。新owner/root时旧持久字段不再归属本次，但activeKey/nodes/chartComponent/候选活性仍独立硬检查，不能用条件排除掩盖悬空renderer。没有postACK步骤的序列保留原expected与condition_not_triggered，通过实际ACK步骤序列贡献整体政策。main/compensation双错误条件同理，原真实双错误identity见证必须存在。ACK/API澄清及真实ID/dirty/文档联合保护保持。
+
+剩余147slot的机械定位需转为实际入口、相同资源身份、同代失败/有限重试与后继保护观察。多个资源项选择必须有可解释的唯一事实，否则保留歧义。vendor内部不确认仍unknown，不用api_returned或单一标志升级释放。任何派生oracle与真实原义冲突先给root具体来源，不改expected或缩分母。
+
+## 写域、运行与交付
+
+仅resource-harness、resource-traces、observation-evidence、wrapper-traces、README五路径及新observer-repair-output-r001可写。其它测试九路径（含已纠正混用阶段types）、生产/SDK/Runner/ERBE/旧输出/Skill只读。G2真实lexical imports接线与Tiny Manager匹配是本轮优先项，其余147真实诊断按同根因family完成。
+
+可在自有隔离树用已冻结生产r002或后续root明确的r003，叠加本轮固定测试候选运行最短G2 normal/Tiny/相关原case诊断，保存每次源/argv/fixture/exit、before/after读集与tmp清理，任何失败照实保留。不运行演进中的主生产，不默认长733；正常入口先能ready，再扩大原相同family。完整GREEN/独立Validation/状态关闭由root继续。
+
+先复验卡与准入，报告准确方案即继续。交新五件、14测试精确快照/最小diff、原接口/147映射、类型混用与只读保护读回及实际运行限制。原24CR/11QAC/七Session及10/24/QAC02关闭集合保持。无安装升级、服务/库或Git写操作。

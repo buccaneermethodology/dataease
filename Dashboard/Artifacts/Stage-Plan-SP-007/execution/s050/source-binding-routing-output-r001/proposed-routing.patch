@@ -1,0 +1,44 @@
+--- a/core/core-frontend/tests/quality/s049-paste-reliability/check.mjs
++++ b/core/core-frontend/tests/quality/s049-paste-reliability/check.mjs
+@@ -1,5 +1,6 @@
+ import assert from 'node:assert/strict'
+ import { resolveS048SourceBinding } from './s048-source-binding.mjs'
++import { runS048SourceBindingControls } from './check-s048-source-binding.mjs'
+ import { isDirectExecution } from '../run.mjs'
+ import { randomUUID } from 'node:crypto'
+ import {
+@@ -40,6 +41,9 @@
+ }
+ const checkChild = async (trace, registry) => {
+   let s048SourceBinding
++  const sourceBindingControls = trace.case_id === 'S049-REGRESSION-S048'
++    ? await runS048SourceBindingControls(root)
++    : null
+   const [command, ...args] = trace.child_argv
+   const child = spawnSync(command === 'node' ? process.execPath : command, args, {
+     cwd: frontend,
+@@ -175,6 +179,7 @@
+     observations: {
+       ...observedChecks,
+       ...(s048SourceBinding ? { s048_source_binding: s048SourceBinding.identity } : {}),
++      ...(sourceBindingControls ? { s048_source_binding_controls: sourceBindingControls } : {}),
+       child_argv: trace.child_argv,
+       exit: child.status,
+       report: childReport,
+@@ -186,7 +191,7 @@
+     cleanup: { child_exited: true },
+     source_refs:
+       trace.case_id === 'S049-REGRESSION-S048'
+-        ? s048SourceBinding.source_refs
++        ? [...new Map([...s048SourceBinding.source_refs, ...sourceBindingControls.source_refs].map(ref => [JSON.stringify([ref.path, ref.sha256]), ref])).values()]
+         : []
+   }
+ }
+@@ -492,6 +497,7 @@
+     }
+     if (error.qualityReport) row.cleanup = error.qualityReport
+     if (error.observations) row.observations = error.observations
++    if (error.sourceRefs) row.source_refs = error.sourceRefs
+   }
+   row.elapsed_ms = Date.now() - started
+   return row

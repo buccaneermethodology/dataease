@@ -1,0 +1,358 @@
+--- a/core/core-frontend/tests/quality/s052-tooling/frontend-identity/prepare-owned-frontend.mjs
++++ b/core/core-frontend/tests/quality/s052-tooling/frontend-identity/prepare-owned-frontend.mjs
+@@ -4,10 +4,10 @@
+ import { fileURLToPath } from 'node:url'
+ 
+ export const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../../..')
+-const plan = join(repo, 'Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-frontend-recovery-plan-r002')
+-const designPath = join(plan, 'resolved-r002/completion-contract.json')
+-const designSha = 'b3d6898849e9e1b29b17f08f1404a0973d4eae8fadcd19bc51237c2267ec64a5'
+-const manifestSha = '8538737517491904d503650ea201adcbf970d5871755fd04b4658224d3750742'
++const plan = join(repo, 'Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-frontend-diagnostics-plan-r003')
++const designPath = join(plan, 'design/completion-contract.json')
++const designSha = 'a432c4d0f2f6bee3da4bb549b25779cc5e261fb8cb19375aca8c514fecc165cc'
++const manifestSha = '066feb9b344a0dc3e55d69517e50e0b3e115fdf955a2c4b6b3e5035346d224b3'
+ const recoveryPath = join(repo, 'Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-private-recovery-r002/completion-contract.json')
+ const recoverySha = '2f1ab2f23a528ce2e9867d4ec8693f8ad8524cb44955f7f51e45af1ae202f924'
+ const sha = bytes => createHash('sha256').update(bytes).digest('hex')
+--- a/core/core-frontend/tests/quality/s052-tooling/frontend-identity/identity.spec.mjs
++++ b/core/core-frontend/tests/quality/s052-tooling/frontend-identity/identity.spec.mjs
+@@ -6,6 +6,72 @@
+ 
+ const safeError = fingerprint => new Error(`S052_FI_${fingerprint}`)
+ const requireTrue = (value, fingerprint) => { if (value !== true) throw safeError(fingerprint) }
++
++// 消息仅作完整公开模板的布尔匹配；绝不返回捕获内容或动态name。
++function classifyDiagnosticError(error) {
++  const message = typeof error?.message === 'string' ? error.message : ''
++  if (/^The requested module '[^'\r\n]+' does not provide an export named '[^'\r\n]+'$/.test(message)) return 'module_export_unavailable'
++  if (/^Failed to fetch dynamically imported module: [^\r\n]+$/.test(message)) return 'dynamic_module_load_failed'
++  if (error?.name === 'SyntaxError') return 'syntax_error_other'
++  if (error?.name === 'TypeError') return 'type_error'
++  if (error?.name === 'ReferenceError') return 'reference_error'
++  return 'unclassified'
++}
++
++function classifyRequestFailure(request) {
++  const failure = request.failure()
++  if (typeof failure?.errorText !== 'string') return 'unavailable'
++  switch (failure.errorText) {
++    case 'net::ERR_ABORTED': return 'net_aborted'
++    case 'net::ERR_FAILED': return 'net_failed'
++    case 'net::ERR_CONNECTION_REFUSED': return 'net_connection_refused'
++    case 'net::ERR_CONNECTION_RESET': return 'net_connection_reset'
++    case 'net::ERR_TIMED_OUT': return 'net_timed_out'
++    case 'net::ERR_NAME_NOT_RESOLVED': return 'net_name_not_resolved'
++    default: return 'other_transport_failure'
++  }
++}
++
++function diagnosticIncrement(object, key, diagnostic) {
++  if (Number.isSafeInteger(object[key]) && object[key] >= 0 && object[key] < Number.MAX_SAFE_INTEGER) object[key]++
++  else diagnostic.diagnosticIncomplete = true
++}
++
++function diagnosticPhase(phase) {
++  return ['new_context', 'empty_real_bootstrap', 'real_module_login', 'private_storage_state', 'new_context_real_bootstrap', 'network_boundary', 'cleanup'].includes(phase) ? phase : 'unknown'
++}
++
++function networkDiagnostics() {
++  return {
++    diagnosticIncomplete: false,
++    pageerrorKinds: { module_export_unavailable: 0, dynamic_module_load_failed: 0, syntax_error_other: 0, type_error: 0, reference_error: 0, unclassified: 0 },
++    firstPageerror: null,
++    requestfailedKinds: { net_aborted: 0, net_failed: 0, net_connection_refused: 0, net_connection_reset: 0, net_timed_out: 0, net_name_not_resolved: 0, other_transport_failure: 0, unavailable: 0 },
++    failureSources: {
++      active: { requestfailed_event: 0, route_handler: 0, websocket_handler: 0 },
++      teardown: { requestfailed_event: 0, route_handler: 0, websocket_handler: 0 }
++    }
++  }
++}
++
++function bootstrapDiagnostics() {
++  return { attemptCount: 0, lastCompletedSnapshot: null, lastCompletedEventOrdinal: null, evaluationRejected: false, evaluationRejectedEventOrdinal: null, diagnosticIncomplete: false }
++}
++
++// 只接受固定shape；坏诊断不会代替独立传回的原ready。
++function projectBootstrapSnapshot(value) {
++  const keys = ['expectedToken', 'userModuleImported', 'cacheModuleImported', 'storeAccessible', 'cacheAccessible', 'uidIsExpected', 'oidIsExpected', 'cacheUidMatchesStore', 'cacheOidMatchesStore', 'tokenIsNonemptyString', 'storeTokenMatchesCache', 'storeTimeMatchesCache', 'storeTimePositiveFinite', 'storeExpMatchesCache', 'emptyAuthSlots', 'ready']
++  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length !== keys.length + 1 || !keys.every(key => Object.hasOwn(value, key) && (value[key] === null || typeof value[key] === 'boolean')) || !Object.hasOwn(value, 'importFailureKind') || ![null, 'module_export_unavailable', 'dynamic_module_load_failed', 'syntax_error_other', 'type_error', 'reference_error', 'unclassified'].includes(value.importFailureKind)) return null
++  return {
++    expectedToken: value.expectedToken, userModuleImported: value.userModuleImported, cacheModuleImported: value.cacheModuleImported,
++    storeAccessible: value.storeAccessible, cacheAccessible: value.cacheAccessible, uidIsExpected: value.uidIsExpected,
++    oidIsExpected: value.oidIsExpected, cacheUidMatchesStore: value.cacheUidMatchesStore, cacheOidMatchesStore: value.cacheOidMatchesStore,
++    tokenIsNonemptyString: value.tokenIsNonemptyString, storeTokenMatchesCache: value.storeTokenMatchesCache,
++    storeTimeMatchesCache: value.storeTimeMatchesCache, storeTimePositiveFinite: value.storeTimePositiveFinite,
++    storeExpMatchesCache: value.storeExpMatchesCache, emptyAuthSlots: value.emptyAuthSlots, ready: value.ready,
++    importFailureKind: value.importFailureKind
++  }
++}
+ 
+ // 仅分类公开Playwright前缀/已知name；不输出原文、动态name或其它异常字段。
+ function classifyPrimaryFailure(error) {
+@@ -149,16 +215,26 @@
+     /\/(?:uploadCsv|csvUpload)(?:\/|$)/i.test(path)
+ }
+ 
+-async function guardedContext(browser, contract, aggregate, statePath) {
++async function guardedContext(browser, contract, aggregate, sampling, statePath) {
+   const context = await browser.newContext({ ...(statePath ? { storageState: statePath } : {}), serviceWorkers: 'block' })
+   const allowed = new Set(contract.network_and_secret_evidence.page_origins_allow)
+   const paths = new Map()
+   const observation = { requestCount: 0, loginPostCount: 0, loginResponseCount: 0, loginResponseHttpOkCount: 0, dekeyResponseHttpOkCount: 0, deniedBusinessMutationCount: 0, deniedExternalCount: 0, requestFailureCount: 0, teardownRequestFailureCount: 0, moduleHttpFailureCount: 0, pageErrorCount: 0, websocketCount: 0 }
+   const tracked = { context, observation, paths, closing: false }
++  observation.diagnostics = networkDiagnostics()
+   aggregate.push(tracked)
+-  const routeFailure = () => {
++  const routeFailure = (source, request) => {
+     if (tracked.closing) observation.teardownRequestFailureCount++
+     else observation.requestFailureCount++
++    const diagnostic = observation.diagnostics
++    try {
++      diagnosticIncrement(diagnostic.failureSources[tracked.closing ? 'teardown' : 'active'], source, diagnostic)
++      if (source === 'requestfailed_event') {
++        let kind = 'unavailable'
++        try { kind = classifyRequestFailure(request) } catch { diagnostic.diagnosticIncomplete = true }
++        diagnosticIncrement(diagnostic.requestfailedKinds, kind, diagnostic)
++      }
++    } catch { diagnostic.diagnosticIncomplete = true }
+   }
+   try {
+     await context.route('**/*', async route => {
+@@ -172,7 +248,7 @@
+         if (mutationPath(url.pathname)) { observation.deniedBusinessMutationCount++; await route.abort(); return }
+         if (url.pathname === '/api/login/localLogin' && request.method() === 'POST') observation.loginPostCount++
+         await route.continue()
+-      } catch { routeFailure() }
++      } catch { routeFailure('route_handler') }
+     })
+     await context.routeWebSocket('**/*', async route => {
+       try {
+@@ -181,9 +257,9 @@
+         if (!allowed.has(origin)) { observation.deniedExternalCount++; await route.close(); return }
+         observation.websocketCount++
+         route.connectToServer()
+-      } catch { routeFailure() }
++      } catch { routeFailure('websocket_handler') }
+     })
+-    context.on('requestfailed', routeFailure)
++    context.on('requestfailed', request => routeFailure('requestfailed_event', request))
+     context.on('response', response => {
+       const url = new URL(response.url())
+       if (url.pathname === '/api/login/localLogin' && response.request().method() === 'POST') {
+@@ -193,7 +269,20 @@
+       if (url.pathname === '/api/dekey' && response.status() === 200) observation.dekeyResponseHttpOkCount++
+       if (response.status() >= 400 && (url.pathname.startsWith('/src/') || url.pathname.startsWith('/config/') || url.pathname === '/index.html' || url.pathname === '/')) observation.moduleHttpFailureCount++
+     })
+-    context.on('page', page => { page.on('pageerror', () => { observation.pageErrorCount++ }) })
++    context.on('page', page => { page.on('pageerror', error => {
++      observation.pageErrorCount++
++      const diagnostic = observation.diagnostics
++      try {
++        diagnosticIncrement(sampling, 'eventOrdinal', diagnostic)
++        let kind = 'unclassified'
++        try { kind = classifyDiagnosticError(error) } catch { diagnostic.diagnosticIncomplete = true }
++        diagnosticIncrement(diagnostic.pageerrorKinds, kind, diagnostic)
++        if (diagnostic.firstPageerror === null) diagnostic.firstPageerror = {
++          kind, phase: diagnosticPhase(sampling.phase), eventOrdinal: sampling.eventOrdinal,
++          bootstrapAttemptOrdinal: sampling.bootstrapAttemptOrdinal, module_public_id: null
++        }
++      } catch { diagnostic.diagnosticIncomplete = true }
++    }) })
+     return { context, observation }
+   } catch {
+     try { await closeContext(context, aggregate) }
+@@ -219,19 +308,75 @@
+ }
+ 
+ // 每个浏览器回调内部捕获原异常，只返回固定fingerprint/布尔，不把Axios或秘密值抛回Node。
+-async function bootstrap(page, contract, expectedToken) {
++async function bootstrap(page, contract, expectedToken, diagnostic, sampling) {
+   await page.goto(contract.normal_identity_setup.bootstrap_url, { waitUntil: 'domcontentloaded' })
+-  await expect.poll(async () => page.evaluate(async expected => {
+-    try {
+-      const { useUserStoreWithOut } = await import('/src/store/modules/user.ts')
+-      const { useCache } = await import('/src/hooks/web/useCache.ts')
+-      const store = useUserStoreWithOut()
+-      const { wsCache } = useCache()
+-      const token = wsCache.get('user.token')
+-      return store.getUid === '1' && store.getOid === '1' && wsCache.get('user.uid') === store.getUid && wsCache.get('user.oid') === store.getOid &&
+-        (expected ? typeof token === 'string' && token.length > 0 && store.getToken === token && store.getTime === wsCache.get('user.time') && Number.isFinite(store.getTime) && store.getTime > 0 && store.getExp === wsCache.get('user.exp') : !token && !store.getToken && !wsCache.get('user.time'))
+-    } catch { return false }
+-  }, expectedToken), { timeout: 30000, message: 'S052_FI_REAL_BOOTSTRAP_NOT_READY' }).toBe(true)
++  await expect.poll(async () => {
++    diagnosticIncrement(diagnostic, 'attemptCount', diagnostic)
++    diagnosticIncrement(sampling, 'bootstrapAttemptOrdinal', diagnostic)
++    let evaluated
++    try {
++      evaluated = await page.evaluate(async expected => {
++        const snapshot = {
++          expectedToken: expected, userModuleImported: null, cacheModuleImported: null,
++          storeAccessible: null, cacheAccessible: null, uidIsExpected: null, oidIsExpected: null,
++          cacheUidMatchesStore: null, cacheOidMatchesStore: null, tokenIsNonemptyString: null,
++          storeTokenMatchesCache: null, storeTimeMatchesCache: null, storeTimePositiveFinite: null,
++          storeExpMatchesCache: null, emptyAuthSlots: null, ready: null, importFailureKind: null
++        }
++        // 仅import自己的catch调用此分类；后续Store/cache异常不分类为import失败。
++        const importKind = error => {
++          try {
++            const message = typeof error?.message === 'string' ? error.message : ''
++            if (/^The requested module '[^'\r\n]+' does not provide an export named '[^'\r\n]+'$/.test(message)) return 'module_export_unavailable'
++            if (/^Failed to fetch dynamically imported module: [^\r\n]+$/.test(message)) return 'dynamic_module_load_failed'
++            if (error?.name === 'SyntaxError') return 'syntax_error_other'
++            if (error?.name === 'TypeError') return 'type_error'
++            if (error?.name === 'ReferenceError') return 'reference_error'
++          } catch {}
++          return 'unclassified'
++        }
++        try {
++          snapshot.userModuleImported = false
++          const { useUserStoreWithOut } = await import('/src/store/modules/user.ts').catch(error => { snapshot.importFailureKind = importKind(error); throw error })
++          snapshot.userModuleImported = true
++          snapshot.cacheModuleImported = false
++          const { useCache } = await import('/src/hooks/web/useCache.ts').catch(error => { snapshot.importFailureKind = importKind(error); throw error })
++          snapshot.cacheModuleImported = true
++          snapshot.storeAccessible = false
++          const store = useUserStoreWithOut()
++          snapshot.storeAccessible = true
++          snapshot.cacheAccessible = false
++          const { wsCache } = useCache()
++          snapshot.cacheAccessible = true
++          const token = wsCache.get('user.token')
++          const ready = (snapshot.uidIsExpected = (store.getUid === '1')) && (snapshot.oidIsExpected = (store.getOid === '1')) && (snapshot.cacheUidMatchesStore = (wsCache.get('user.uid') === store.getUid)) && (snapshot.cacheOidMatchesStore = (wsCache.get('user.oid') === store.getOid)) &&
++            (expected ? (snapshot.tokenIsNonemptyString = (typeof token === 'string')) && (snapshot.tokenIsNonemptyString = (token.length > 0)) && (snapshot.storeTokenMatchesCache = (store.getToken === token)) && (snapshot.storeTimeMatchesCache = (store.getTime === wsCache.get('user.time'))) && (snapshot.storeTimePositiveFinite = (Number.isFinite(store.getTime))) && (snapshot.storeTimePositiveFinite = (store.getTime > 0)) && (snapshot.storeExpMatchesCache = (store.getExp === wsCache.get('user.exp'))) : (snapshot.emptyAuthSlots = (!token && !store.getToken && !wsCache.get('user.time'))))
++          snapshot.ready = ready
++          return { ready, snapshot }
++        } catch {
++          snapshot.ready = false
++          return { ready: false, snapshot }
++        }
++      }, expectedToken)
++    } catch (error) {
++      diagnostic.evaluationRejected = true
++      diagnosticIncrement(sampling, 'eventOrdinal', diagnostic)
++      diagnostic.evaluationRejectedEventOrdinal = sampling.eventOrdinal
++      throw error
++    }
++    // 原ready独立于诊断投影；无效shape只标incomplete，保留上一已完成样本。
++    const ready = evaluated.ready
++    diagnosticIncrement(sampling, 'eventOrdinal', diagnostic)
++    try {
++      const projected = projectBootstrapSnapshot(evaluated.snapshot)
++      if (projected === null) diagnostic.diagnosticIncomplete = true
++      else {
++        diagnostic.lastCompletedSnapshot = projected
++        diagnostic.lastCompletedEventOrdinal = sampling.eventOrdinal
++      }
++    } catch { diagnostic.diagnosticIncomplete = true }
++    return ready
++  }, { timeout: 30000, message: 'S052_FI_REAL_BOOTSTRAP_NOT_READY' }).toBe(true)
+ }
+ 
+ async function realLogin(page, password, negative) {
+@@ -280,13 +425,16 @@
+   let primaryError = null
+   const cleanupErrors = []
+   let stage = 'new_context'
+-  const result = { schema_version: 's052_frontend_identity_case_observation_v1', caseId, sourceScope: 'identity API setup only; no CSV/chart/business save implemented', actualResult: 'not_ready', primaryFailureStage: null, primaryFailureKind: null, cleanupFailureCount: 0, JavaRawExit: 'Unknown', identityIsRealPermissionsProof: false }
++  const sampling = { phase: stage, eventOrdinal: 0, bootstrapAttemptOrdinal: 0 }
++  const diagnostics = { empty_real_bootstrap: bootstrapDiagnostics(), new_context_real_bootstrap: bootstrapDiagnostics() }
++  const result = { schema_version: 's052_frontend_identity_case_observation_v1', caseId, sourceScope: 'identity API setup only; no CSV/chart/business save implemented', actualResult: 'not_ready', primaryFailureStage: null, primaryFailureKind: null, cleanupFailureCount: 0, JavaRawExit: 'Unknown', identityIsRealPermissionsProof: false, diagnostics }
+   try {
+-    const first = await guardedContext(browser, contract, network)
++    const first = await guardedContext(browser, contract, network, sampling)
+     contexts.push(first.context)
+     const page = await first.context.newPage()
+     stage = 'empty_real_bootstrap'
+-    await bootstrap(page, contract, false)
++    sampling.phase = stage
++    await bootstrap(page, contract, false, diagnostics.empty_real_bootstrap, sampling)
+     result.emptyTokenBootstrapObserved = true
+     let password = ownPassword(contract)
+     if (caseId === 'FI02') {
+@@ -296,6 +444,7 @@
+       wrong = null
+     }
+     stage = 'real_module_login'
++    sampling.phase = stage
+     try { result.login = await realLogin(page, password, caseId === 'FI02') }
+     finally { password = null }
+     requireTrue(result.login.modulesLoaded && result.login.dekeyReady && result.login.encryptionReady, 'REAL_AUTH_MODULES_NOT_READY')
+@@ -303,6 +452,7 @@
+     if (caseId === 'FI01') {
+       requireTrue(result.login.actualLoginResolved && result.login.tokenReturned && result.login.cacheWrittenByRealModule, 'NORMAL_LOGIN_NOT_ACCEPTED')
+       stage = 'private_storage_state'
++      sampling.phase = stage
+       requireTrue(!existsSync(contract.paths.secret_auth_state), 'STORAGE_STATE_MUST_BE_NEW')
+       await first.context.storageState({ path: contract.paths.secret_auth_state })
+       privateRegular(contract.paths.secret_auth_state)
+@@ -310,16 +460,18 @@
+       await closeContext(first.context, network)
+       contexts.splice(contexts.indexOf(first.context), 1)
+       stage = 'new_context_real_bootstrap'
+-      const second = await guardedContext(browser, contract, network, contract.paths.secret_auth_state)
++      sampling.phase = stage
++      const second = await guardedContext(browser, contract, network, sampling, contract.paths.secret_auth_state)
+       contexts.push(second.context)
+       const restored = await second.context.newPage()
+-      await bootstrap(restored, contract, true)
++      await bootstrap(restored, contract, true, diagnostics.new_context_real_bootstrap, sampling)
+       result.freshContextRealUidOidAndCacheStoreConsistent = true
+       result.expZeroAllowed = true
+     } else {
+       requireTrue(result.login.applicationRejected && result.login.wrongPasswordMessageMatched && !result.login.tokenReturned && result.login.cacheTokenAbsent, 'WRONG_PASSWORD_NOT_APPLICATION_REJECTION')
+     }
+     stage = 'network_boundary'
++    sampling.phase = stage
+     assertNetwork(network)
+     result.actualResult = 'observed_pass_bounded_case_candidate'
+   } catch (error) {
+@@ -327,6 +479,7 @@
+     result.primaryFailureKind = classifyPrimaryFailure(error)
+     primaryError = safeError(`${caseId}_FAILED_AT_${stage.toUpperCase()}`)
+   } finally {
++    sampling.phase = 'cleanup'
+     for (const context of contexts.reverse()) {
+       try { await closeContext(context, network) } catch { cleanupErrors.push(safeError(`${caseId}_CONTEXT_CLOSE_FAILED`)) }
+     }
+--- a/core/core-frontend/tests/quality/s052-tooling/frontend-identity/README.md
++++ b/core/core-frontend/tests/quality/s052-tooling/frontend-identity/README.md
+@@ -1,8 +1,10 @@
+ # 当前源码私有前端与真实身份 setup
+ 
+-本目录是 S052 当前 R2 的四源码候选。R2 当前只完成 source-only 修改和静态自核；新 run-r002 私有树准备、链接、Java/Vite/Chrome、FI01/FI02、storageState 消费与实际清理均 **not_run**。原 24CR/11QAC/7Sessions、20/24、三个业务 oracle 和所有延期保持；本片不创建 CSV、数据集、图表或画布，不关闭 CR22/S052/Goal。
++本目录是 S052 当前 R3 的四源码候选。本轮只增加有界安全诊断和已审输入指向；新 run-r003 的准备、Java/Vite/Chrome、FI01/FI02、storageState 消费与实际清理均 **not_run**。原 24CR/11QAC/7Sessions、20/24、三个业务 oracle 和所有延期保持；本片不创建 CSV、数据集、图表或画布，不关闭 CR22/S052/Goal。
+ 
+-固定输入是 `runtime-frontend-recovery-plan-r002/resolved-r002` 的当前已审 contract/manifest（SHA 分别以 b3d689、853873 开头）及其独立第2轮预审。所有活动 dependency/cache/envDir 路径均指新 R2；旧 R1 metadata 只作冻结候选输入。代码中的路径/SHA 是已审输入绑定，不是任意命令、来源或用户配置接口。实际执行前由 root 冻结当前四源、每一步输入/输出、端口与对应 execution request/admission。本轮 source-only 准入不允许以下准备或运行。
++固定输入是 `runtime-frontend-diagnostics-plan-r003/design` 的已审 contract/manifest（SHA 分别以 a432c4、066feb 开头）及独立预审 a4e89d。所有活动 dependency/cache/envDir 路径指新 R3；旧 R1 metadata、R1/R2 失败和快照保持历史引用。路径/SHA 是已审输入绑定。实际准备和运行前由 root 另行冻结准确输入/输出、端口及 execution request/admission；本 source-only 准入不允许准备或运行。
++
++R2 已获独立有界失败证据验收：[独立实际报告](../../../../../../Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-frontend-identity-r001/runtime-validation-r002/review.md)记录 FI01 在 empty_real_bootstrap 失败、FI02 not_run；pageError1、聚合 requestFailure8、登录 POST0。实际 noDiscovery=true/147项/140唯一项、后端三API及Vite公开close前置成立。11处ECONNREFUSED全是ready前探测，不能对应browser8或推断proxy/bootstrap/cleanup原因。原pageerror正文已丢失，不可恢复。
+ 
+ R1 已真实执行并获独立 partial 证据验收：后端三 API 与 Vite 公开生命周期前置成立，FI01 在 real_module_login 失败（登录 POST0），FI02 skipped。esbuild optional extensions glob 扫描错误及四次 reload 已观察；原浏览器异常已丢失，不能断言它的具体类别或直接因果。旧 run-r001、源码快照、raw、DB 和 cache 全保留，详见[原独立实际报告](../../../../../../Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-frontend-identity-r001/runtime-validation-r001/review.md)。本轮不改写 R1 原因或将其升级为身份通过。
+ 
+@@ -25,7 +27,7 @@
+ 
+ ## 实际观察与秘密边界
+ 
+-fixture 先重新观察新后端 model/userinfo/engine，并扫描当前完整启动日志窗口，再起 Vite。listen 只是TCP就绪，还需真实模块/bootstrap/auth断言。resolved config 仅记录必要root/cache/envDir/fs/ports布尔及 noDiscovery/include 数量与一致性，不转储环境、完整配置或请求。139只是失败 R1 观察到的候选，不能证明覆盖两条身份路径全部 CJS/懒加载闭包；R2 仍可能 not_ready。
++fixture 先重新观察新后端 model/userinfo/engine，并扫描当前完整启动日志窗口，再起 Vite。listen 只是TCP就绪，还需真实模块/bootstrap/auth断言。resolved config 仅记录必要root/cache/envDir/fs/ports布尔及 noDiscovery/include 数量与一致性，不转储环境、完整配置或请求。139只是失败 R1 观察到的候选，不能证明覆盖两条身份路径全部 CJS/懒加载闭包；R3 仍可能 not_ready。
+ 
+ FI01 在正常 `/#/401` 技术页面执行真实bootstrap；通过实际 encryption/login/useCache 模块做 API setup，使用新任务凭据在浏览器内存中加密/登录，仅写正常 token/exp/time cache。标准 storageState 存任务0600私有文件，关闭首context；新context正常bootstrap后只读核真实uid/oid和cache/Store token/time/exp一致，exp=0合法。不写Pinia伪身份、不手造JWT/AES/RSA/cache格式。
+ 
+@@ -39,6 +41,16 @@
+ 
+ Vite.close内部allSettled可能吸收子关闭错误；close返回和公开自有httpServer.listening=false只支持有限观察，不证明全部资源/子孙/进程组/全IO。createServer未返回handle就失败时无handle可close；标准worker终止仅是有限保底，Unknown保留。1 worker、0 retry、repeat1、maxFailures1，不在失败后用另一个worker复用同一根续跑。
+ 
++## R3 固定诊断及收益上限
++
++原 pageErrorCount 和 routeFailure 的 active/teardown 计数先照常增加；固定类别桶只是新增观察，不替代零失败判据。requestFailureCount仍聚合route catch、WebSocket catch与requestfailed回调，不是去重URL数量；新增三来源桶分别记录active/teardown。只有requestfailed事件读取failure().errorText并与六个net::ERR字面量精确比较，未知归other_transport_failure，缺值归unavailable；HTTP404/503仍只按原response/HTTP计数。pageerror仅用完整公开消息模板布尔匹配或已知name相等，输出六个固定类别，分类故障标diagnosticIncomplete并用固定fallback。所有新计数为非负安全整数，超出可表示范围标incomplete，原资格计数不封顶。
++
++每个context最多保留首个pageerror的kind、固定phase、eventOrdinal、bootstrapAttemptOrdinal及module_public_id=null。phase/ordinal只说明监听器采样顺序，不证明浏览器内部起因、错误起始或因果。本轮不读取metadata做定位；固定null不能识别139中的具体依赖/export，也不保证一次运行即可定位或恢复。
++
++两个原bootstrap阶段各保留固定holder。snapshot只有16个布尔/null键和固定importFailureKind；未到达项为null，import类别仅由import自身catch设置。原ready比较外仅包纯记录赋值，剥离后AST相同，&&/条件分支短路、getter/cache读取顺序和原重复次数保持；无第二遍读值、Proxy或提前计算。原goto、两imports、30秒poll和调度不变。Node严格投影shape，坏诊断只incomplete，不改原ready；evaluate拒绝标evaluationRejected并重抛，不变成false重试。lastCompletedSnapshot仅是最后有效完成样本，拒绝或后续坏投影后可能陈旧，不能证明当前realm状态。eventOrdinal连结完成样本/拒绝与首pageerror的相对观察顺序，不增加墙钟或raw事件输出。
++
++新增诊断不输出原name/message/stack/cause、捕获子串、错误URL/path/query/export、body/header、Axios或秘密/派生摘要；不扩展原methodPaths通道。R3源码与少量纯控制不等于真实R3身份、实际故障定位或独立验证。后续仍需独立源码核、分别准确前端/backend准备、统一准备/请求/collector核及root外部双摘要一次冷运行；失败证据保留，不自动重跑。
++
+ ## Java 薄见证的最小接线点
+ 
+ 当前源码直接使用已审的单Java `webServer.command`，**本FI caller的Java raw exit/code/signal仍为Unknown**。没有占位import、mock reporter或假Gate通过。另一lane已完成独立单Java caller四条真实轨迹的有界验证；它不自动证明本FI接线兼容或替代本运行的raw证据。

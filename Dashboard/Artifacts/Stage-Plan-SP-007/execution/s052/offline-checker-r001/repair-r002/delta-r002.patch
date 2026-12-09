@@ -1,0 +1,286 @@
+--- r001/evidence_check.py
++++ r002/evidence_check.py
+@@ -64,13 +64,32 @@
+     return result
+ 
+ 
++def same_json(left, right):
++    """JSON数值允许1和1.0相等，但布尔值与数字属于不同类型。"""
++    if isinstance(left, bool) or isinstance(right, bool):
++        return type(left) is type(right) and left == right
++    if isinstance(left, (int, float)) and isinstance(right, (int, float)):
++        return left == right
++    if type(left) is not type(right):
++        return False
++    if isinstance(left, dict):
++        return left.keys() == right.keys() and all(same_json(left[key], right[key]) for key in left)
++    if isinstance(left, list):
++        return len(left) == len(right) and all(same_json(a, b) for a, b in zip(left, right))
++    return left == right
++
++
+ def decode_wires(events, selection):
+     result = []
+     for index, raw in enumerate(events['wire']):
+         if not isinstance(raw, dict):
+             raise InputError('INPUT_SHAPE_INVALID: wire record')
+-        paths = {urlsplit(raw[key]).path for key in ['original', 'url'] if isinstance(raw.get(key), str)}
+-        require(len(paths) == 1, 'WIRE_PATH_MISSING_OR_CONFLICTING')
++        try:
++            paths = {urlsplit(raw[key]).path for key in ['original', 'url'] if isinstance(raw.get(key), str)}
++        except ValueError as error:
++            raise InputError('INPUT_SHAPE_INVALID: wire URL') from error
++        if len(paths) != 1:
++            raise InputError('INPUT_SHAPE_INVALID: wire path missing or conflicting')
+         route = paths.pop().rsplit('/', 1)[-1]
+         path = urlsplit(raw.get('original', raw.get('url', ''))).path
+         if path not in ['/api/chartData/getData', '/api/dataVisualization/updateCanvas', '/api/dataVisualization/findById']:
+@@ -79,7 +98,27 @@
+         if 'body' not in raw:
+             raise InputError('INPUT_RESPONSE_MISSING')
+         body = json_object(raw['body'], 'wire.body')
+-        require(type(raw.get('status')) is int and raw['status'] == 200, 'HTTP_FAILURE')
++        identity(request.get('id'), 'request.id')
++        if route == 'getData':
++            identity(request.get('sceneId'), 'query.sceneId')
++            identity(request.get('tableId'), 'query.tableId')
++        if type(raw.get('status')) is int and raw['status'] == 200 and type(body.get('code')) is int and body['code'] == 0:
++            if route in ['getData', 'findById']:
++                data = json_object(body.get('data'), 'response.data')
++                identity(data.get('id'), 'response.id')
++                if route == 'getData':
++                    identity(data.get('sceneId'), 'response.sceneId')
++                    identity(data.get('tableId'), 'response.tableId')
++                    json_object(data.get('data'), 'query.data.data')
++                else:
++                    json_object(data.get('canvasViewInfo'), 'loaded.canvasViewInfo')
++            else:
++                json_object(request.get('canvasViewInfo'), 'saved.canvasViewInfo')
++        result.append({'index': index, 'route': route, 'request': request, 'body': body, 'status': raw.get('status')})
++    # 全部必需输入先解析完，不能让前面的HTTP/code错误遮住后面的坏JSON或缺响应。
++    for wire in result:
++        request, body, route = wire['request'], wire['body'], wire['route']
++        require(type(wire['status']) is int and wire['status'] == 200, 'HTTP_FAILURE')
+         require(type(body.get('code')) is int and body['code'] == 0, 'BUSINESS_FAILURE')
+         if route == 'getData':
+             data = json_object(body.get('data'), 'query.data')
+@@ -94,7 +133,6 @@
+             if route == 'findById':
+                 data = json_object(body.get('data'), 'load.data')
+                 require(identity(data.get('id'), 'load.data.id') == selection['resource_id'], 'LOAD_RESOURCE_MISMATCH')
+-        result.append({'index': index, 'route': route, 'request': request, 'body': body})
+     return result
+ 
+ 
+@@ -102,11 +140,11 @@
+     try:
+         reader = csv.DictReader(io.StringIO(read_bytes(path).decode('utf-8-sig')))
+         required = {'id', 'shop', 'amount', 'longitude', 'latitude', 'end_longitude', 'end_latitude'}
+-        require(reader.fieldnames is not None and required.issubset(reader.fieldnames), 'CSV_FIELDS_MISSING')
++        if reader.fieldnames is None or not required.issubset(reader.fieldnames):
++            raise InputError('INPUT_CSV_FIELDS_MISSING')
+         rows = list(reader)
+     except (UnicodeError, csv.Error) as error:
+         raise InputError('INPUT_CSV_INVALID') from error
+-    require(len({row['id'] for row in rows}) == len(rows), 'CSV_DUPLICATE_ID')
+     return rows
+ 
+ 
+@@ -120,6 +158,7 @@
+             original, encoded = field.get('originName'), field.get('dataeaseName')
+             if not original or not encoded:
+                 continue
++            require(isinstance(original, str) and isinstance(encoded, str), 'FIELD_MAPPING_INVALID')
+             require(original not in mapping or mapping[original]['dataeaseName'] == encoded, 'FIELD_MAPPING_CONFLICT')
+             mapping[original] = field
+     return mapping
+@@ -131,8 +170,9 @@
+     items = tree.get('items')
+     require(isinstance(items, list) and len(items) == 2, 'FILTER_UNSUPPORTED')
+     amount, branch = items
+-    require(isinstance(amount, dict) and amount.get('term') == 'gt' and amount.get('filterType') == 'logic', 'FILTER_UNSUPPORTED')
+-    require(isinstance(branch, dict) and isinstance(branch.get('subTree'), dict), 'FILTER_UNSUPPORTED')
++    require(isinstance(amount, dict) and amount.get('type') == 'item' and amount.get('subTree') is None
++            and amount.get('term') == 'gt' and amount.get('filterType') == 'logic', 'FILTER_UNSUPPORTED')
++    require(isinstance(branch, dict) and branch.get('type') == 'tree' and isinstance(branch.get('subTree'), dict), 'FILTER_UNSUPPORTED')
+     subtree = branch['subTree']
+     shops = subtree.get('items')
+     require(subtree.get('logic') == 'or' and isinstance(shops, list) and len(shops) == 1 and isinstance(shops[0], dict), 'FILTER_UNSUPPORTED')
+@@ -141,7 +181,9 @@
+     require(identity(amount.get('fieldId'), 'amount.fieldId') == identity(mapping['amount'].get('id'), 'amount metadata.id'), 'FILTER_FIELD_MISMATCH')
+     require(identity(shop.get('fieldId'), 'shop.fieldId') == identity(mapping['shop'].get('id'), 'shop metadata.id'), 'FILTER_FIELD_MISMATCH')
+     allowed = shop.get('enumValue')
+-    require(shop.get('filterType') == 'enum' and isinstance(allowed, list), 'FILTER_UNSUPPORTED')
++    require(shop.get('type') == 'item' and shop.get('subTree') is None
++            and shop.get('filterType') == 'enum' and isinstance(allowed, list)
++            and all(isinstance(value, str) for value in allowed), 'FILTER_UNSUPPORTED')
+     require(set(allowed) == set(selection['allowed_shops']), 'FILTER_SHOPS_MISMATCH')
+     threshold = decimal(amount.get('value'))
+     return [row for row in rows if decimal(row['amount']) > threshold and row['shop'] in allowed], str(threshold)
+@@ -217,6 +259,7 @@
+     for key in ['pageErrors', 'errors']:
+         require(not events.get(key), 'CAPTURE_ERRORS_PRESENT')
+     wires = decode_wires(events, selection)
++    require(len({row['id'] for row in rows}) == len(rows), 'CSV_DUPLICATE_ID')
+     selected_marks = []
+     for spec in selection['marks']:
+         if not isinstance(spec, dict) or not isinstance(spec.get('name'), str):
+@@ -247,7 +290,7 @@
+         for cid in selection['component_ids']:
+             require(cid in saved and cid in loaded and isinstance(saved[cid], dict) and isinstance(loaded[cid], dict), 'PERSISTED_COMPONENT_MISSING')
+             require('customFilter' in saved[cid] and 'customFilter' in loaded[cid], 'PERSISTED_TREE_MISSING')
+-            require(saved[cid]['customFilter'] == loaded[cid]['customFilter'], 'PERSISTED_TREE_MISMATCH')
++            require(same_json(saved[cid]['customFilter'], loaded[cid]['customFilter']), 'PERSISTED_TREE_MISMATCH')
+         matches = [w for w in window if w['route'] == 'getData' and w['index'] > load['index']
+                    and identity(w['request'].get('id'), 'query.id') == identity(spec.get('chart_id'), 'fixture.chart_id')
+                    and w['request'].get('type') == spec.get('type')]
+@@ -255,7 +298,7 @@
+         matched = matches[-1]
+         diagnostic = mark.get('diagnostic')
+         require(isinstance(diagnostic, dict) and isinstance(diagnostic.get('source'), dict), 'MARK_DIAGNOSTIC_MISSING')
+-        require(diagnostic['source'].get('tree') == matched['request'].get('customFilter') and 'tree' in diagnostic['source'], 'MARK_QUERY_TREE_MISMATCH')
++        require('tree' in diagnostic['source'] and same_json(diagnostic['source']['tree'], matched['request'].get('customFilter')), 'MARK_QUERY_TREE_MISMATCH')
+         require('clipboard' in diagnostic and diagnostic['clipboard'] is None, 'REOPEN_CLIPBOARD_NOT_EMPTY')
+         pairs.append({'mark': spec['name'], 'save_wire': save['index'], 'load_wire': load['index']})
+         if spec.get('check_aggregate'):
+--- r001/README.md
++++ r002/README.md
+@@ -21,3 +21,9 @@
+ fixtures中的ZIP、manifest和oracle来自已独立预审的r004冻结输入，保留78个原离线case并增加8个shape定义，合计94次普通/-O CLI调用；另有10次选择范围守卫调用，防止删除分支、关闭聚合检查、少配组件或坏形状缩小检查范围。每次使用独立TemporaryDirectory，文件从已核SHA的ZIP按明确条目读取，结束自动清理；不依赖原工作区的MVP/服务/账号。普通与优化模式读取相同字节，测试比较具体CSV组、代表、保存读取位置和错误原因。unmatched_mark按预审PR3-N01只允许同一窗口缺load/query的相关原因，不能用任意非零替代。
+ 
+ ZIP有两份原字节历史捕获正控，其余是明确的合成摘录/单项变异；这些都不是本轮产品运行。不要自动更新manifest/预期来消除失败。默认58个前端入口未在本切片改动；本目录为显式独立离线入口，S052完整维护登记和独立验收仍需后续完成。
++
++## 独立首轮发现的边界回归
++
++原94+10矩阵全绿后，独立验证仍发现三类误判，现有实现及test_boundaries.py分别修复并约束：完整JSON树比较区分0/false，字典忽略键序、数组保序；固定amount/shop叶与中间tree节点必须为支持的类型，额外子树不能被忽略；所有必需wire结构先解析，缺响应/坏JSON等输入不足不会被前面的HTTP/code业务错误遮住。
++
++boundary-fixtures.zip及其SHA清单保留独立首轮四个触发条件和正控的精确输入，普通/-O共10次；另有16次同类边界调用，覆盖mark/query的类型差、键序/数组序、数值表示、三个节点位置、额外子树及未知字段映射的明确拒绝。每轮合计130次CLI调用属于离线数据保护，重复运行不增加产品场景。原r004 fixture及94次调用不改，未知metadata形状不再以未结构化TypeError退出。
+--- /dev/null
++++ r002/tests/test_boundaries.py
+@@ -0,0 +1,126 @@
++"""独立首轮实际反例的同字节回归，不改变r004冻结预期。"""
++import hashlib
++import json
++import os
++from pathlib import Path
++import subprocess
++import sys
++import tempfile
++import unittest
++import zipfile
++
++
++BUSINESS = Path(__file__).resolve().parents[1]
++FIXTURES = BUSINESS / 'fixtures'
++MANIFEST_SHA = '74d54d05c60cd99bca3accd849a146eda0bdf07890d53d52aa1f9d11b9d4075c'
++
++
++class IndependentBoundaryTest(unittest.TestCase):
++    def test_same_family_boundaries(self):
++        manifest_bytes = (FIXTURES / 'boundary-manifest.json').read_bytes()
++        self.assertEqual(hashlib.sha256(manifest_bytes).hexdigest(), MANIFEST_SHA)
++        manifest = json.loads(manifest_bytes)
++        base_case = next(case for case in manifest['cases'] if case['case_id'] == 'baseline')
++        with zipfile.ZipFile(FIXTURES / 'boundary-fixtures.zip') as archive:
++            base = {name: archive.read(source['entry']) for name, source in base_case['inputs'].items()}
++
++        def edit(events, index, key, change):
++            value = json.loads(events['wire'][index][key])
++            change(value)
++            events['wire'][index][key] = json.dumps(value, ensure_ascii=False)
++
++        def edit_loaded_tree(value, change):
++            views = value['data']['canvasViewInfo']
++            views = json.loads(views) if isinstance(views, str) else views
++            cid = json.loads(base['fixture.json'])['component_ids'][0]
++            change(views[cid]['customFilter'])
++            value['data']['canvasViewInfo'] = views
++
++        def reverse_object_keys(tree):
++            reversed_items = list(tree.items())[::-1]
++            tree.clear()
++            tree.update(reversed_items)
++
++        cases = [('mark_bool_number', 1, 'MARK_QUERY_TREE_MISMATCH'),
++                 ('unknown_branch_type', 1, 'FILTER_UNSUPPORTED'),
++                 ('amount_extra_subtree', 1, 'FILTER_UNSUPPORTED'),
++                 ('object_key_order_only', 0, None),
++                 ('array_order_changed', 1, 'PERSISTED_TREE_MISMATCH'),
++                 ('numeric_representation_equal', 0, None),
++                 ('malformed_mapping_name', 1, 'FIELD_MAPPING_INVALID'),
++                 ('bad_json_before_http', 2, 'INPUT_JSON_INVALID')]
++        results = []
++        for name, expected_exit, reason in cases:
++            events = json.loads(base['events.json'])
++            if name == 'mark_bool_number':
++                edit(events, 2, 'request', lambda q: q['customFilter']['items'][0]['dynamicTimeSetting'].__setitem__('relativeToCurrent', 0))
++                events['marks'][0]['diagnostic']['source']['tree']['items'][0]['dynamicTimeSetting']['relativeToCurrent'] = False
++            elif name == 'unknown_branch_type':
++                edit(events, 2, 'request', lambda q: q['customFilter']['items'][1].__setitem__('type', 'S052-UNKNOWN-NODE'))
++                events['marks'][0]['diagnostic']['source']['tree']['items'][1]['type'] = 'S052-UNKNOWN-NODE'
++            elif name == 'amount_extra_subtree':
++                subtree = {'logic': 'or', 'items': []}
++                edit(events, 2, 'request', lambda q: q['customFilter']['items'][0].__setitem__('subTree', subtree))
++                events['marks'][0]['diagnostic']['source']['tree']['items'][0]['subTree'] = subtree
++            elif name == 'object_key_order_only':
++                edit(events, 1, 'body', lambda value: edit_loaded_tree(value, reverse_object_keys))
++            elif name == 'array_order_changed':
++                edit(events, 1, 'body', lambda value: edit_loaded_tree(value, lambda tree: tree['items'][1]['subTree']['items'][0]['enumValue'].reverse()))
++            elif name == 'numeric_representation_equal':
++                cid = json.loads(base['fixture.json'])['component_ids'][0]
++                edit(events, 0, 'request', lambda value: value['canvasViewInfo'][cid]['customFilter']['items'][0]['dynamicTimeSetting'].__setitem__('relativeToCurrent', 0))
++                edit(events, 1, 'body', lambda value: edit_loaded_tree(value, lambda tree: tree['items'][0]['dynamicTimeSetting'].__setitem__('relativeToCurrent', 0.0)))
++            elif name == 'malformed_mapping_name':
++                edit(events, 2, 'body', lambda value: value['data']['data']['sourceFields'][0].__setitem__('originName', {'bad': True}))
++            else:
++                events['wire'][0]['status'] = 500
++                events['wire'][2]['body'] = '{not-json'
++            for mode in ['normal', 'O']:
++                with self.subTest(case=name, mode=mode), tempfile.TemporaryDirectory(prefix='s052-family-boundary-') as temporary:
++                    root = Path(temporary)
++                    for filename, data in base.items():
++                        (root / filename).write_bytes(data)
++                    (root / 'events.json').write_text(json.dumps(events, ensure_ascii=False), encoding='utf-8')
++                    argv = [sys.executable] + (['-O'] if mode == 'O' else []) + [str(BUSINESS / 'evidence_check.py'),
++                            '--mode', 'symbolic-csv', '--events', str(root / 'events.json'), '--csv', str(root / 'fixture.csv'),
++                            '--fixture', str(root / 'fixture.json')]
++                    run = subprocess.run(argv, cwd=root, capture_output=True, text=True, encoding='utf-8', timeout=15,
++                                         env={'PATH': os.defpath, 'LANG': 'en_US.UTF-8', 'TZ': 'UTC', 'PYTHONDONTWRITEBYTECODE': '1'})
++                    result = json.loads(run.stdout if run.returncode == 0 else run.stderr)
++                    results.append({'case': name, 'mode': mode, 'exit': run.returncode, 'reason': result.get('reason')})
++                    self.assertEqual(run.returncode, expected_exit, run.stdout + run.stderr)
++                    if reason:
++                        self.assertIn(reason, result['reason'])
++        self.assertEqual(len(results), 16)
++        print(json.dumps({'same_family_boundary_invocations': len(results), 'results': results}))
++
++    def test_independent_counterexamples(self):
++        raw = (FIXTURES / 'boundary-manifest.json').read_bytes()
++        self.assertEqual(hashlib.sha256(raw).hexdigest(), MANIFEST_SHA)
++        manifest = json.loads(raw)
++        self.assertEqual(hashlib.sha256((FIXTURES / 'boundary-fixtures.zip').read_bytes()).hexdigest(), manifest['archive_sha256'])
++        results = []
++        with zipfile.ZipFile(FIXTURES / 'boundary-fixtures.zip') as archive:
++            for case in manifest['cases']:
++                for mode in case['python_modes']:
++                    with self.subTest(case=case['case_id'], mode=mode), tempfile.TemporaryDirectory(prefix='s052-boundary-regression-') as temporary:
++                        root = Path(temporary)
++                        for name, source in case['inputs'].items():
++                            data = archive.read(source['entry'])
++                            self.assertEqual(hashlib.sha256(data).hexdigest(), source['sha256'])
++                            (root / name).write_bytes(data)
++                        argv = [sys.executable] + (['-O'] if mode == 'O' else []) + [str(BUSINESS / 'evidence_check.py'),
++                                '--mode', 'symbolic-csv', '--events', str(root / 'events.json'),
++                                '--csv', str(root / 'fixture.csv'), '--fixture', str(root / 'fixture.json')]
++                        run = subprocess.run(argv, cwd=root, capture_output=True, text=True, encoding='utf-8', timeout=15,
++                                             env={'PATH': os.defpath, 'LANG': 'en_US.UTF-8', 'TZ': 'UTC', 'PYTHONDONTWRITEBYTECODE': '1'})
++                        result = json.loads(run.stdout if run.returncode == 0 else run.stderr)
++                        results.append({'case': case['case_id'], 'mode': mode, 'exit': run.returncode, 'reason': result.get('reason')})
++                        self.assertEqual(run.returncode, case['expected_exit'], run.stdout + run.stderr)
++                        self.assertEqual(result['classification'], {0: 'pass', 1: 'evidence_rejected', 2: 'input_error'}[case['expected_exit']])
++        self.assertEqual(len(results), 10)
++        print(json.dumps({'independent_boundary_invocations': len(results), 'results': results}))
++
++
++if __name__ == '__main__':
++    unittest.main()

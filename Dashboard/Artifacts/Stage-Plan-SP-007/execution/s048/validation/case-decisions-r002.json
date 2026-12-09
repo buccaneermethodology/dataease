@@ -1,0 +1,1481 @@
+{
+  "schema_version": "s048_independent_validation_decisions_v2",
+  "reviewer": "/root/s048_validator",
+  "mode": "delta",
+  "reviewed_at": "2026-11-13T07:56:46.411591+00:00",
+  "snapshot": "SP007-S048-REPAIR-r002-CLOSEOUT-r002",
+  "baseline_snapshot": "SP007-S048-CANDIDATE-r002-CLOSEOUT-r001",
+  "as_of_state": "S048候选待独立delta消费；台账仍4/24，六项未关闭，后续实际final状态尚未产生",
+  "overall_verdict": "PASS_BOUNDED_PRE_CLOSEOUT",
+  "independent": true,
+  "case_count": 39,
+  "case_decision_counts": {
+    "PASS_BOUNDED": 39
+  },
+  "cases": [
+    {
+      "id": "S048-PINIA-UNDO",
+      "cr_ids": [
+        "CR-01"
+      ],
+      "oracle": "manifest命中；phase始终open；readDesign实际发布组件ok；完整根/样式按历史恢复；无新增历史/redo截断",
+      "verdict": "PASS_BOUNDED",
+      "existing_witness_verdict": "GREEN",
+      "existing_subtraces": [],
+      "independent_reason": "真实Pinia两snapshot后undo/redo，open/readDesign/query允许、宽度550→580、历史数不增；与发布根案共同支持。 本轮完整39案重跑保持。",
+      "blocking_finding_ids": [],
+      "evidence_ref": "clean-suite-r002/53-tests_quality_s048-lifecycle-save_check.mjs.stdout",
+      "previous_verdict": "PASS",
+      "baseline_semantic_read_reused": true
+    },
+    {
+      "id": "S048-HISTORY-PUBLISHED-ROOT",
+      "cr_ids": [
+        "CR-02"
+      ],
+      "oracle": "published component与selection raw同根；allows=true、readDesign.ok=true，后续query/redo有效",
+      "verdict": "PASS_BOUNDED",
+      "existing_witness_verdict": "GREEN",
+      "existing_subtraces": [],
+      "independent_reason": "实际prepareHistory→commitHistory→snapshotPublish，选中raw与发布raw相同；reader/query接纳；后续redo由PINIA案交叉见证。 本轮完整39案重跑保持。",
+      "blocking_finding_ids": [],
+      "evidence_ref": "clean-suite-r002/53-tests_quality_s048-lifecycle-save_check.mjs.stdout",
+      "previous_verdict": "PASS",
+      "baseline_semantic_read_reused": true
+    },
+    {
+      "id": "S048-MANIFEST-OWNERSHIP",
+      "cr_ids": [
+        "CR-01",
+        "CR-02"
+      ],
+      "oracle": "未append不登记；伪造/另一epoch不得认证；缺Manifest按既有unmanaged全根恢复/身份字段保护；边界无revision/event变化",
+      "verdict": "PASS_BOUNDED",
+      "existing_witness_verdict": "GREEN",
+      "existing_subtraces": [
+        {
+          "label": "different-epoch-manifest-rejected",
+          "verdict": "PASS_AS_EXECUTED"
+        }
+      ],
+      "independent_reason": "未append、JSON克隆无Manifest、跨epoch拒绝；边界undo/redo不增revision。 本轮完整39案重跑保持。",
+      "blocking_finding_ids": [],
+      "evidence_ref": "clean-suite-r002/53-tests_quality_s048-lifecycle-save_check.mjs.stdout",
+      "previous_verdict": "PASS",
+      "baseline_semantic_read_reused": true
+    },
+    {
+      "id": "S048-CONFIRM-DATE",
+      "cr_ids": [
+        "CR-03"
+      ],
+      "oracle": "对当前实际组件写入该普通配置，dialog关闭，快照缓存一次、reRenderAll/queryData一对；不需第二次确认",
+      "verdict": "PASS_BOUNDED",
+      "existing_witness_verdict": "GREEN",
+      "existing_subtraces": [],
+      "independent_reason": "合法日期实际原按钮一次确认，dialog关闭、cache+1、事件一对。 本轮完整39案重跑保持。",
+      "blocking_finding_ids": [],
+      "evidence_ref": "clean-suite-r002/53-tests_quality_s048-lifecycle-save_check.mjs.stdout",
+      "previous_verdict": "PASS",
+      "baseline_semantic_read_reused": true
+    },
+    {
+      "id": "S048-CONFIRM-MULTIPLE",
+      "cr_ids": [
+        "CR-03"
+      ],
+      "oracle": "对当前实际组件写入该普通配置，dialog关闭，快照缓存一次、reRenderAll/queryData一对；不需第二次确认",
+      "verdict": "PASS_BOUNDED",
+      "existing_witness_verdict": "GREEN",
+      "existing_subtraces": [],
+      "independent_reason": "合法多选实际原按钮一次确认，dialog关闭、cache+1、事件一对。 本轮完整39案重跑保持。",
+      "blocking_finding_ids": [],
+      "evidence_ref": "clean-suite-r002/53-tests_quality_s048-lifecycle-save_check.mjs.stdout",
+      "previous_verdict": "PASS",
+      "baseline_semantic_read_reused": true
+    },
+    {
+      "id": "S048-CONFIRM-MULTI-CONDITION",
+      "cr_ids": [
+        "CR-03"
+      ],
+      "oracle": "对当前实际组件写入该普通配置，dialog关闭，快照缓存一次、reRenderAll/queryData一对；不需第二次确认",
+      "verdict": "PASS_BOUNDED",
+      "existing_witness_verdict": "GREEN",
+      "existing_subtraces": [
+        {
+          "label": "legal-empty-condition-clears-current-config",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "ordinary-extra-field-compatible/date",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "ordinary-extra-field-compatible/multiple",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "ordinary-extra-field-compatible/multi",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "ordinary-extra-field-compatible/cascade",
+          "verdict": "PASS_AS_EXECUTED"
+        }
+      ],
+      "independent_reason": "合法双条件及原addOperation删除最后条件均一次确认；curComponent=null时无未处理nextTick错误。 本轮完整39案重跑保持。",
+      "blocking_finding_ids": [],
+      "evidence_ref": "clean-suite-r002/53-tests_quality_s048-lifecycle-save_check.mjs.stdout",
+      "previous_verdict": "PASS",
+      "baseline_semantic_read_reused": true
+    },
+    {
+      "id": "S048-CONFIRM-MANAGED-POSITIVE",
+      "cr_ids": [
+        "CR-03"
+      ],
+      "oracle": "managed能力仍open，真实组件reader/query允许、事件一对；不会以关闭全生命周期求绿",
+      "verdict": "PASS_BOUNDED",
+      "existing_witness_verdict": "GREEN",
+      "existing_subtraces": [],
+      "independent_reason": "合法窄单选原按钮后仍open，实际Store发布组件reader/query允许。 本轮完整39案重跑保持。",
+      "blocking_finding_ids": [],
+      "evidence_ref": "clean-suite-r002/53-tests_quality_s048-lifecycle-save_check.mjs.stdout",
+      "previous_verdict": "PASS",
+      "baseline_semantic_read_reused": true
+    },
+    {
+      "id": "S048-CONFIRM-MANAGED-REJECT",
+      "cr_ids": [
+        "CR-03"
+      ],
+      "oracle": "明确用户错误反馈，当前root未被legacy改写、无成功事件；重复也不静默legacy，需合法重新登记/重开",
+      "verdict": "PASS_BOUNDED",
+      "existing_witness_verdict": "GREEN",
+      "existing_subtraces": [
+        {
+          "label": "display",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "field",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "value",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "raw",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "revision",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "removed",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "stale-multiple",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "removed-date",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "duplicate-id",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "numeric-display",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "string-field-type",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B01/{\"shape\":\"date\",\"fault\":\"unknown-display\",\"index\":0}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B01/{\"shape\":\"date\",\"fault\":\"numeric-display\",\"index\":0}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B01/{\"shape\":\"date\",\"fault\":\"string-deType\",\"index\":0}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B01/{\"shape\":\"date\",\"fault\":\"unknown-deType\",\"index\":0}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B01/{\"shape\":\"multiple\",\"fault\":\"unknown-display\",\"index\":0}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B01/{\"shape\":\"multiple\",\"fault\":\"numeric-display\",\"index\":0}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B01/{\"shape\":\"multiple\",\"fault\":\"string-deType\",\"index\":0}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B01/{\"shape\":\"multiple\",\"fault\":\"unknown-deType\",\"index\":0}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B01/{\"shape\":\"multi\",\"fault\":\"unknown-display\",\"index\":0}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B01/{\"shape\":\"multi\",\"fault\":\"unknown-display\",\"index\":1}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B01/{\"shape\":\"multi\",\"fault\":\"numeric-display\",\"index\":0}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B01/{\"shape\":\"multi\",\"fault\":\"numeric-display\",\"index\":1}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B01/{\"shape\":\"multi\",\"fault\":\"string-deType\",\"index\":0}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B01/{\"shape\":\"multi\",\"fault\":\"string-deType\",\"index\":1}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B01/{\"shape\":\"multi\",\"fault\":\"unknown-deType\",\"index\":0}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B01/{\"shape\":\"multi\",\"fault\":\"unknown-deType\",\"index\":1}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B01/{\"shape\":\"cascade\",\"fault\":\"unknown-display\",\"index\":0}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B01/{\"shape\":\"cascade\",\"fault\":\"numeric-display\",\"index\":0}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B01/{\"shape\":\"cascade\",\"fault\":\"string-deType\",\"index\":0}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B01/{\"shape\":\"cascade\",\"fault\":\"unknown-deType\",\"index\":0}",
+          "verdict": "PASS_AS_EXECUTED"
+        }
+      ],
+      "independent_reason": "公共displayType/deType检查移到数量分流前；真实原按钮20非法类型轨迹/原窄拒绝与陈旧raw、重复ID、latch保护通过；ordinary额外字段未加白名单。",
+      "blocking_finding_ids": [],
+      "evidence_ref": "clean-suite-r002/53-tests_quality_s048-lifecycle-save_check.mjs.stdout",
+      "previous_verdict": "FAIL",
+      "baseline_semantic_read_reused": true
+    },
+    {
+      "id": "S048-PRECHECK-CONFIRM",
+      "cr_ids": [
+        "CR-04"
+      ],
+      "oracle": "仍发送一次原完整payload；pending为空；owner.targetId=dvInfo.id=返回ID；新root/dirty保留；callback/reset=0；下次update",
+      "verdict": "PASS_BOUNDED",
+      "existing_witness_verdict": "GREEN",
+      "existing_subtraces": [
+        {
+          "label": "ordinary-multiple-confirm-during-create",
+          "verdict": "PASS_AS_EXECUTED"
+        }
+      ],
+      "independent_reason": "检查挂起时原配置确认/普通多选确认；仍发送捕获版本、绑定ID、保留新编辑、callback0。 本轮完整39案重跑保持。",
+      "blocking_finding_ids": [],
+      "evidence_ref": "clean-suite-r002/53-tests_quality_s048-lifecycle-save_check.mjs.stdout",
+      "previous_verdict": "PASS",
+      "baseline_semantic_read_reused": true
+    },
+    {
+      "id": "S048-PRECHECK-UNDO",
+      "cr_ids": [
+        "CR-04"
+      ],
+      "oracle": "保存document epoch不变，仍发送原捕获版本；pending归零；新历史状态保持dirty，不运行旧成功callback",
+      "verdict": "PASS_BOUNDED",
+      "existing_witness_verdict": "GREEN",
+      "existing_subtraces": [],
+      "independent_reason": "实际undo后仍发送已捕获版本、pending退役且dirty；不以编辑token代替文档身份。 本轮完整39案重跑保持。",
+      "blocking_finding_ids": [],
+      "evidence_ref": "clean-suite-r002/53-tests_quality_s048-lifecycle-save_check.mjs.stdout",
+      "previous_verdict": "PASS",
+      "baseline_semantic_read_reused": true
+    },
+    {
+      "id": "S048-PRECHECK-REDO",
+      "cr_ids": [
+        "CR-04"
+      ],
+      "oracle": "保存document epoch不变，仍发送原捕获版本；pending归零；新历史状态保持dirty，不运行旧成功callback",
+      "verdict": "PASS_BOUNDED",
+      "existing_witness_verdict": "GREEN",
+      "existing_subtraces": [],
+      "independent_reason": "实际redo后仍发送已捕获版本、pending退役且dirty；原历史状态保持。 本轮完整39案重跑保持。",
+      "blocking_finding_ids": [],
+      "evidence_ref": "clean-suite-r002/53-tests_quality_s048-lifecycle-save_check.mjs.stdout",
+      "previous_verdict": "PASS",
+      "baseline_semantic_read_reused": true
+    },
+    {
+      "id": "S048-CREATE-SCALAR",
+      "cr_ids": [
+        "CR-04",
+        "CR-06"
+      ],
+      "oracle": "pending/unknown均空；owner.targetId===dvInfo.id===scalarID；clean且contentId正确；callback一次、reset一次；下一保存走update；已核create采纳不误触发陌生document generation，后续独立update仍有效。",
+      "verdict": "PASS_BOUNDED",
+      "existing_witness_verdict": "GREEN",
+      "existing_subtraces": [
+        {
+          "label": "copy-create-narrow-adoption",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "adoption-does-not-hide-unexpected-identity-transition",
+          "verdict": "PASS_AS_EXECUTED"
+        }
+      ],
+      "independent_reason": "非空String ACK clean、同ID绑定、下一次update；copy正常采纳及采纳中意外身份变化有保护性见证。 本轮完整39案重跑保持。",
+      "blocking_finding_ids": [],
+      "evidence_ref": "clean-suite-r002/53-tests_quality_s048-lifecycle-save_check.mjs.stdout",
+      "previous_verdict": "PASS",
+      "baseline_semantic_read_reused": true
+    },
+    {
+      "id": "S048-INFLIGHT-CREATE-CONFIRM",
+      "cr_ids": [
+        "CR-04",
+        "CR-06"
+      ],
+      "oracle": "先结算原token并identity_only绑定同一ID；不覆盖新编辑/contentId/dirty；不callback/reset/发布/导航；next request update该ID",
+      "verdict": "PASS_BOUNDED",
+      "existing_witness_verdict": "GREEN",
+      "existing_subtraces": [
+        {
+          "label": "ordinary-multiple-confirm-during-create",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "query-only-failure/manifest",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "query-only-failure/register",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "query-only-failure/publish",
+          "verdict": "PASS_AS_EXECUTED"
+        }
+      ],
+      "independent_reason": "在途原确认、普通多选及manifest/register/publish查询能力失败交错；原ACK身份采纳，dirty/contentId/新根保留。 本轮完整39案重跑保持。",
+      "blocking_finding_ids": [],
+      "evidence_ref": "clean-suite-r002/53-tests_quality_s048-lifecycle-save_check.mjs.stdout",
+      "previous_verdict": "PASS",
+      "baseline_semantic_read_reused": true
+    },
+    {
+      "id": "S048-INFLIGHT-CREATE-UNDO",
+      "cr_ids": [
+        "CR-04",
+        "CR-06"
+      ],
+      "oracle": "先结算原token并identity_only绑定同一ID；不覆盖新编辑/contentId/dirty；不callback/reset/发布/导航；next request update该ID",
+      "verdict": "PASS_BOUNDED",
+      "existing_witness_verdict": "GREEN",
+      "existing_subtraces": [],
+      "independent_reason": "实际undo后identity_only；下一次真实保存update同ID。 本轮完整39案重跑保持。",
+      "blocking_finding_ids": [],
+      "evidence_ref": "clean-suite-r002/53-tests_quality_s048-lifecycle-save_check.mjs.stdout",
+      "previous_verdict": "PASS",
+      "baseline_semantic_read_reused": true
+    },
+    {
+      "id": "S048-INFLIGHT-CREATE-STYLE-EDIT",
+      "cr_ids": [
+        "CR-04",
+        "CR-06"
+      ],
+      "oracle": "先结算原token并identity_only绑定同一ID；不覆盖新编辑/contentId/dirty；不callback/reset/发布/导航；next request update该ID",
+      "verdict": "PASS_BOUNDED",
+      "existing_witness_verdict": "GREEN",
+      "existing_subtraces": [],
+      "independent_reason": "样式编辑后identity_only，未覆新root/contentId，下一次update。 本轮完整39案重跑保持。",
+      "blocking_finding_ids": [],
+      "evidence_ref": "clean-suite-r002/53-tests_quality_s048-lifecycle-save_check.mjs.stdout",
+      "previous_verdict": "PASS",
+      "baseline_semantic_read_reused": true
+    },
+    {
+      "id": "S048-UNSENT-CREATE",
+      "cr_ids": [
+        "CR-04",
+        "CR-06"
+      ],
+      "oracle": "request=0、pending归零、unknown无新增、不callback/reset；dirty保持；后续用户重试可捕获",
+      "verdict": "PASS_BOUNDED",
+      "existing_witness_verdict": "GREEN",
+      "existing_subtraces": [
+        {
+          "label": "precheck-reject",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "target-invalid",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "markSent-repeated",
+          "verdict": "PASS_AS_EXECUTED"
+        }
+      ],
+      "independent_reason": "重复名、precheck reject、target-invalid和重复markSent：不发保存HTTP、无pending/unknown泄漏。 本轮完整39案重跑保持。",
+      "blocking_finding_ids": [],
+      "evidence_ref": "clean-suite-r002/53-tests_quality_s048-lifecycle-save_check.mjs.stdout",
+      "previous_verdict": "PASS",
+      "baseline_semantic_read_reused": true
+    },
+    {
+      "id": "S048-UNKNOWN-CREATE",
+      "cr_ids": [
+        "CR-04",
+        "CR-06"
+      ],
+      "oracle": "pending归零、原完整token进入unknown；dirty保持、不callback/reset/contentId；create继续阻止重复创建，update后来成功不能清该unknown",
+      "verdict": "PASS_BOUNDED",
+      "existing_witness_verdict": "GREEN",
+      "existing_subtraces": [],
+      "independent_reason": "真实request seam reject后pending→unknown、无成功callback，第二create不发送；独立unknown负控有效。 本轮完整39案重跑保持。",
+      "blocking_finding_ids": [],
+      "evidence_ref": "clean-suite-r002/53-tests_quality_s048-lifecycle-save_check.mjs.stdout",
+      "previous_verdict": "PASS",
+      "baseline_semantic_read_reused": true
+    },
+    {
+      "id": "S048-DEFINITE-FAILURE-CREATE",
+      "cr_ids": [
+        "CR-04",
+        "CR-06"
+      ],
+      "oracle": "token归零、不unknown、不callback/reset；dirty保持；正常重试可成功",
+      "verdict": "PASS_BOUNDED",
+      "existing_witness_verdict": "GREEN",
+      "existing_subtraces": [],
+      "independent_reason": "Store对已明确definitely_not_written证据的结算注入后可重试；不代表后端提供此判断。 本轮完整39案重跑保持。",
+      "blocking_finding_ids": [],
+      "evidence_ref": "clean-suite-r002/53-tests_quality_s048-lifecycle-save_check.mjs.stdout",
+      "previous_verdict": "PASS",
+      "baseline_semantic_read_reused": true
+    },
+    {
+      "id": "S048-UNSENT-UPDATE",
+      "cr_ids": [
+        "CR-04",
+        "CR-06"
+      ],
+      "oracle": "request=0、pending归零、unknown无新增、不callback/reset；dirty保持；后续用户重试可捕获",
+      "verdict": "PASS_BOUNDED",
+      "existing_witness_verdict": "GREEN",
+      "existing_subtraces": [
+        {
+          "label": "precheck-reject",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "target-invalid",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "markSent-repeated",
+          "verdict": "PASS_AS_EXECUTED"
+        }
+      ],
+      "independent_reason": "重复名与三故障分支不发update，pending/unknown保持正确。 本轮完整39案重跑保持。",
+      "blocking_finding_ids": [],
+      "evidence_ref": "clean-suite-r002/53-tests_quality_s048-lifecycle-save_check.mjs.stdout",
+      "previous_verdict": "PASS",
+      "baseline_semantic_read_reused": true
+    },
+    {
+      "id": "S048-UNKNOWN-UPDATE",
+      "cr_ids": [
+        "CR-04",
+        "CR-06"
+      ],
+      "oracle": "pending归零、原完整token进入unknown；dirty保持、不callback/reset/contentId；create继续阻止重复创建，update后来成功不能清该unknown",
+      "verdict": "PASS_BOUNDED",
+      "existing_witness_verdict": "GREEN",
+      "existing_subtraces": [
+        {
+          "label": "saved-resource-reentry-does-not-clean-old-unknown",
+          "verdict": "PASS_AS_EXECUTED"
+        }
+      ],
+      "independent_reason": "transport unknown保留，另一次成功及失活后legacy重入/目录变更均不洗账。 本轮完整39案重跑保持。",
+      "blocking_finding_ids": [],
+      "evidence_ref": "clean-suite-r002/53-tests_quality_s048-lifecycle-save_check.mjs.stdout",
+      "previous_verdict": "PASS",
+      "baseline_semantic_read_reused": true
+    },
+    {
+      "id": "S048-DEFINITE-FAILURE-UPDATE",
+      "cr_ids": [
+        "CR-04",
+        "CR-06"
+      ],
+      "oracle": "token归零、不unknown、不callback/reset；dirty保持；正常重试可成功",
+      "verdict": "PASS_BOUNDED",
+      "existing_witness_verdict": "GREEN",
+      "existing_subtraces": [],
+      "independent_reason": "Store明确未写入结算后允许独立重试；外部判断来源未在真实服务器验证。 本轮完整39案重跑保持。",
+      "blocking_finding_ids": [],
+      "evidence_ref": "clean-suite-r002/53-tests_quality_s048-lifecycle-save_check.mjs.stdout",
+      "previous_verdict": "PASS",
+      "baseline_semantic_read_reused": true
+    },
+    {
+      "id": "S048-CREATE-MISSING-ID",
+      "cr_ids": [
+        "CR-06"
+      ],
+      "oracle": "各pending→unknown，明确失败反馈；dvInfo.id/owner.targetId不猜ID；成功callback/reset=0；duplicate-create仍阻止",
+      "verdict": "PASS_BOUNDED",
+      "existing_witness_verdict": "GREEN",
+      "existing_subtraces": [
+        {
+          "label": "null",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "\"\"",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "22",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "[]",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "{\"id\":\"wrong\"}",
+          "verdict": "PASS_AS_EXECUTED"
+        }
+      ],
+      "independent_reason": "null/空串/Number/Array/{id}全拒绝，不猜ID、不callback，完整token入unknown并阻重复create。 本轮完整39案重跑保持。",
+      "blocking_finding_ids": [],
+      "evidence_ref": "clean-suite-r002/53-tests_quality_s048-lifecycle-save_check.mjs.stdout",
+      "previous_verdict": "PASS",
+      "baseline_semantic_read_reused": true
+    },
+    {
+      "id": "S048-PRECHECK-TARGET",
+      "cr_ids": [
+        "CR-04",
+        "CR-06"
+      ],
+      "oracle": "原token完成退役/归档；未发request=0；已发保留原远端事实；绝不写新页root/id/status/contentId/dirty或运行旧callback；identity不同不冒认旧scope busy",
+      "verdict": "PASS_BOUNDED",
+      "existing_witness_verdict": "GREEN",
+      "existing_subtraces": [
+        {
+          "label": "same-tuple-snapshot-is-not-activation",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "actual-load-exits-query-and-preserves-old-save",
+          "verdict": "PASS_AS_EXECUTED"
+        }
+      ],
+      "independent_reason": "TARGET A→B→A撤发送；同tuple整体替换保护、真实加载失活均通过；跨scope新保存本轮已独立通过。 本轮完整39案重跑保持。",
+      "blocking_finding_ids": [],
+      "evidence_ref": "clean-suite-r002/53-tests_quality_s048-lifecycle-save_check.mjs.stdout",
+      "previous_verdict": "PASS",
+      "baseline_semantic_read_reused": true
+    },
+    {
+      "id": "S048-INFLIGHT-TARGET",
+      "cr_ids": [
+        "CR-04",
+        "CR-06"
+      ],
+      "oracle": "原token完成退役/归档；未发request=0；已发保留原远端事实；绝不写新页root/id/status/contentId/dirty或运行旧callback；identity不同不冒认旧scope busy",
+      "verdict": "PASS_BOUNDED",
+      "existing_witness_verdict": "GREEN",
+      "existing_subtraces": [
+        {
+          "label": "actual-load-exits-query-and-preserves-old-save",
+          "verdict": "PASS_AS_EXECUTED"
+        }
+      ],
+      "independent_reason": "旧ACK退役/归档不应用；真实加载后的普通组件查询允许；跨scope新保存本轮已独立通过。 本轮完整39案重跑保持。",
+      "blocking_finding_ids": [],
+      "evidence_ref": "clean-suite-r002/53-tests_quality_s048-lifecycle-save_check.mjs.stdout",
+      "previous_verdict": "PASS",
+      "baseline_semantic_read_reused": true
+    },
+    {
+      "id": "S048-PRECHECK-OPTTYPE",
+      "cr_ids": [
+        "CR-04",
+        "CR-06"
+      ],
+      "oracle": "原token完成退役/归档；未发request=0；已发保留原远端事实；绝不写新页root/id/status/contentId/dirty或运行旧callback；identity不同不冒认旧scope busy",
+      "verdict": "PASS_BOUNDED",
+      "existing_witness_verdict": "GREEN",
+      "existing_subtraces": [],
+      "independent_reason": "copy→原值同步ABA撤发送、原未发token退役；copy scope独立保存本轮通过。 本轮完整39案重跑保持。",
+      "blocking_finding_ids": [],
+      "evidence_ref": "clean-suite-r002/53-tests_quality_s048-lifecycle-save_check.mjs.stdout",
+      "previous_verdict": "PASS",
+      "baseline_semantic_read_reused": true
+    },
+    {
+      "id": "S048-INFLIGHT-OPTTYPE",
+      "cr_ids": [
+        "CR-04",
+        "CR-06"
+      ],
+      "oracle": "原token完成退役/归档；未发request=0；已发保留原远端事实；绝不写新页root/id/status/contentId/dirty或运行旧callback；identity不同不冒认旧scope busy",
+      "verdict": "PASS_BOUNDED",
+      "existing_witness_verdict": "GREEN",
+      "existing_subtraces": [],
+      "independent_reason": "copy→原值后旧ACK不应用，pending清空；copy scope隔离本轮通过。 本轮完整39案重跑保持。",
+      "blocking_finding_ids": [],
+      "evidence_ref": "clean-suite-r002/53-tests_quality_s048-lifecycle-save_check.mjs.stdout",
+      "previous_verdict": "PASS",
+      "baseline_semantic_read_reused": true
+    },
+    {
+      "id": "S048-PRECHECK-IDENTITY",
+      "cr_ids": [
+        "CR-04",
+        "CR-06"
+      ],
+      "oracle": "原token完成退役/归档；未发request=0；已发保留原远端事实；绝不写新页root/id/status/contentId/dirty或运行旧callback；identity不同不冒认旧scope busy",
+      "verdict": "PASS_BOUNDED",
+      "existing_witness_verdict": "GREEN",
+      "existing_subtraces": [
+        {
+          "label": "setUser",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "clear",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "same-createInit",
+          "verdict": "PASS_AS_EXECUTED"
+        }
+      ],
+      "independent_reason": "UID/OID同步ABA、实际setUser、clear、同值createInit均阻止旧发送。 本轮完整39案重跑保持。",
+      "blocking_finding_ids": [],
+      "evidence_ref": "clean-suite-r002/53-tests_quality_s048-lifecycle-save_check.mjs.stdout",
+      "previous_verdict": "PASS",
+      "baseline_semantic_read_reused": true
+    },
+    {
+      "id": "S048-INFLIGHT-IDENTITY",
+      "cr_ids": [
+        "CR-04",
+        "CR-06"
+      ],
+      "oracle": "原token完成退役/归档；未发request=0；已发保留原远端事实；绝不写新页root/id/status/contentId/dirty或运行旧callback；identity不同不冒认旧scope busy",
+      "verdict": "PASS_BOUNDED",
+      "existing_witness_verdict": "GREEN",
+      "existing_subtraces": [
+        {
+          "label": "setUser",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "clear",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "same-createInit",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "clear-hook-precedes-throwing-cleanup",
+          "verdict": "PASS_AS_EXECUTED"
+        }
+      ],
+      "independent_reason": "UID/OID ABA、setUser、clear及clear后cleanup抛错均阻旧应用；跨身份新保存本轮通过。 本轮完整39案重跑保持。",
+      "blocking_finding_ids": [],
+      "evidence_ref": "clean-suite-r002/53-tests_quality_s048-lifecycle-save_check.mjs.stdout",
+      "previous_verdict": "PASS",
+      "baseline_semantic_read_reused": true
+    },
+    {
+      "id": "S048-PRECHECK-UNMOUNT",
+      "cr_ids": [
+        "CR-04",
+        "CR-06"
+      ],
+      "oracle": "原token完成退役/归档；未发request=0；已发保留原远端事实；绝不写新页root/id/status/contentId/dirty或运行旧callback；identity不同不冒认旧scope busy",
+      "verdict": "PASS_BOUNDED",
+      "existing_witness_verdict": "GREEN",
+      "existing_subtraces": [],
+      "independent_reason": "实际invalidate后未发送token仍可退役；无HTTP/成功callback。 本轮完整39案重跑保持。",
+      "blocking_finding_ids": [],
+      "evidence_ref": "clean-suite-r002/53-tests_quality_s048-lifecycle-save_check.mjs.stdout",
+      "previous_verdict": "PASS",
+      "baseline_semantic_read_reused": true
+    },
+    {
+      "id": "S048-INFLIGHT-UNMOUNT",
+      "cr_ids": [
+        "CR-04",
+        "CR-06"
+      ],
+      "oracle": "原token完成退役/归档；未发request=0；已发保留原远端事实；绝不写新页root/id/status/contentId/dirty或运行旧callback；identity不同不冒认旧scope busy",
+      "verdict": "PASS_BOUNDED",
+      "existing_witness_verdict": "GREEN",
+      "existing_subtraces": [],
+      "independent_reason": "失活后确定ACK按原token退役，不先伪造unknown、不应用当前画布。 本轮完整39案重跑保持。",
+      "blocking_finding_ids": [],
+      "evidence_ref": "clean-suite-r002/53-tests_quality_s048-lifecycle-save_check.mjs.stdout",
+      "previous_verdict": "PASS",
+      "baseline_semantic_read_reused": true
+    },
+    {
+      "id": "S048-UPDATE-OVERLAP-ORDERS",
+      "cr_ids": [
+        "CR-04",
+        "CR-06"
+      ],
+      "oracle": "前两组pending归零、ack为max seq、dirty与顺序不确定保持、callback=0；第三次无编辑独立成功才能clean/callback",
+      "verdict": "PASS_BOUNDED",
+      "existing_witness_verdict": "GREEN",
+      "existing_subtraces": [
+        {
+          "label": "forward-order-does-not-prove-server-order",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "same-scope-ABA-cohort/uid/old-first",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "same-scope-ABA-cohort/uid/new-first",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "same-scope-ABA-cohort/oid/old-first",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "same-scope-ABA-cohort/oid/new-first",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "same-scope-ABA-cohort/type/old-first",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "same-scope-ABA-cohort/type/new-first",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "same-scope-ABA-cohort/resource/old-first",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "same-scope-ABA-cohort/resource/new-first",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "same-scope-ABA-cohort/copy/old-first",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "same-scope-ABA-cohort/copy/new-first",
+          "verdict": "PASS_AS_EXECUTED"
+        }
+      ],
+      "independent_reason": "同scope真正两update按1→2/2→1都保持dirty/orderUncertain、callback0；第三独立保存可clean。 本轮完整39案重跑保持。",
+      "blocking_finding_ids": [],
+      "evidence_ref": "clean-suite-r002/53-tests_quality_s048-lifecycle-save_check.mjs.stdout",
+      "previous_verdict": "PASS",
+      "baseline_semantic_read_reused": true
+    },
+    {
+      "id": "S048-UNKNOWN-LATE-ACK",
+      "cr_ids": [
+        "CR-04",
+        "CR-06"
+      ],
+      "oracle": "不以普通pending路径清unknown或运行旧callback；原资源事实可记附加ack；同scope重入仍保护；不自动恢复",
+      "verdict": "PASS_BOUNDED",
+      "existing_witness_verdict": "GREEN",
+      "existing_subtraces": [],
+      "independent_reason": "已unknown token迟到ACK不走普通pending成功、不清unknown；后成功与重入保护由UNKNOWN-UPDATE/SCOPE交叉见证。 本轮完整39案重跑保持。",
+      "blocking_finding_ids": [],
+      "evidence_ref": "clean-suite-r002/53-tests_quality_s048-lifecycle-save_check.mjs.stdout",
+      "previous_verdict": "PASS",
+      "baseline_semantic_read_reused": true
+    },
+    {
+      "id": "S048-TOKEN-REPLAY",
+      "cr_ids": [
+        "CR-04"
+      ],
+      "oracle": "不重复ack/绑定/callback，不改变当前业务状态；真实pending其他token不受损",
+      "verdict": "PASS_BOUNDED",
+      "existing_witness_verdict": "GREEN",
+      "existing_subtraces": [],
+      "independent_reason": "伪造seq/epoch/digest/applicationGeneration均拒绝且真实pending不变；重复markSent/settle无业务变化，独立token-boundaries-r001.json补齐。 本轮完整39案重跑保持。",
+      "blocking_finding_ids": [],
+      "evidence_ref": "clean-suite-r002/53-tests_quality_s048-lifecycle-save_check.mjs.stdout",
+      "previous_verdict": "PASS",
+      "baseline_semantic_read_reused": true
+    },
+    {
+      "id": "S048-UNKNOWN-SCOPE",
+      "cr_ids": [
+        "CR-04",
+        "CR-06"
+      ],
+      "oracle": "同来源不能仅createInit清账；另一可识别scope不继承旧busy；旧ACK不能写当前；无法区分同URL新草稿显式保守阻断，不声称跨进程恢复；createInit/clear/generation推进不清原scope unknown，application generation与unknown scope分开。",
+      "verdict": "PASS_BOUNDED",
+      "existing_witness_verdict": "GREEN",
+      "existing_subtraces": [
+        {
+          "label": "pending-create-cannot-be-bypassed-by-pid-edit",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "same-source-inflight-reentry-cannot-create-twice",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B03/{\"axis\":\"uid\",\"order\":\"B_then_A\",\"outcomeA\":\"success\"}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B03/{\"axis\":\"uid\",\"order\":\"B_then_A\",\"outcomeA\":\"unknown\"}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B03/{\"axis\":\"uid\",\"order\":\"A_then_B\",\"outcomeA\":\"success\"}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B03/{\"axis\":\"uid\",\"order\":\"A_then_B\",\"outcomeA\":\"unknown\"}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B03/{\"axis\":\"oid\",\"order\":\"B_then_A\",\"outcomeA\":\"success\"}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B03/{\"axis\":\"oid\",\"order\":\"B_then_A\",\"outcomeA\":\"unknown\"}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B03/{\"axis\":\"oid\",\"order\":\"A_then_B\",\"outcomeA\":\"success\"}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B03/{\"axis\":\"oid\",\"order\":\"A_then_B\",\"outcomeA\":\"unknown\"}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B03/{\"axis\":\"type\",\"order\":\"B_then_A\",\"outcomeA\":\"success\"}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B03/{\"axis\":\"type\",\"order\":\"B_then_A\",\"outcomeA\":\"unknown\"}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B03/{\"axis\":\"type\",\"order\":\"A_then_B\",\"outcomeA\":\"success\"}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B03/{\"axis\":\"type\",\"order\":\"A_then_B\",\"outcomeA\":\"unknown\"}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B03/{\"axis\":\"resource\",\"order\":\"B_then_A\",\"outcomeA\":\"success\"}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B03/{\"axis\":\"resource\",\"order\":\"B_then_A\",\"outcomeA\":\"unknown\"}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B03/{\"axis\":\"resource\",\"order\":\"A_then_B\",\"outcomeA\":\"success\"}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B03/{\"axis\":\"resource\",\"order\":\"A_then_B\",\"outcomeA\":\"unknown\"}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B03/{\"axis\":\"copy\",\"order\":\"B_then_A\",\"outcomeA\":\"success\"}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B03/{\"axis\":\"copy\",\"order\":\"B_then_A\",\"outcomeA\":\"unknown\"}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B03/{\"axis\":\"copy\",\"order\":\"A_then_B\",\"outcomeA\":\"success\"}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B03/{\"axis\":\"copy\",\"order\":\"A_then_B\",\"outcomeA\":\"unknown\"}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "cross-scope-next-independent-save/uid",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "cross-scope-next-independent-save/oid",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "cross-scope-next-independent-save/type",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "cross-scope-next-independent-save/resource",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "cross-scope-next-independent-save/copy",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "same-source-metadata-cannot-create-again/name",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "same-source-metadata-cannot-create-again/pid",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B03-ORIGIN/\"clear\"",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B03-ORIGIN/\"invalidate\"",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B03-ORIGIN/\"uid-aba\"",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B03-ORIGIN/\"other-scope-and-back\"",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B03-ORIGIN/\"reenter-begin\"",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "origin-guard-keeps-real-scope-separate/uid",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "origin-guard-keeps-real-scope-separate/oid",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "origin-guard-keeps-real-scope-separate/type",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "origin-guard-keeps-real-scope-separate/resource",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "origin-guard-keeps-real-scope-separate/copy",
+          "verdict": "PASS_AS_EXECUTED"
+        }
+      ],
+      "independent_reason": "五scope轴×两ACK顺序×A success/unknown20轨通过；旧账本保留、B clean/callback1、A不污染B；pid/name+clear/失活/UID-OID ABA/newEpoch的begin/capture/state与旧ACK不重获资格独立补测10轨通过。",
+      "blocking_finding_ids": [],
+      "evidence_ref": "clean-suite-r002/53-tests_quality_s048-lifecycle-save_check.mjs.stdout",
+      "previous_verdict": "FAIL",
+      "baseline_semantic_read_reused": true
+    },
+    {
+      "id": "S048-LOCAL-THROW",
+      "cr_ids": [
+        "CR-06",
+        "CR-14"
+      ],
+      "oracle": "远端已知success不被本地异常改为unknown；同步本地错误使managed公开Promise reject但terminal.resolve(local=error)；async callback rejection或legacy早resolve后network/local错误由terminal + ElMessage/脱敏console.error一次可观测报告，公开Promise不能日后再reject；无二次settle/callback。",
+      "verdict": "PASS_BOUNDED",
+      "existing_witness_verdict": "GREEN",
+      "existing_subtraces": [
+        {
+          "label": "async-callback",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "snapshot",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "current-capture",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "legacy-early-public/http",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "legacy-early-public/callback",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "ignored-old-wrapper-no-unhandled",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B02/{\"mode\":\"managed\",\"asynchronous\":false,\"faultKind\":\"string\"}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B02/{\"mode\":\"managed\",\"asynchronous\":false,\"faultKind\":\"response-object\"}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B02/{\"mode\":\"managed\",\"asynchronous\":false,\"faultKind\":\"timeout-message\"}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B02/{\"mode\":\"managed\",\"asynchronous\":true,\"faultKind\":\"string\"}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B02/{\"mode\":\"managed\",\"asynchronous\":true,\"faultKind\":\"response-object\"}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B02/{\"mode\":\"managed\",\"asynchronous\":true,\"faultKind\":\"timeout-message\"}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B02/{\"mode\":\"legacy\",\"asynchronous\":false,\"faultKind\":\"string\"}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B02/{\"mode\":\"legacy\",\"asynchronous\":false,\"faultKind\":\"response-object\"}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B02/{\"mode\":\"legacy\",\"asynchronous\":false,\"faultKind\":\"timeout-message\"}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B02/{\"mode\":\"legacy\",\"asynchronous\":true,\"faultKind\":\"string\"}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B02/{\"mode\":\"legacy\",\"asynchronous\":true,\"faultKind\":\"response-object\"}",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "S048-VR-B02/{\"mode\":\"legacy\",\"asynchronous\":true,\"faultKind\":\"timeout-message\"}",
+          "verdict": "PASS_AS_EXECUTED"
+        }
+      ],
+      "independent_reason": "12本地异常的用户提示/脱敏日志恰一次、remote success不反转、同步/异步时序及无unhandled均通过；12已报告request错误去重通过，原Store/回捕获边界保持。",
+      "blocking_finding_ids": [],
+      "evidence_ref": "clean-suite-r002/53-tests_quality_s048-lifecycle-save_check.mjs.stdout",
+      "previous_verdict": "FAIL",
+      "baseline_semantic_read_reused": true
+    },
+    {
+      "id": "S048-SAVE-COMPATIBILITY",
+      "cr_ids": [
+        "CR-14"
+      ],
+      "oracle": "两个旧入口名字/参数及其差异保持：canvasSave managed等待但始终undefined；canvasSaveWithParams managed clean/identity_only/none远端success返回原response，后两者无callback；unknown/阻断undefined；legacy两入口precheck后早返回undefined。callback仅clean且收到原response；terminal始终等真实HTTP及callback异步完成。DTO/API/headers原约束保持。",
+      "verdict": "PASS_BOUNDED",
+      "existing_witness_verdict": "GREEN",
+      "existing_subtraces": [
+        {
+          "label": "canvasSave/managed",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "canvasSave/legacy",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "canvasSaveWithParams/managed",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "canvasSaveWithParams/legacy",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "legacy-name/3/false/false",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "legacy-name/3/false/true",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "legacy-name/3/true/false",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "legacy-name/3/true/true",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "legacy-name/65/false/false",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "legacy-name/65/false/true",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "legacy-name/65/true/false",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "legacy-name/65/true/true",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "real-update-api-transform",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "request-already-reported/managed/precheck/string",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "request-already-reported/managed/precheck/response-object",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "request-already-reported/managed/precheck/timeout-message",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "request-already-reported/managed/http/string",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "request-already-reported/managed/http/response-object",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "request-already-reported/managed/http/timeout-message",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "request-already-reported/legacy/precheck/string",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "request-already-reported/legacy/precheck/response-object",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "request-already-reported/legacy/precheck/timeout-message",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "request-already-reported/legacy/http/string",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "request-already-reported/legacy/http/response-object",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "request-already-reported/legacy/http/timeout-message",
+          "verdict": "PASS_AS_EXECUTED"
+        }
+      ],
+      "independent_reason": "两wrapper×managed/legacy×create/update×clean/edit/none/unknown/precheck共40组独立补测通过；返回值、早返回与callback规则正确。 本轮完整39案重跑保持。",
+      "blocking_finding_ids": [],
+      "evidence_ref": "clean-suite-r002/53-tests_quality_s048-lifecycle-save_check.mjs.stdout",
+      "previous_verdict": "PASS",
+      "baseline_semantic_read_reused": true
+    },
+    {
+      "id": "S048-TOOLBAR-CALLER-EFFECTS",
+      "cr_ids": [
+        "CR-04",
+        "CR-06",
+        "CR-14"
+      ],
+      "oracle": "只有clean执行成功导航/发布/app reload/清dirty；各分支loading引用完整释放；mobile失败不提前reset；预览/外参/联动/跳转/数据集编辑仅clean才原callback",
+      "verdict": "PASS_BOUNDED",
+      "existing_witness_verdict": "GREEN",
+      "existing_subtraces": [
+        {
+          "label": "src/components/dashboard/DbToolbar.vue/managed/clean",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "src/components/dashboard/DbToolbar.vue/managed/identity",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "src/components/dashboard/DbToolbar.vue/managed/none",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "src/components/dashboard/DbToolbar.vue/managed/unknown",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "src/components/dashboard/DbToolbar.vue/managed/publish-reject",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "src/components/dashboard/DbToolbar.vue/legacy/clean",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "src/components/dashboard/DbToolbar.vue/legacy/identity",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "src/components/dashboard/DbToolbar.vue/legacy/none",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "src/components/dashboard/DbToolbar.vue/legacy/unknown",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "src/components/dashboard/DbToolbar.vue/legacy/publish-reject",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "src/components/data-visualization/DvToolbar.vue/managed/clean",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "src/components/data-visualization/DvToolbar.vue/managed/identity",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "src/components/data-visualization/DvToolbar.vue/managed/none",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "src/components/data-visualization/DvToolbar.vue/managed/unknown",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "src/components/data-visualization/DvToolbar.vue/managed/publish-reject",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "src/components/data-visualization/DvToolbar.vue/legacy/clean",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "src/components/data-visualization/DvToolbar.vue/legacy/identity",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "src/components/data-visualization/DvToolbar.vue/legacy/none",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "src/components/data-visualization/DvToolbar.vue/legacy/unknown",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "src/components/data-visualization/DvToolbar.vue/legacy/publish-reject",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "clean-no-publish",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "mobile-failure-preserves-dirty",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "dv-unmount-before-nextTick-releases-lease",
+          "verdict": "PASS_AS_EXECUTED"
+        }
+      ],
+      "independent_reason": "两真实SFC saveResource AST的20发布轨迹、普通保存/mobile/启动前卸载与lease时钟通过；全SFC UI未挂载。 本轮完整39案重跑保持。",
+      "blocking_finding_ids": [],
+      "evidence_ref": "clean-suite-r002/53-tests_quality_s048-lifecycle-save_check.mjs.stdout",
+      "previous_verdict": "PASS",
+      "baseline_semantic_read_reused": true
+    },
+    {
+      "id": "S048-SHARED-FLOW-USED",
+      "cr_ids": [
+        "CR-14"
+      ],
+      "oracle": "检查/网络分类只有一个共同维护点且生产两路径实际调用；managed/legacy差异仍显式保留，无any扩大；canvasSaveWithCompletion、旧两wrapper来自同一执行实例，publicCompletion与terminal不得各发一次HTTP。",
+      "verdict": "PASS_BOUNDED",
+      "existing_witness_verdict": "GREEN",
+      "existing_subtraces": [],
+      "independent_reason": "原共享执行实例与两wrapper真实使用、返回时钟保持；CR04/06原阻断已消除，40组独立公共入口兼容、24本地/caller终态边界通过。",
+      "blocking_finding_ids": [],
+      "evidence_ref": "clean-suite-r002/53-tests_quality_s048-lifecycle-save_check.mjs.stdout",
+      "previous_verdict": "PARTIAL",
+      "baseline_semantic_read_reused": true
+    },
+    {
+      "id": "S048-QUALITY-EXTENSION",
+      "cr_ids": [
+        "CR-14"
+      ],
+      "oracle": "原分母和顺序保持、S048默认到达；任意缺项/子失败可靠非零；冻结case和source lineage绑定",
+      "verdict": "PASS_BOUNDED",
+      "existing_witness_verdict": "GREEN",
+      "existing_subtraces": [
+        {
+          "label": "cleanup-error-continues",
+          "verdict": "PASS_AS_EXECUTED"
+        },
+        {
+          "label": "dependency-evolution-positive-and-negative",
+          "verdict": "PASS_AS_EXECUTED"
+        }
+      ],
+      "independent_reason": "原52完整前缀、53到达、ID/顺序/替换拒绝、child非零、未知import、cleanup故障、40旧owner+7shape+9演进负控均独立复验。 本轮完整39案重跑保持。",
+      "blocking_finding_ids": [],
+      "evidence_ref": "clean-suite-r002/53-tests_quality_s048-lifecycle-save_check.mjs.stdout",
+      "previous_verdict": "PASS",
+      "baseline_semantic_read_reused": true
+    }
+  ],
+  "finding_dispositions": [
+    {
+      "id": "S048-VR-B01",
+      "status": "resolved_supported",
+      "original_finding_valid": true,
+      "ordinary_extra_fields_forbidden": false,
+      "proof": "公共类型前置检查；原按钮拒绝/合法ordinary兼容；20独立B01轨迹，原witness覆盖20非法+4兼容"
+    },
+    {
+      "id": "S048-VR-B02",
+      "status": "resolved_supported",
+      "original_finding_valid": true,
+      "proof": "local/request来源明确；12独立local恰一次+12request不双报；远端success、退役、时序保持"
+    },
+    {
+      "id": "S048-VR-B03",
+      "status": "resolved_supported",
+      "original_finding_valid": true,
+      "proof": "scope重叠集合和当前target/ACK投影隔离；独立20交错与10来源组合，原witness同scope两顺序/ABA/第三保存保护保持"
+    },
+    {
+      "id": "S048-VR-B03-ORIGIN",
+      "status": "resolved_supported",
+      "original_finding_valid": true,
+      "proof": "begin/capture/state统一resolveScope；改pid+clear/失活/ABA/newEpoch保留pending/unknown来源；旧ACK不能恢复应用资格"
+    }
+  ],
+  "blocking_findings": [],
+  "nonblocking_findings": [
+    {
+      "id": "S048-VR-N01",
+      "status": "historical_claim_ceiling_preserved_current_classification_improved",
+      "meaning": "不把历史所有RED升级为可信业务反例；新显式入口/终态与结构/未分类断言分开"
+    },
+    {
+      "id": "S048-VR-N02",
+      "status": "corrected_projection_supported",
+      "meaning": "新BDD/root输入准确保留ordinary额外字段兼容；旧过宽投影不再当authority"
+    }
+  ],
+  "cr_decisions": [
+    {
+      "id": "CR-01",
+      "verdict": "PASS_BOUNDED",
+      "closed_by_validator": false
+    },
+    {
+      "id": "CR-02",
+      "verdict": "PASS_BOUNDED",
+      "closed_by_validator": false
+    },
+    {
+      "id": "CR-03",
+      "verdict": "PASS_BOUNDED",
+      "closed_by_validator": false
+    },
+    {
+      "id": "CR-04",
+      "verdict": "PASS_BOUNDED",
+      "closed_by_validator": false
+    },
+    {
+      "id": "CR-06",
+      "verdict": "PASS_BOUNDED",
+      "closed_by_validator": false
+    },
+    {
+      "id": "CR-14",
+      "verdict": "PASS_BOUNDED",
+      "closed_by_validator": false
+    }
+  ],
+  "qac_decisions": {
+    "QAC-02": {
+      "supported_for_close_under_original_definition": true,
+      "reason": "真实Pinia/raw历史发布组件接纳、合法普通配置一次确认与受管拒绝均独立通过；无另加浏览器义务",
+      "actual_state_closed_by_validator": false
+    },
+    "QAC-03": {
+      "supported_for_close": false,
+      "contribution": "当前保存结算/应用/unknown模块部分通过",
+      "remaining": "S053真实保存→离开→重开及集成/持久化"
+    },
+    "QAC-06": {
+      "supported_for_close": false,
+      "contribution": "保存共有规则真实收敛及兼容通过",
+      "remaining": "S049/S050粘贴协调、重建与异步其他责任"
+    },
+    "QAC-08": {
+      "supported_for_goal_final_close": false,
+      "contribution": "默认/归档53、原52/40owner/7shape/9演进、负控、类型与cleanup增量独立通过",
+      "remaining": "S053最终全Goal覆盖与环境矩阵对账"
+    }
+  },
+  "final_state_binding_validated": false,
+  "future_gate_verdict": null,
+  "closed_cr_ids": [],
+  "claim_ceiling": "真实Vue/Pinia、原SFC片段/AST、实际API wrapper到request seam的S048有界独立通过；不代表浏览器持久化/真实权限/数据库/完整Goal或未来状态绑定"
+}

@@ -24,7 +24,17 @@ const { curComponent, canvasViewInfo, mobileInPc, batchOptStatus } = storeToRefs
 const { t } = useI18n()
 const pictureView = computed(() => canvasViewInfo.value[curComponent.value?.id] as ChartObj)
 const filterCopyMvp = useChartFilterCopyMvp(pictureView)
-const { visible, enabled, permission, copyReason, pasteReason, status, diagnostic } = filterCopyMvp
+const {
+  visible,
+  enabled,
+  permission,
+  copyReason,
+  pasteReason,
+  status,
+  diagnostic,
+  diagnosticOpen,
+  setDiagnosticOpen
+} = filterCopyMvp
 </script>
 
 <template>
@@ -96,9 +106,13 @@ const { visible, enabled, permission, copyReason, pasteReason, status, diagnosti
       <p v-if="status" role="status" data-testid="chart-filter-copy-status">
         {{ t('chart.filter_copy_mvp.' + status) }}
       </p>
-      <details v-if="enabled" data-testid="chart-filter-copy-diagnostic">
+      <details
+        v-if="enabled"
+        data-testid="chart-filter-copy-diagnostic"
+        @toggle="setDiagnosticOpen"
+      >
         <summary>{{ t('chart.filter_copy_mvp.diagnostic') }}</summary>
-        <pre>{{ diagnostic }}</pre>
+        <pre v-if="diagnosticOpen">{{ diagnostic }}</pre>
       </details>
     </section>
   </div>

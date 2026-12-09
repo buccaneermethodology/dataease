@@ -1,0 +1,7 @@
+Lane Task Card: Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/test-runner-package-r001/card.json
+Card SHA-256: b0467850cafdc3a2bda07a4cb5bca22488c9b8a2581d3b91a326630ad2b8e86c
+Verify: python3 .codex/skills/sge-governed-checkpoints/scripts/lane_task_card.py validate Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/test-runner-package-r001/card.json --repo . --expected-card-sha256 b0467850cafdc3a2bda07a4cb5bca22488c9b8a2581d3b91a326630ad2b8e86c
+Lane: builder | Session: DE-EXEC-S049 | Role: builder
+Mode: delta
+Working directory: .
+Execute: 先复验card和test-runner-r001-admission，action=builder、target=repo://dataease/SP-007/S049/test-harness/runner。按test-runner-interface-r001及冻结design-r003/cases-r004实现8路径runner/inventory/check-runner/replay/create-replay/README及旧c2桥/README，另独立输出；主check/registry/Store loader/types和资源3文件只读，与两Builder直接协调可兼容接口。保留旧56指纹/maintenance/extension_r001 hash、52前缀和S048第53项argv/顺序、无参validateInventory返回57；显式{version:s049-v1}选extension_r002，新默认54按实际验证。未知schema/重复path/遗漏/child非零/signal/timeout/缺依赖负控可靠。现行c2桥直接调资源c2-current全包避免history递归，原50→现行86映射/版本明示；historical-r003只绑定冻结原件与归档旧源码，缺输入明确失败，不改历史证据。重放补全实际ignored输入/父cases/物化器/测试源码、依赖来源和相对路径，保旧输入。新Python检查在-O不得静默成功，禁止安装/服务/业务库/Git、改src/冻结oracle/旧S048断言。真实733主入口尚在实现，缺loader/入口为execution_error，先做可独立manifest/子进程/重放检查，再接入实际主入口，不能伪造全GREEN。交真实diff、命令/负控/干净重放/源SHA/候选清单/handoff至test-runner-builder-output-r001，交主整合和独立RED核对，不授生产准入或关闭状态。

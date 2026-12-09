@@ -1,0 +1,89 @@
+{
+  "schema_version": "de_quality_s051_caller_repair_cases_v1",
+  "task_id": "SP007-S051-BUILDER-REPAIR-r001",
+  "obligation_ids": [
+    "CR-15",
+    "QAC-07"
+  ],
+  "basis": {
+    "original_frozen_cases": {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/cases-r003.json",
+      "sha256": "4db8b1d9d865729813518285a996e085b3773603b3f8a7124c37ed8ab2a58f0a"
+    },
+    "independent_finding": {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/validation-r001/findings-r001.json",
+      "sha256": "7ed3123c47699b8fa43faf3914ce294ddc41636058ed3c8b4d3d42695052d09e"
+    },
+    "finding_id": "S051-V1-B01"
+  },
+  "scope_kind": "既有展开求值策略补齐实际调用方，无新增权限/产品语义/原义务分母",
+  "callers": [
+    {
+      "path": "core/core-frontend/src/views/chart/components/editor/index.vue",
+      "status_before": "已接入，保持原r003全部轨迹"
+    },
+    {
+      "path": "core/core-frontend/src/custom-component/picture-group/Attr.vue",
+      "status_before": "无条件details/pre，见独立可信1/1反例",
+      "before": {
+        "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/repair-before-r001/files/core/core-frontend/src/custom-component/picture-group/Attr.vue",
+        "sha256": "f270e42f10a25a84dfe1858596e583385793b2b69397fe1447547599246da9c5"
+      }
+    }
+  ],
+  "fixture": "沿原S051 C01完整4096x8/extra和原SHA；受控1000ms；DEV=true/flag=true/有效会话/三权限allow/字段已就绪",
+  "cases": [
+    {
+      "id": "S051-PG-CLOSED-RESPONSE",
+      "maps_to": [
+        "S051-C01",
+        "S051-C05"
+      ],
+      "input": "真实Attr模板与实际hook绑定挂载，details closed；begin pending后reset计数，接纳大response并Vue drain，再推进1000ms",
+      "oracle": {
+        "observation_read_clone": 0,
+        "diagnostic_serialize": 0,
+        "response_capture_clone": 1,
+        "pre_present": false
+      },
+      "positive": "窗口后显式public getter仍能读取相同完整响应，此次显式读取另计，不能关闭采集或返回空诊断达标"
+    },
+    {
+      "id": "S051-PG-OPEN-REFRESH-REOPEN",
+      "maps_to": [
+        "S051-C02",
+        "S051-C05"
+      ],
+      "input": "同真实Attr先open当前v、open接纳下一response、close后接纳新response、reopen、稳定close/reopen",
+      "oracle": "首次open1/1；open新revision1/1且内容新鲜；closed新response0/0且必要capture1；reopen当前revision1/1；稳定重开0/0；显式diagnostic getter契约保留"
+    },
+    {
+      "id": "S051-PG-OWNERSHIP-CLEANUP",
+      "maps_to": [
+        "S051-C09"
+      ],
+      "input": "真实Attr模板/hook挂载、有效clip、展开/收起后卸载",
+      "oracle": "hook interval/timeout/订阅/cache释放，原资源会话与合法clipboard所有权保持，finally全局descriptor/temp/module/Pinia清理可观测"
+    },
+    {
+      "id": "S051-TWO-CALLERS-ACTUAL-BINDINGS",
+      "maps_to": [
+        "S051-C02",
+        "S051-C10"
+      ],
+      "input": "核当前恰两个真实hook caller及各自模板/实际open/toggle/diagnostic绑定，追加断开图片组gate或toggle的独立负控",
+      "oracle": "两个真实模板均可运行；测试必须读取实际源和绑定；断开实际gate/toggle受目标绑定/计数断言拒绝；不可只手工提供正确别名而跳过实际组件脚本接线"
+    }
+  ],
+  "preservation": [
+    "原r003/C01整体/12族/旧203记录身份（202不同id）与48旧轨迹保持",
+    "新轨迹与原结果记录分别计数；原24/11/7不变",
+    "非浏览器/生产性能/真实权限声明"
+  ],
+  "write_exclusions": [
+    "r001-r003所有Design/Cases/旧source-trace/probe及独立报告",
+    "原候选/原replay/原root58+733证据",
+    "原测试expected及所有写域外源码"
+  ],
+  "validation": "修复后同真实Attr反例0/0与初轮独立1/1同身份；独立Delta及真实最终绑定后才能关闭"
+}

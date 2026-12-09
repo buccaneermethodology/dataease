@@ -1,3 +1,8 @@
+import {
+  createFilterPasteCleanupScope,
+  mergeFilterPasteCleanupReports,
+  type CleanupScope
+} from '@/custom-component/filter-copy/mvp-filter-paste-cleanup'
 import { isFilterPasteInteractionAllowed } from './filter-paste-interaction'
 import { hexColorToRGBA, hexToRgba, measureText, parseJson } from '../../util'
 import {
@@ -1133,83 +1138,95 @@ const dimensionSliderFilter = ({
 // 统一适配缩略轴触摸事件，并在鼠标移出画布时结束拖动
 export const installG2SliderAdapter = (chart: G2Chart) => {
   const boundTargets = new WeakSet<object>()
-  let activeSlider: { onDragEnd: () => void } | undefined
-  let dragCanvas: Element | undefined
+  const cleanup = createFilterPasteCleanupScope()
+  const drags: CleanupScope[] = []
+  let activeDrag: CleanupScope | undefined
+  let disposed = false
+  let targetSequence = 0
   const endMouseDrag = () => {
-    const slider = activeSlider
-    activeSlider = undefined
-    document.removeEventListener('pointermove', onMouseMove, true)
-    document.removeEventListener('pointerup', endMouseDrag, true)
-    document.removeEventListener('pointercancel', endMouseDrag, true)
-    dragCanvas?.removeEventListener('pointerleave', endMouseDrag)
-    dragCanvas = undefined
-    // 复用 AntV Slider 的松手处理，移除其移动监听，鼠标返回后须重新按下
-    slider?.onDragEnd()
+    const drag = activeDrag
+    activeDrag = undefined
+    drag?.dispose()
   }
-  const onMouseMove = (event: PointerEvent) => {
-    if (!dragCanvas || event.pointerType !== 'mouse') {
-      return
+  const beginMouseDrag = (slider, canvasElement: Element) => {
+    endMouseDrag()
+    const drag = createFilterPasteCleanupScope()
+    drags.push(drag)
+    activeDrag = drag
+    const end = () => {
+      if (activeDrag === drag) endMouseDrag()
     }
-    const { left, right, top, bottom } = dragCanvas.getBoundingClientRect()
-    // 捕获阶段先结束拖动，避免底层读取画布外的 offset 坐标后跳变；边界坐标为 0 时也停止
-    if (
-      event.clientX <= left ||
-      event.clientX >= right ||
-      event.clientY <= top ||
-      event.clientY >= bottom
-    ) {
-      endMouseDrag()
+    const move = (event: PointerEvent) => {
+      if (disposed || activeDrag !== drag || event.pointerType !== 'mouse') return
+      const { left, right, top, bottom } = canvasElement.getBoundingClientRect()
+      if (
+        event.clientX <= left ||
+        event.clientX >= right ||
+        event.clientY <= top ||
+        event.clientY >= bottom
+      )
+        end()
     }
+    drag.add('slider:pointermove-off', () =>
+      document.removeEventListener('pointermove', move, true)
+    )
+    drag.add('slider:pointerup-off', () => document.removeEventListener('pointerup', end, true))
+    drag.add('slider:pointercancel-off', () =>
+      document.removeEventListener('pointercancel', end, true)
+    )
+    drag.add('slider:pointerleave-off', () =>
+      canvasElement.removeEventListener('pointerleave', end)
+    )
+    drag.add('slider:drag-end', () => slider.onDragEnd())
+    document.addEventListener('pointermove', move, true)
+    document.addEventListener('pointerup', end, true)
+    document.addEventListener('pointercancel', end, true)
+    canvasElement.addEventListener('pointerleave', end)
   }
   const bindSliders = () => {
+    if (disposed) return
     const { canvas } = chart.getContext()
     const sliders = Array.from(canvas?.document?.getElementsByClassName?.('slider') || []) as any[]
     sliders.forEach(slider => {
-      const dragTargets = ['slider-handle', 'slider-selection', 'slider-brush-area'].flatMap(
-        className => Array.from(slider.getElementsByClassName?.(className) || []) as any[]
+      const targets = ['slider-handle', 'slider-selection', 'slider-brush-area'].flatMap(
+        name => Array.from(slider.getElementsByClassName?.(name) || []) as any[]
       )
-      dragTargets.forEach(target => {
-        if (boundTargets.has(target)) {
-          return
-        }
+      targets.forEach(target => {
+        if (boundTargets.has(target)) return
         boundTargets.add(target)
-        target.addEventListener(
-          'pointerdown',
-          event => {
-            if (event.pointerType === 'mouse' && typeof slider.onDragEnd === 'function') {
-              endMouseDrag()
-              const canvasElement = chart.getContext().canvas?.getContextService()?.getDomElement()
-              if (canvasElement instanceof Element) {
-                activeSlider = slider
-                dragCanvas = canvasElement
-                document.addEventListener('pointermove', onMouseMove, true)
-                document.addEventListener('pointerup', endMouseDrag, true)
-                document.addEventListener('pointercancel', endMouseDrag, true)
-                // 不使用捕获，避免 SVG 子图元的离开事件提前结束拖动
-                dragCanvas.addEventListener('pointerleave', endMouseDrag)
-              }
-            }
-            if (event.pointerType !== 'touch') {
-              return
-            }
-            // G2 转换后的 pointerdown 仍保留 TouchEvent，需在 Slider 读取坐标前转换为 Touch
+        const down = event => {
+          if (disposed) return
+          if (event.pointerType === 'mouse' && typeof slider.onDragEnd === 'function') {
+            const element = chart.getContext().canvas?.getContextService()?.getDomElement()
+            if (element instanceof Element) beginMouseDrag(slider, element)
+          }
+          if (event.pointerType === 'touch') {
             const touch = event.nativeEvent?.touches?.[0] || event.nativeEvent?.changedTouches?.[0]
-            if (!touch) {
-              return
-            }
-            event.nativeEvent = touch
-          },
-          { capture: true }
+            if (touch) event.nativeEvent = touch
+          }
+        }
+        cleanup.add(`slider:pointerdown-off:${++targetSequence}`, () =>
+          target.removeEventListener('pointerdown', down, true)
         )
+        target.addEventListener('pointerdown', down, { capture: true })
       })
     })
   }
+  cleanup.add('slider:after-render-off', () => chart.off(ChartEvent.AFTER_RENDER, bindSliders))
   chart.on(ChartEvent.AFTER_RENDER, bindSliders)
   bindSliders()
-  return () => {
-    endMouseDrag()
-    chart.off(ChartEvent.AFTER_RENDER, bindSliders)
-  }
+  const report = () =>
+    mergeFilterPasteCleanupReports([cleanup.report(), ...drags.map(drag => drag.report())])
+  return Object.assign(
+    () => {
+      disposed = true
+      endMouseDrag()
+      cleanup.dispose()
+      drags.forEach(drag => drag.dispose())
+      return report()
+    },
+    { cleanupReport: report }
+  )
 }
 
 // 分类维度缩略轴统一入口：按离散维度域过滤，避免 G2 默认比例过滤导致标签和数据错位

@@ -47,7 +47,7 @@ import { getPanelAllLinkageInfo, saveLinkage } from '@/api/visualization/linkage
 import { queryVisualizationJumpInfo } from '@/api/visualization/linkJump'
 import {
   canvasSave,
-  canvasSaveWithParams,
+  canvasSaveWithCompletion,
   checkCanvasChangePre,
   findAllViewsId,
   initCanvasData
@@ -277,12 +277,15 @@ const saveResource = (checkParams?) => {
     })
     const loadingKey = permissionStore.getCurrentPath
     // 保存 + 发布合并为一次 loading：先占一个引用，保证两次请求之间计数不归零
-    if (checkParams.withPublish) {
-      tryShowLoading(loadingKey)
+    let released = false
+    const releaseOnce = () => {
+      if (released) return
+      released = true
+      if (checkParams.withPublish) tryHideLoading(loadingKey)
     }
+    if (checkParams.withPublish) tryShowLoading(loadingKey)
     try {
-      canvasSaveWithParams(checkParams, async () => {
-        snapshotStore.resetStyleChangeTimes()
+      const execution = canvasSaveWithCompletion(checkParams, async () => {
         if (!embeddedStore.baseUrl) {
           // 改用 router.replace 保留原位替换语义并同步路由状态，确保数据集编辑后返回当前仪表板
           try {
@@ -311,18 +314,16 @@ const saveResource = (checkParams?) => {
           )
         }
         if (checkParams.withPublish) {
-          publishStatusChange(checkParams.status).finally(() => {
-            tryHideLoading(loadingKey)
-          })
+          await publishStatusChange(checkParams.status)
         } else {
           ElMessage.success(t('commons.save_success'))
         }
       })
-    } catch (e) {
-      console.error(e)
-      if (checkParams.withPublish) {
-        tryHideLoading(loadingKey)
-      }
+      execution.publicCompletion.catch(() => undefined)
+      void execution.terminal.then(releaseOnce)
+    } catch {
+      console.error('canvas_save_start_failed')
+      releaseOnce()
     }
   }
 }

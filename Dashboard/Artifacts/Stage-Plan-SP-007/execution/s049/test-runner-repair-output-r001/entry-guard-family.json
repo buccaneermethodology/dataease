@@ -1,0 +1,84 @@
+{
+  "paths_checked": 8,
+  "module_guard_count": 2,
+  "shared_helper": "isDirectExecution",
+  "files": [
+    {
+      "path": "core/core-frontend/tests/quality/inventory-r001.json",
+      "sha256": "0b594f6be12d555780819a0d82eb08d707fffb9167416606d2adda1ca3e555e1",
+      "sites": [],
+      "kind": "非可导入执行模块"
+    },
+    {
+      "path": "core/core-frontend/tests/quality/run.mjs",
+      "sha256": "061c8fbf8ee5b3cd6733cbfffa5f11a2b3a1ca64679c5cede2cbaf1499d8dbbd",
+      "sites": [
+        {
+          "line": 87,
+          "text": "export function isDirectExecution(moduleUrl, argv = process.argv) {"
+        },
+        {
+          "line": 91,
+          "text": "    return realpathSync(entry) === fileURLToPath(moduleUrl)"
+        },
+        {
+          "line": 195,
+          "text": "if (isDirectExecution(import.meta.url)) {"
+        }
+      ],
+      "kind": "可导入模块且复用安全helper"
+    },
+    {
+      "path": "core/core-frontend/tests/quality/check-runner.mjs",
+      "sha256": "d1ba86804e9a09f368eed8eed2ee83fea3cbb8af6e729fed414129d44c33e4e0",
+      "sites": [
+        {
+          "line": 356,
+          "text": "if (isDirectExecution(import.meta.url)) {"
+        }
+      ],
+      "kind": "可导入模块且复用安全helper"
+    },
+    {
+      "path": "core/core-frontend/tests/quality/replay-inputs-r001.json",
+      "sha256": "4cd522500da75b56385cc810aca0f7600f2715e5475ecbd2340468a0839112de",
+      "sites": [],
+      "kind": "非可导入执行模块"
+    },
+    {
+      "path": "core/core-frontend/tests/quality/create-replay.py",
+      "sha256": "374371b862186f0281052a524d91f4b0ce165cff04832fb24619b52861e1f360",
+      "sites": [
+        {
+          "line": 107,
+          "text": "if __name__ == '__main__':"
+        }
+      ],
+      "kind": "标准Python入口"
+    },
+    {
+      "path": "core/core-frontend/tests/quality/README.md",
+      "sha256": "9a15d5c66ecbbeb73530b6d5cf41b79651122a008fe57840096bfa2b4e8ffe30",
+      "sites": [
+        {
+          "line": 74,
+          "text": "`run.mjs` 导出 `isDirectExecution(moduleUrl, argv)`，两个可导入 runner 模块复用该入口判断。标准输入 `-`、eval 的空入口和不存在的调用者路径均作为导入处理，普通文件及符号链接直接执行保留原 CLI 行为。`check-runner.mjs` 实际从两个 cwd 使用 stdin、eval 与文件包装器导入两个模块，共 12 种组合。每次观测导出可用、唯一导入标记、0 次临时目录创建和 0 次子进程调用，并核对隔离临时目录无新增文件。文件/符号链接 CLI 的真实维护组执行另见本轮修复交接证据。"
+        }
+      ],
+      "kind": "非可导入执行模块"
+    },
+    {
+      "path": "core/core-frontend/tests/c2-refresh-disposal/check.mjs",
+      "sha256": "ccf39045b08b1b3e61f2e7150343b988eb5786155b3888bcb61144df031a459c",
+      "sites": [],
+      "kind": "CLI-only，无模块导出"
+    },
+    {
+      "path": "core/core-frontend/tests/c2-refresh-disposal/README.md",
+      "sha256": "fe99efdeef7bdb550c94b18cb0514bbeab6a31e3fa5f5c0ded5572f758e75fe9",
+      "sites": [],
+      "kind": "非可导入执行模块"
+    }
+  ],
+  "external_owner_hint": "主check同型位置已发送主Builder，未修改该文件"
+}

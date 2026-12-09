@@ -1,0 +1,17 @@
+# S049普通地图刷新三个窗口集中修复
+
+原生产作者r007已交付停写。完整实现独立Validation已扫完22生产路径与两套测试diff，确认唯一当前合同阻断S049-IMPL-r001-F01。root直接核两普通map callback/cleanup并接受，map-refresh-cases-r001.json冻结35个补充身份及必要控制，原18独立观察和r007733/147通过均保持。原CR05/07、QAC04/08同family修复，无新CR或延期能力接入。
+
+本卡只允许ChartComponentG2Plot.vue、当前tests/filter-copy-mvp-maps/check.mjs和新production-map-refresh-repair-output-r001写入。新formal oracle Builder独占两个G2纯runner及其支持目录，本lane全部只读。原14S049测试、六旧入口中其它5个、所有原JSON/fixture/旧output/Skill/状态全部只读。若实际必须其它生产helper路径，先列具体依赖/调用方与最小兼容策略给root匹配补域，不先编辑。
+
+按独立完整review及其F01三窗口处理实际renderChart入口的地图代次、L7 mapL7Timer与L7Plot mapTimer、callback进入及每次await返回的资格；跨G2/另一地图library后继也失活旧map。handle.dispose且组件仍mounted、unmount两入口都有效。晚到结果不得赋myChart、不得通知后继callback/resetLoading，真实晚到新资源必须沿既有有限cleanup/report处理，保持SDK一次/partial_unknown，空结果能结算。
+
+真实L7Wrapper可能不同wrapper共享同Scene，已退役Scene还可被晚到wrapper引用。用既有public getScene/SDK身份及原owner信息判断实际所有权，保留健康当前Scene、后继实例和原正常刷新/resize。不能一概按wrapper再destroy底层Scene，不能用删除旧callback或返回空mock求绿。沿现有CleanupScope/retirement复用可用逻辑，优先局部清晰实现，不新增通用资源平台。任何新增内部类型区分调度、已进入draw、待返回、失活与释放/unknown，公共API/事件/持久化保持。
+
+受影响maps维护入口补三个窗口的35补充身份与正常/共享Scene/空返回/跨library/旧metadata/故障控制，原317记录/具名assert/fixture动作全部保持，补充结果分列且失败影响实际exit。尽量直接复用原load真实SFC/handler与具名SDK seam，在原测试加显式gate/只读观察端口，避免复制整套harness或新未引用工具。原独立findings JSON含探针完整可重建来源，可用作RED复用与驱动线索，actual不能生成expected。新维护回归对固定r007反例与新r008修复分别运行，execution error/合同错不当可信RED。冻结map-refresh-cases-r001.json只读，不改原733/147或历史fixture。
+
+先复验card/admission及r0072334源、原maps写前字节，保全所有当前自有代码与其它任务Skill修改。形成完整r0082334生产归档/manifest/fingerprint、r007→r008最小diff、原S049基线→r008完整生产diff、维护maps写前→后最小diff和精确test snapshot，原r007与旧tests archive保持。若单路径变更造成2334之外source变化必须明确，不自行带其它工作。
+
+验证用固定基础003bba＋新r008＋lifecycle最终r009(928bd3...)＋旧六入口最终r001(c7487...)＋本maps精确snapshot。正式G2两runner正在另一lane，使用其旧冻结版本做本lane输入并保留当前原件不覆盖。跑原maps317+补充、其它受影响旧renderer/G2/component入口与原S049受影响资源/采用轨迹，root最后正常54入口会统一消费正式oracle与当前source，不默认重复完整733。原SDK/DOM seam/SourceAST/真实浏览器证据层分列，实际API/driver退出/来源/fixture/前后读集/finally清理完整。
+
+交五件handoff/results/baseline-bindings/candidate-files/finding-dispositions及上述完整源码/测试archive、最小/完整diff、原317断言保留及35补充映射、RED/GREEN/实际故障与报告证据、最终bindings/readback，全部后停写。当前只声明修复候选，独立窄Delta和最终状态绑定由root继续。原24CR/11QAC/七Session、10/24及QAC02关闭集合保持。

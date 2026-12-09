@@ -1,0 +1,110 @@
+--- fresh-runtime-tools/prepare-r002.py
++++ fresh-runtime-tools/prepare-r003.py
+@@ -134,56 +134,33 @@
+ def main():
+     os.umask(0o077)
+     started = datetime.datetime.now(datetime.timezone.utc).isoformat()
+-    check(ROOT.is_dir() and not ROOT.is_symlink() and (ROOT.stat().st_mode & 0o777)==0o700, 'OWNED_RUNTIME_ROOT_REQUIRED')
+-    prior_owner=json.loads((ROOT/'ownership.json').read_text())
+-    check(prior_owner.get('task')=='DE-S02-F01/DE-EXEC-S038' and prior_owner.get('target_schema')==TARGET and prior_owner.get('source_schema')==SOURCE and prior_owner.get('schema_created') is False, 'OWNED_PRE_SCHEMA_RECOVERY_REFUSED')
+-    check(digest(ROOT/'source.sql')=='61abb5f6d42a37b05c525c7dc891b2d4826c45352a0eb20e6ef5ae99e96989d7', 'FAILED_DUMP_SNAPSHOT_DRIFT')
+-    check(digest(ROOT/'home/opt/dataease3.0/config/application.yml')=='e9ddaa8f79579f6fbc88129fcdc52406559a424ab03ede9ac3cd8d71dbd8180e', 'PRIVATE_CONFIG_DRIFT')
+-    check(scalar("SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name='" + TARGET + "'") == '0', 'SCHEMA_ALREADY_EXISTS')
+-    check(scalar('SELECT @@port') == '3307', 'SOURCE_PORT_MISMATCH')
+-    check(len(table_list(SOURCE)) == 72, 'SOURCE_TABLE_COUNT_DRIFT')
+-    for sql in ["SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='dataeasev3' AND engine<>'InnoDB'",
+-                "SELECT COUNT(*) FROM information_schema.views WHERE table_schema='dataeasev3'",
+-                "SELECT COUNT(*) FROM information_schema.triggers WHERE trigger_schema='dataeasev3'",
+-                'SELECT COUNT(*) FROM core_datasource_task', 'SELECT COUNT(*) FROM core_export_task',
+-                "SELECT COUNT(*) FROM core_sys_startup_job WHERE status='ready'"]:
+-        check(scalar(sql, SOURCE) == '0', 'SOURCE_PREFLIGHT_DRIFT')
+-    owner=prior_owner
++    check(ROOT.is_dir() and not ROOT.is_symlink() and (ROOT.stat().st_mode & 0o777)==0o700, 'OWNED_IMPORTED_ROOT_REQUIRED')
++    owner=json.loads((ROOT/'ownership.json').read_text())
++    check(owner.get('task')=='DE-S02-F01/DE-EXEC-S038' and owner.get('target_schema')==TARGET and owner.get('source_schema')==SOURCE and owner.get('schema_created') is True, 'OWNED_IMPORTED_RECOVERY_REFUSED')
++    check(scalar("SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name='"+TARGET+"'")== '1', 'OWNED_CLONE_SCHEMA_MISSING')
++    check(scalar('SELECT @@port')=='3307', 'PORT_MISMATCH')
++    dump_file=ROOT/'source-r002.sql'
++    check(digest(dump_file)==owner.get('dump_sha256'), 'DUMP_OWNERSHIP_DIGEST_MISMATCH')
+     config_file=ROOT/'home/opt/dataease3.0/config/application.yml'
++    check(digest(config_file)=='e9ddaa8f79579f6fbc88129fcdc52406559a424ab03ede9ac3cd8d71dbd8180e', 'CONFIG_IDENTITY_DRIFT')
+     for path in ROOT.rglob('*'):
+         check(not path.is_symlink() and path.resolve().is_relative_to(ROOT.resolve()), 'PRIVATE_PATH_ESCAPE')
+-    dump_args = [DUMP, DEFAULTS, '--single-transaction', '--skip-lock-tables', '--skip-add-locks',
+-                 '--skip-extended-insert', '--hex-blob', '--set-gtid-purged=OFF', '--no-tablespaces', '--skip-dump-date']
+-    before_ddl = subprocess.run(dump_args + ['--no-data', '--skip-comments', SOURCE], capture_output=True, timeout=60)
+-    check(before_ddl.returncode == 0, 'SOURCE_DDL_CAPTURE_FAILED')
+-    dump_file = ROOT / 'source-r002.sql'
+-    with dump_file.open('xb') as output:
+-        dumped = subprocess.run(dump_args + [SOURCE], stdout=output, stderr=subprocess.PIPE, timeout=60)
+-    check(dumped.returncode == 0, 'DUMP_FAILED')
+-    after_ddl = subprocess.run(dump_args + ['--no-data', '--skip-comments', SOURCE], capture_output=True, timeout=60)
+-    check(after_ddl.returncode == 0 and before_ddl.stdout == after_ddl.stdout, 'SOURCE_DDL_DRIFT')
+-    sql_text = dump_file.read_text()
+-    check(not re.search(r'(?im)^\s*(?:/\*!\d+\s+)?(?:CREATE\s+(?:DATABASE|VIEW|TRIGGER)\b|USE\s+)', sql_text), 'DUMP_REDIRECTION_REFUSED')
+-    check(not re.search(r'(?im)^\s*(?:INSERT\s+INTO|REPLACE\s+INTO|CREATE\s+TABLE|DROP\s+TABLE\s+IF\s+EXISTS|ALTER\s+TABLE)\s+`[^`]+`\.', sql_text), 'DUMP_QUALIFIED_TARGET_REFUSED')
+-    counts = {name: 0 for name in re.findall(r'(?m)^CREATE TABLE `([^`]+)`', sql_text)}
+-    for name in re.findall(r'(?m)^INSERT INTO `([^`]+)` VALUES ', sql_text):
+-        check(name in counts, 'DUMP_INSERT_WITHOUT_TABLE')
+-        counts[name] += 1
+-    check(len(counts) == 72, 'DUMP_TABLE_COUNT_MISMATCH')
+-    created = mysql('SHOW CREATE DATABASE `' + SOURCE + '`').strip().split('\t', 1)[1]
+-    check('CREATE DATABASE `' + SOURCE + '`' in created, 'SOURCE_CREATE_IDENTITY_UNKNOWN')
+-    created = created.replace('CREATE DATABASE `' + SOURCE + '`', 'CREATE DATABASE `' + TARGET + '`', 1)
+-    mysql(created)
+-    owner['schema_created'] = True
+-    owner['dump_sha256'] = digest(dump_file)
+-    (ROOT / 'ownership.json').write_text(json.dumps(owner, indent=2) + '\n')
+-    with dump_file.open('rb') as input_file:
+-        imported = subprocess.run([MYSQL, DEFAULTS, '--database=' + TARGET], stdin=input_file,
+-                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60)
+-    if imported.returncode:
+-        (ROOT / 'import-error.log').write_bytes(imported.stderr)
+-        raise RuntimeError('CLONE_IMPORT_FAILED_PRIVATE_LOG')
+-    check(table_list(TARGET) == sorted(counts), 'CLONE_TABLE_LIST_MISMATCH')
++    sql_text=dump_file.read_text()
++    check(not re.search(r'(?im)^\s*(?:/\*!\d+\s+)?(?:CREATE\s+(?:DATABASE|VIEW|TRIGGER)\b|USE\s+)',sql_text),'DUMP_REDIRECTION_REFUSED')
++    counts={name:0 for name in re.findall(r'(?m)^CREATE TABLE `([^`]+)`',sql_text)}
++    for name in re.findall(r'(?m)^INSERT INTO `([^`]+)` VALUES ',sql_text):
++        check(name in counts,'DUMP_INSERT_WITHOUT_TABLE')
++        counts[name]+=1
++    check(len(counts)==72,'DUMP_TABLE_COUNT_MISMATCH')
++    schema_cmd=[DUMP,DEFAULTS,'--no-data','--skip-comments','--skip-dump-date','--hex-blob','--set-gtid-purged=OFF','--no-tablespaces',SOURCE]
++    current=subprocess.run(schema_cmd,capture_output=True,text=True,timeout=60)
++    check(current.returncode==0,'SOURCE_SCHEMA_READ_FAILED')
++    pattern=r'(?ms)^CREATE TABLE `([^`]+)`(.*?);\n'
++    current_defs=dict(re.findall(pattern,current.stdout))
++    dump_defs=dict(re.findall(pattern,sql_text))
++    check(len(current_defs)==72 and current_defs==dump_defs,'SOURCE_SCHEMA_CURRENT_DIFFERS_FROM_DUMP')
++    (ROOT/'schema-current-ddl.sql').write_text(current.stdout)
++    check(sorted(table_list(TARGET)) == sorted(counts), 'CLONE_TABLE_LIST_MISMATCH')
+     for name, count in counts.items():
+         check(scalar('SELECT COUNT(*) FROM `' + name + '`', TARGET) == str(count), 'CLONE_ROW_COUNT_MISMATCH')
+     check(scalar('SELECT COUNT(*) FROM core_dataset_table_field WHERE dataset_group_id=1312472054565572608', TARGET) == '19', 'FIXTURE_FIELD_COUNT_MISMATCH')
+@@ -237,7 +214,7 @@
+     result = {'started_at':started,'ended_at':datetime.datetime.now(datetime.timezone.utc).isoformat(),
+         'root':str(ROOT),'source_schema':SOURCE,'target_schema':TARGET,'schema_created':True,
+         'dump_sha256':digest(dump_file),'dump_table_rows':counts,'table_counts_equal':True,
+-        'source_ddl_before_after_equal':True,'protected_table_hashes_before_after_equal':True,
++        'source_ddl_before_after_equal':None,'source_current_ddl_matches_frozen_dump':True,'ddl_evidence_limit':'r002 before/after equality guard executed but raw snapshots not persisted; r003 binds current source CREATE definitions to frozen dump instead, no historical reconstruction','protected_table_hashes_before_after_equal':True,
+         'protected_table_hashes':before_hashes,'fixture_fields':19,'fixture_table_id':'7520739241744142336',
+         'metadata_delta':{'deleted_sources':['985188400292302848','1308230587517112320'],
+             'deleted_engine':'1307768503922724864','deleted_demo_marker':'985188400292302848',
+@@ -246,7 +223,7 @@
+         'private_modes':{'root':'0700','config':'0600','dump':'0600','substitule':'0600'},
+         'application_started':False,'read_model_verification':'NEXT_STEP_BEFORE_START',
+         'watchdog_simulation':'separate evidence','claim':'仅新schema准备；未读写原元库/服务，未启动Spring，真实连接身份待正常重建后验证'}
+-    (EVIDENCE / 'SymbolicFreshPreparation-r002.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
++    (EVIDENCE / 'SymbolicFreshPreparation-r003.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
+     print(json.dumps({'prepared':True,'table_count':len(counts),'metadata_delta_rowcounts':[2,1,1],
+                       'commit_state':commit_state,'app_started':False},ensure_ascii=False))
+ 
+@@ -256,7 +233,7 @@
+         main()
+     except BaseException as error:
+         if ROOT.exists():
+-            (ROOT / 'prepare-failure-r002.json').write_text(json.dumps({'type':type(error).__name__,
++            (ROOT / 'prepare-failure-r003.json').write_text(json.dumps({'type':type(error).__name__,
+                 'reason':str(error) if isinstance(error,RuntimeError) else 'DETAILS_REDACTED',
+                 'at':datetime.datetime.now(datetime.timezone.utc).isoformat()},indent=2)+'\n')
+         print(json.dumps({'prepared':False,'reason':str(error) if isinstance(error,RuntimeError) else 'DETAILS_REDACTED'},ensure_ascii=False))

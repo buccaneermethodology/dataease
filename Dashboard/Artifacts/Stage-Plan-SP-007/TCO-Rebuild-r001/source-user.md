@@ -1,0 +1,3 @@
+[$build-tco-coverage](/Users/xiaomei/Documents/projects/dataease/.codex/skills/build-tco-coverage/SKILL.md) 请基于最新的 KYM 建立一稿新的 TCO，要求围绕每个Target Profile组织，每个TP下包含多个M，每个M下的内容要详细展开，包括TSP的更详细的阐述，其中Scope展开的方式是增加 一个分支刻画整个M的流程图，再增加一个 IPO 分支（Input、Process、Output），其中process子分支下 把流程图里的主要业务逻辑按照步骤详细展开 ，仍然尽量用大白话描述，复杂的分支建议给一个具体的实例，目标：让人读完TCO后，就可以清晰每个M的功能和主要逻辑，最后输出tco markdown和html版本，html是逐层展开的树形结构，可以筛选查看，注意确保html里的链接在外部浏览器也能打开，打开链接后里面的文字不能是乱码
+可以参考这个tco的示例：[TCO 树形稿](/Users/xiaomei/Documents/projects/icf_aibspm/docs/tco/r001/tco.html)\
+[$dashboard-governance](/Users/xiaomei/.codex/skills/dashboard-governance/SKILL.md) [$sge-governed-checkpoints](/Users/xiaomei/.codex/skills/sge-governed-checkpoints/SKILL.md)

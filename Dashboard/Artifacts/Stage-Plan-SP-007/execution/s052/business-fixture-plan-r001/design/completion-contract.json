@@ -1,0 +1,279 @@
+{
+  "schema_version": "s052_business_fixture_source_design_v1",
+  "status": "candidate_design_only_pending_independent_pre_review",
+  "at_UTC": "2026-11-27 12:23:19 UTC",
+  "source_goal": "DE-QUALITY-001",
+  "session": "DE-EXEC-S052",
+  "authority": "business-fixture-plan-r001/scope.md与原PRIVATE-H2/三个冻结oracle；本件不替代原分母",
+  "preserve": {
+    "CR": 24,
+    "QAC": 11,
+    "Sessions": 7,
+    "closed_CR": "20/24",
+    "original_business_scenarios": 56,
+    "CSV": {
+      "rows": 30,
+      "columns": 19,
+      "sha256": "abc8bed0862129d58724bcefff2563862e48d1ea057365ae8d5d2c853e64472b"
+    },
+    "thresholds": {
+      "200": {
+        "rows": 14,
+        "sum": "6761"
+      },
+      "500": {
+        "rows": 8,
+        "sum": "5093"
+      }
+    },
+    "CR22": "open",
+    "S052": "doing",
+    "S053": "todo"
+  },
+  "frozen_oracle_refs": [
+    {
+      "id": "OBS-NUMERIC-GAUGE",
+      "pointer": "/scenarios/26",
+      "expected_sha256": "5e1d3dc62d81f4383b7191807d951a6e2d3fe20d5da386155b325e0d0874ce56",
+      "action_contract_sha256": "c5d7072391c44364a51c1181a3e686b8ed14f8d329540690bad1c0d487b8fb21",
+      "binding_policy": "历史ID只作来源；实际E2E须显式owned fixture instance及ID/字段映射，不对原历史ID直接写；条件值/方向/轴顺序/语义不改",
+      "source_ref": {
+        "path": "Dashboard/Artifacts/DT_DM-478391 【2026年8月】仪表盘-功能优化合集/S02-F01/MVP-20261027/runtime-state-tools/observe-numeric-gauge-r001.js",
+        "sha256": "b1875a6f61db91ab5c353b902585a9cd77d26ec7bdba30848947edd838f092af",
+        "serialization": "raw_bytes",
+        "runtime_dependency": false
+      }
+    },
+    {
+      "id": "OBS-PASTE-HISTORY",
+      "pointer": "/scenarios/28",
+      "expected_sha256": "f6b12b822f17c03e79bd23b98ae8e33453c18549348ea48f530d182126b660e3",
+      "action_contract_sha256": "dbc3921416426938d39ddfe7e6988c56fa2fd3478032ca4a41c1c58065ce7fd0",
+      "binding_policy": "历史ID只作来源；实际E2E须显式owned fixture instance及ID/字段映射，不对原历史ID直接写；条件值/方向/轴顺序/语义不改",
+      "source_ref": {
+        "path": "Dashboard/Artifacts/DT_DM-478391 【2026年8月】仪表盘-功能优化合集/S02-F01/MVP-20261027/runtime-state-tools/observe-paste-history-r001.js",
+        "sha256": "7e98cf5028d617c0c5a78599f53c083d09ec7a72ac640ba53b76f80eb30bda20",
+        "serialization": "raw_bytes",
+        "runtime_dependency": false
+      }
+    },
+    {
+      "id": "OBS-SAVE-FAILURE",
+      "pointer": "/scenarios/44",
+      "expected_sha256": "307ab1eaf7ca13fc12690302d2f67459bd3b0db1932df4e1fd224569dd7969c4",
+      "action_contract_sha256": "6fd20a0510b0a5911b97ff2ec3f79d2d64e0b4f4258c27ef03dae9d149c6ce53",
+      "binding_policy": "历史ID只作来源；实际E2E须显式owned fixture instance及ID/字段映射，不对原历史ID直接写；条件值/方向/轴顺序/语义不改",
+      "source_ref": {
+        "path": "Dashboard/Artifacts/DT_DM-478391 【2026年8月】仪表盘-功能优化合集/S02-F01/MVP-20261027/runtime-state-tools/observe-save-failure-r002.js",
+        "sha256": "4c77654cd03a6dfc7a776844507cf251d0c177bac856ff60f588eb02e917c07f",
+        "serialization": "raw_bytes",
+        "runtime_dependency": false
+      }
+    }
+  ],
+  "normative_rebinding": "仅原binding_policy允许的本实例opaque resource/component/chart/dataset/field ID映射。原expected与action_contract字节摘要不改；条件方向/值/axis/enum顺序/default/null/完整树不重写；non_normative_provenance禁止runtime消费。",
+  "steps": [
+    {
+      "id": "S0",
+      "phase": "admission_and_identity",
+      "route": "现有私有origin；沿已审真实auth/storageState与新context bootstrap",
+      "action": "独立R2身份通过后，root另发fixture_setup精确卡。绑定seed SHA、源/环境/binding、任务命名前缀和全部允许写域。",
+      "stop": "无真实FI或owner证据，不上传、不创建。",
+      "source": "frontend-identity/identity.spec.mjs 原ownedVite/guardedContext/bootstrap/realLogin"
+    },
+    {
+      "id": "S1",
+      "phase": "fixture_setup",
+      "route": "正常菜单数据源；代码入口 #/data/datasource?opt=create",
+      "selectors": [
+        "EditorDatasource向导内 .ds-type-list .db-card，按common.local_excel可见文本唯一匹配",
+        "向导下一步按钮（common.next）",
+        "新建 .excel-detail input[type=file][accept='.xls,.xlsx,.csv']，count=1后setInputFiles原CSV"
+      ],
+      "action": "选LOCAL/Excel，不选ExcelRemote/插件。按原CSV上传；检查sheet勾选和19列，名称使用任务前缀。",
+      "API": "POST /api/datasource/uploadFile：真实multipart file，type=''，editType来自新建form，id由组件id||0。",
+      "readback": "ExcelFileData/sheets/tableName/fields、30行/19列、文件归属；上传仅预解析，未等于引擎入库。",
+      "source": "datasource/index.vue:669；form/index.vue:257/296；ExcelDetail.vue:390/580/609"
+    },
+    {
+      "id": "S2",
+      "phase": "fixture_setup",
+      "route": "同Excel向导保存，正常命名/目录dialog",
+      "selectors": [
+        "当前可见命名dialog的名称input与dataset.confirm按钮，先唯一性确认"
+      ],
+      "action": "真实saveExcelDs选择checked sheets，选中19列；组件清data/jsonArray，再Base64(JSON.stringify(sheets))，新建分支删除id并取真实pid。",
+      "API": "POST /api/datasource/save；只消费UI产生的完整shape，不由本设计拼DTO。",
+      "readback": "保存真实新dsId字符串、任务名、type Excel；getTables/preview核实际deTableName及30行，至少sum(amount)语义先验满足原6761/5093；失败不改CSV。",
+      "source": "ExcelDetail.vue:226–350；datasource/CreatDsGroup.vue正常保存；api/datasource.ts"
+    },
+    {
+      "id": "S3",
+      "phase": "fixture_setup",
+      "route": "新数据源正常“创建数据集”入口 → /dataset-form?datasourceId=<actual>&tableName=<actual>",
+      "selectors": [
+        "表目录 .list-item_primary[title='<actual tableName>']",
+        "原生DatasetUnion拖放区（当前DOM唯一后freeze locator）",
+        ".de-dataset-form 顶部data_set.save及命名dialog dataset.confirm"
+      ],
+      "action": "拖真实表到空union画布，保持19个checked fields；由正常getTableField/组件guid/setGuid产生table/field身份。保存新dataset。",
+      "API": "POST /api/datasource/getTables {datasourceId}; /api/datasetData/tableField真实datasourceId/id/info/tableName/isCross/type；/api/datasetTree/create由UI生成nodeType/name/orgRoot/pid/union/allFields/isCross。mode/type等仅若实际UI发送才记录，不补猜。",
+      "readback": "datasetTree/get与details、datasetField/listByDatasetGroup、chart/listByDQ交叉核19列；wire originName可能Base64，按当前CalculateFields正常解码链分别保存wire/语义映射，ID不转JS number。",
+      "source": "datasource/index.vue:146；dataset/form/index.vue:711/1441；DatasetUnion.vue:886；CreatDsGroup.vue:259–290；api/dataset.ts:81/94/193/214/274；api/chart.ts:53"
+    },
+    {
+      "id": "S4",
+      "phase": "fixture_setup",
+      "route": "正常 #/dashboard?opt=create；后续编辑URL由正常UI与服务器真实resourceId产生",
+      "selectors": [
+        "DbToolbar“图表”ComponentGroup",
+        "[data-id='UserView&gauge'] 或 [data-id='UserView&bubble-map']（仅匹配所需目标类型）",
+        ".dataset-select中的DatasetSelect按任务dataset名选择",
+        "#enlarge-inner-shape-<actualComponentId>；业务选择当前正常点击，不page.evaluate改Store"
+      ],
+      "action": "各场景自有resource/context。正常组件创建source/target，记录componentId与chartId关系，不假定相同。gauge仅一个SUM(amount)指标轴；bubble-map区域维度province与SUM(amount)，通过正常UI选中国区域；源图/History合法类型未绑定则停。",
+      "API": "真实chart/listByDQ/getData，正常setup保存调用saveCanvas或updateCanvas；只捕获正常请求来源，不自行生成canvas DTO。",
+      "readback": "回读同resource、同chart/type/tableId/轴顺序/summary与完整customFilter。三场景setup各自账本，先服务器last_saved再清零business计数。",
+      "source": "router/index.ts:52；dashboard/index.vue:279；DbToolbar.vue:610；UserViewGroup.vue:140–177；editor/index.vue:3785；gauge.ts:60；bubble-map.ts:50"
+    },
+    {
+      "id": "S5",
+      "phase": "fixture_setup",
+      "route": "选中图表→编辑器“结果过滤”→正常FilterTree dialog",
+      "selectors": [
+        ".tree-btn_secondary 或 .tree-btn（当前选图/结果过滤范围唯一）",
+        ".filter-tree-cont .logic-left .fir，选择AND",
+        "根 .logic-right-add > .operand-btn 选auth.add_condition/auth.add_relationship",
+        ".filed input[placeholder='<auth.select_filter_fields>'] 和弹出 .dimension li 按amount/shop原名选择",
+        "数值input[inputmode=decimal]；原enum checkbox逐六店；dialog chart.confirm"
+      ],
+      "action": "UI产生完整AND根：第一叶amount logic/gt/200或500；第二项OR关系内一叶shop enum六店原序。默认/null/dynamicTimeSetting/field/type/subTree均取本次原生提交与服务器读回，禁止手注树。",
+      "API": "正常 /chartData/getData customFilter与field目录；枚举由当前正常enum API加载（source FilterFiled），不得mock成功。",
+      "readback": "200→14行合6761，500→8行合5093及原gauge series约束；缺字段/非数值/空geo/不完整树为setup_failure。",
+      "source": "FilterTree.vue:35/82；RowAuth.vue:198–249/375；AuthTree.vue:100–154；FilterFiled.vue:459–600"
+    },
+    {
+      "id": "S6",
+      "phase": "business_handoff",
+      "route": "冻结baseline后，按原/scenarios/26、28、44分别另准入执行",
+      "selectors": [
+        "getByTestId('chart-filter-copy')",
+        "getByTestId('chart-filter-paste')",
+        "当前覆盖dialog确定",
+        "getByTestId('chart-filter-copy-diagnostic').locator('pre')",
+        "保存按钮；历史undo .left-area .opt-area .toolbar-hover-icon第一项与redo .opt-icon-redo"
+      ],
+      "action": "诊断只读采样，不作为Store写入口。gauge 1/1、history0、save-failure1/0及发送前abort/800ms原规定全保留。恢复与正常UI离开拒草稿/重开，按原完整树比较。",
+      "stop": "本Design不实现或执行此步；未独立冻结本次fixture与正常shape，不进入业务。",
+      "source": "editor/index.vue:3436–3506；DbToolbar.vue:580/597/754；冻结3源+action_contract"
+    }
+  ],
+  "owned_fixture_projection": {
+    "fields": [
+      "fixture_instance_id",
+      "source_environment_and_binding_ref",
+      "actor_uid_oid_and_origin_without_secrets",
+      "seed_ref",
+      "dsId",
+      "deTableName",
+      "datasetId",
+      "19 originName→actual fieldId/dataeaseName/deType/summary及wire/decoded来源",
+      "each scenario resourceId/componentId/chartId/type/axis/source500/target200及last_saved完整树",
+      "UI route/normal request source and setup_write_ledger"
+    ],
+    "ID_policy": "只取本次正常UI和真实回读；Long保留字符串/原wire，不从旧179/752/f_...造ID，不page.evaluate改Store。unsafe numeric identity先Unknown。"
+  },
+  "compatibility_plan": {
+    "selected_minimal_candidate": "复用现有identity.spec同ownedVite worker/标准Playwright fixture与同一环境，不复制createServer/Java/browser manager；最薄扩展现spec的原3业务family及惰性setup adapter，原FI01/FI02保持原语义。是否同文件组织须源码独立review，不预签。",
+    "current_incompatibility": "当前guardedContext mutationPath无条件拒绝CSV/dataset/canvas写，且spec整体import会注册FI测试；不能直接import另造worker或偷偷全局放行。",
+    "future_delta": "现guard默认identity模式逐字节等价；仅未来fixture_setup显式phase+owned IDs/seed准入开放具体请求。业务按scenario精确save/abort政策。所有其它origin/业务写/transport/page失败继续失败；save-failure原受控abort单独按冻结oracle取证，不能借此豁免一般网络错误。",
+    "no_new_infrastructure": true,
+    "no_new_browser_scenario": true
+  },
+  "phase_write_policy": {
+    "identity": "当前两案原deny mutation不变",
+    "fixture_setup": "首次只正常UI上传一份原CSV、一个新Excel ds、一个dataset、一个新私有canvas及一对原生source/target图。只允许正常UI对应uploadFile、datasource/save、datasetTree/create、必要saveCanvas/updateCanvas及已核正常目录/query；任何额外mutation/快照写须先显式源和阶段绑定，不给/api/*或POST全放行。",
+    "business": "每场景新计数窗口/资源；gauge updateCanvas尝试1成功1；history0；save-failure尝试1、route发送前abort1、HTTP成功0、不重试。setup保存不可藏进business，也不可反向吞business额外save。",
+    "readback": "findById当前wrapper默认source=main；MAIN_EDIT可能恢复快照写库，不能用于伪只读last_saved。按真实正常主表读回/场景source绑定，baseline缺失先失败。",
+    "cleanup": "场景UI恢复按原oracle；owner环境回收另账，不补产品save，不删失败raw/DB/state。"
+  },
+  "assets": {
+    "required_for_original_save_failure": {
+      "reason": "bubble-map仍是原type前置；getGeoJsonFile会把失败静默转空FeatureCollection，空图不得算基础设施通过",
+      "public_source": "mapFiles/156/156.json",
+      "sha256": "99adfeded5223848bbe37a0a12f8023e11ee12161c7800521c27db42fdeac275",
+      "bytes": 582522,
+      "minimum_proposed_target": "<approved ownedBackendRoot>/data/map-origin/156/156.json",
+      "normal_route": "GET /api/map/156/156.json → backend /de2api/map/156/156.json，DeMvcConfig先data/map覆盖后data/map-origin",
+      "source_facts": "Dockerfile COPY mapFiles到map-origin；公开GeoJSON35 features、Polygon/MultiPolygon且含江苏/浙江/广东。StaticResourceConstants从dataease.path.data派生。",
+      "permission": "仅后续精确fixture资产准备卡可复制此公开文件，绑定SHA/0700/0600和新私有目标；本轮不复制、不运行installer/Docker，不链接或读取旧用户data/XPack。实际UI若请求其它area文件必须新列精确公开源，不能整库搬运。",
+      "actual_runtime": "Unknown；本lane未读取当前准备环境。无HTTP200/非空geometry/渲染即not_ready，不能换type或mockgeo。"
+    },
+    "images": "本三oracle没有新增Picture前置；不补造图片场景。若正常UI引用主题/图片资源缺失，只记录具体本地URL与主仓静态公开源候选，另最小准入，不读真实用户静态目录或专有资源。"
+  },
+  "first_bounded_observation": {
+    "entry": "本设计独立预审、最薄源码差异独立核与精确操作卡之后；R2真实身份与owner须先独立核。",
+    "limit": "一次新任务CSV→ds→dataset→一资源两图的fixture_setup；单次上传/创建，不自动重试、不执行copy/paste/业务save。首次目标为已知gauge，map前置单列。",
+    "capture": "DOM候选唯一性、上传/sheets类型与19列、真实ID/字段目录、正常完整安全DTO、native200/500完整树、setup保存和主表回读、6761/5093查询。只白名单业务fixture字段，不记录header/body中的认证/秘密或完整错误。",
+    "stop": "任一未知不能确认、菜单/权限/闭包失败、上传后提取失败、mapping非唯一、统计/树/归属不符、非自有origin或额外写立即停止，保留失败；不猜shape或Store补状态。",
+    "next": "先交本次只读来源/正常shape/映射与setup账本独立冻结，再分别准入原3业务oracle；这是fixture准备观察，不新增产品场景。"
+  },
+  "unknowns": [
+    {
+      "id": "U1",
+      "unknown": "R2真实身份与正常社区动态菜单是否可用",
+      "first_observation": "另准入后先消费FI01/FI02独立实际结论；打开正常菜单/路线，缺菜单或被拒立即停止，不注入router/Store。",
+      "impact": "未就绪前禁止上传或业务对象创建。"
+    },
+    {
+      "id": "U2",
+      "unknown": "Element Plus实际locale、dialog定位唯一性、虚拟表drag/drop可靠性",
+      "first_observation": "只在当前page读取公开DOM名称/count/可见性，候选定位必须count=1后才动作；失败保留界面阶段，无nth兜底/强制click/临时测试属性。",
+      "impact": "选择器均为源码候选，不是实测通过。"
+    },
+    {
+      "id": "U3",
+      "unknown": "上传推断字段类型、引擎提取、真实19列映射与正常完整DTO",
+      "first_observation": "捕获本次正常UI upload/save/tableField/create及目录/preview；类型缺失或数值不符即setup_failure。",
+      "impact": "不能由上传200或文档DTO样例补成功，不复用旧ID。"
+    },
+    {
+      "id": "U4",
+      "unknown": "source图/History目标的具体合法类型、完整轴配置及场景实例基线",
+      "first_observation": "从冻结source与本次UI合法图表回读绑定；gauge目标必须gauge，save-failure目标必须bubble-map。History动作前last_saved动态绑定；未核类型/闭包先停。",
+      "impact": "不从initial_business_views或通用200/500模板构造。"
+    },
+    {
+      "id": "U5",
+      "unknown": "UI提交树与服务器序列化的完整defaults/null/顺序实际形状",
+      "first_observation": "同时保留原UI请求customFilter、正常目录/读回完整树；只按已审ID映射重绑，结构不同不自行补null/删字段/排序enum。",
+      "impact": "需要正常shape独立冻结后才能API重放或产品比较。"
+    },
+    {
+      "id": "U6",
+      "unknown": "私有环境的地图/静态资源是否齐备、懒加载/渲染是否引出外部请求",
+      "first_observation": "未读取当前准备环境；未来map响应必须本任务origin HTTP200且FeatureCollection非空，与已绑定公开源及实际渲染关联。404/空fallback/外部连接均停止。",
+      "impact": "bubble-map不可用就not_ready，不换type/伪图。"
+    },
+    {
+      "id": "U7",
+      "unknown": "现身份fixture与业务网络策略的源码兼容",
+      "first_observation": "先独立review最薄同worker扩展diff及phase-allow列表；原FI调用仍默认deny mutation，setup开放只绑定本实例的确切请求。",
+      "impact": "本设计不预签当前4源可直接跑业务。"
+    },
+    {
+      "id": "U8",
+      "unknown": "实际三场景、恢复、Java raw与全资源边界",
+      "first_observation": "每条按原oracle独立资源与保存分账；最终EOF/清理另按原合同取证，缺失保留Unknown。",
+      "impact": "本片不运行，不关闭CR/Goal，不借standalone Java结论代验caller。"
+    }
+  ],
+  "forbidden": [
+    "本轮任何prepare/runtime/browser/network/DB/secret读取或源修改",
+    "读XPack实现/复制专有或用户资源",
+    "生产/依赖/基础设施重建",
+    "伪造ID、手注Store/DTO/tree或mock成功",
+    "改变原3oracle/56映射/保存分账/进入S053/关闭CR或Goal"
+  ],
+  "claim_ceiling": "只读源码补全的最小业务fixture设计候选；实际身份/UI shape/导入/渲染与三oracle仍未验证。"
+}

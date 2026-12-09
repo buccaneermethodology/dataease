@@ -1,0 +1,85 @@
+--- a/core/core-frontend/src/custom-component/filter-copy/mvp-filter-paste-coordinator.ts
++++ b/core/core-frontend/src/custom-component/filter-copy/mvp-filter-paste-coordinator.ts
+@@ -19,6 +19,8 @@
+   readonly steps: readonly PreparedPasteStep[]
+   readonly isCurrentRoot: () => boolean
+ }
++
++export type ResidualOwnDocumentState = 'none' | 'changed' | 'unobservable'
+ 
+ export type PasteAdoptionOutcome =
+   | { phase: 'prepared'; package: PreparedPastePackage }
+@@ -210,6 +212,7 @@
+       succeeded: true,
+       restored: false,
+       documentChanged: false,
++      residualOwnDocumentState: 'none' as ResidualOwnDocumentState,
+       currentRoot: prepared.isCurrentRoot(),
+       errors: [] as unknown[]
+     }
+@@ -263,6 +266,26 @@
+     finishDescriptors()
+     errors.push(...descriptorErrors)
+     if (descriptorErrors.length) residualSlots.push('property-observer')
++    // 补偿过程改变过文档，与终态仍残留本次自有编辑是两个独立事实。
++    let residualOwnDocumentState: ResidualOwnDocumentState = 'none'
++    for (const entry of journal) {
++      if (!entry.persistent || entry.externalWrite || !prepared.isCurrentRoot()) continue
++      try {
++        if (
++          !same(read(entry), entry.before) ||
++          (!entry.refValue &&
++            Object.prototype.hasOwnProperty.call(entry.target, entry.key) !== entry.existed)
++        ) {
++          residualOwnDocumentState = 'changed'
++          if (!residualSlots.includes(entry.id)) residualSlots.push(entry.id)
++        }
++      } catch (error) {
++        // 同root且无该键外写记录，读失败仍保留未知残余及原异常。
++        errors.push(error)
++        if (residualOwnDocumentState === 'none') residualOwnDocumentState = 'unobservable'
++        if (!residualSlots.includes(entry.id)) residualSlots.push(entry.id)
++      }
++    }
+     const restored = residualSlots.length === 0 && !guard.aborted()
+     return {
+       outcome: restored
+@@ -271,6 +294,7 @@
+       succeeded: false,
+       restored,
+       documentChanged,
++      residualOwnDocumentState,
+       currentRoot: prepared.isCurrentRoot(),
+       errors
+     }
+--- a/core/core-frontend/src/custom-component/filter-copy/query-single-select-session.ts
++++ b/core/core-frontend/src/custom-component/filter-copy/query-single-select-session.ts
+@@ -1,5 +1,6 @@
+ import CryptoJS from 'crypto-js/crypto-js'
+ import { prepareQuerySingleSelectCarrier } from './query-single-select-carrier'
++import type { ResidualOwnDocumentState } from './mvp-filter-paste-coordinator'
+ 
+ import type { CanvasSaveActivation, CanvasSaveTuple } from '../../utils/canvasSaveActivation'
+ 
+@@ -706,6 +707,7 @@
+         succeeded: boolean
+         restored: boolean
+         documentChanged: boolean
++        residualOwnDocumentState: ResidualOwnDocumentState
+         currentRoot: boolean
+       }
+     ) {
+@@ -752,10 +754,10 @@
+           !result.succeeded &&
+           sameOwner &&
+           result.currentRoot &&
+-          result.documentChanged &&
+-          (saveChanged || edit.ownDelta === 0)
++          ((saveChanged && result.documentChanged) ||
++            (edit.ownDelta === 0 && result.residualOwnDocumentState !== 'none'))
+         ) {
+-          // 保存已观察临时文档时，补偿形成一次新的当前文档编辑。
++          // 保存观察后的补偿属于新编辑，未登记的自有残余也须保持dirty。
+           markDocumentEdited()
+         }
+         return {

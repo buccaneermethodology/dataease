@@ -1,0 +1,25 @@
+# S049生产实现中的事实核查与内部选择
+
+## 同步watcher顺序的真实反证
+
+生产Builder的core-selfcheck-r001直接bundle真实Vue与coordinator/cleanup，当前85393b1b协调器遇到较早注册watcher在一次setter栈内next→other→next时，只观察最终next/old。实际断言restored得到true、预期false，进程exit1。原件及source绑定保存在production-output-r001，slice-r001亦保留该协调器。此为已运行的模块级反例，尚未通过完整wrapper验证。
+
+因此，原G-WRITE若只用较晚注册的sync watch，不能证明已记录该ABA。后续实现须有生产可用的实际写入见证。不能凭DEV onTrigger、最终值相同或测试代理补出真实记录。
+
+## 局部descriptor观察的实施选择
+
+root基于原设计与原用户要求授权Builder继续评估/实施同步adopting期间的局部descriptor观察。原设计明确准备不写canonical，补偿按键保存缺键/own undefined及旧值引用。原用户没有指定采用中间每个属性descriptor恒为data descriptor。临时descriptor作为内部实现选择，须由实际调用链与独立验证证明兼容，不能只凭纯JS探针升级为已解决。
+
+实现须保持原prototype、enumerable、原get/set与throw语义，finally恢复原descriptor/own-key和真实最终值。现有可配置data键可在采用期间观察，缺键临近本step安装，前向复核是否已有外部值/存在性变化。Ref.value继续通过原prototype setter和dep，Pinia顶层通过公开$state定位真实写点。保存兼容性沿canvasUtils实际JSON脱离入口验证，不以直接live accessor输入captureSave的拒绝模拟正常保存。
+
+Builder的descriptor-probe-r002纯JS对照exit0说明有限事实。可配置data键可捕获ABA并恢复descriptor；缺键安装期间hasOwn会短时由false变true；non-configurable writable无法透明截获。前者仍须实际Pinia、Ref和完整wrapper证明。后两者需按实际调用方/持久化来源核查，不能默认任意JS descriptor均为正常产品输入，也不能有实际支持反证时擅自增加拒绝边界。
+
+该选择维持原局部journal、公共request结果、Store/event和持久化结构范围，没有新设用户审批或第四轮架构审查。生产及测试候选仍待独立Validation，原CR/QAC/分母和未验义务保持。
+
+## 通知快照选择的复核
+
+root曾提出退订后仍执行快照callback的兼容疑点。实际复读design-r001的订阅family和原NOTIFY-SNAPSHOT case，已有明确冻结规则。搜索当前所有生产调用方，只有useChartFilterCopyMvp的两处订阅回调增加局部changed ref，未发现该选择造成资源操作的反证。保持原冻结快照规则及原expected，后续独立验证核本次通知有界、新增下轮、移除按本次快照处理。该结论有界于当前实际调用方。
+
+## 尚待核实
+
+实际descriptor实现及写域、normal/after-effect/同键与未来键外部写、两种watcher注册顺序、异常读写及finally恢复、Pinia action before/after、保存两种ACK顺序、资源与报告后续责任仍待候选和测试。该记录只提供有来源的实施选择，当前关闭集合仍为10/24及QAC02。

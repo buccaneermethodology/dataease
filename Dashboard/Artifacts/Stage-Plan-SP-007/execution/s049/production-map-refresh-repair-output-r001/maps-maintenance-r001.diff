@@ -1,0 +1,483 @@
+--- a/core/core-frontend/tests/filter-copy-mvp-maps/check.mjs
++++ b/core/core-frontend/tests/filter-copy-mvp-maps/check.mjs
+@@ -161,6 +161,29 @@
+   let armed = false
+   let releaseDraw
+   let drawOptions
++  let nextDrawGate
++  let nextTimerHeld = false
++  const heldTimers = []
++  const drawCalls = []
++  const diagnosticRejections = []
++  const observeDiagnosticRejection = error => {
++    if (options.throwDiagnostics && error?.message === 'fixture:diagnostic-failed') diagnosticRejections.push(error)
++    else throw error
++  }
++  if (options.refreshControls) process.on('unhandledRejection', observeDiagnosticRejection)
++  const controlledSetTimeout = (callback, delay) => {
++    if (options.refreshControls && nextTimerHeld && delay === 500) {
++      nextTimerHeld = false
++      const timer = { callback, cancelled: false }
++      heldTimers.push(timer)
++      return timer
++    }
++    return setTimeout(callback, delay >= 10000 ? 80 : delay >= 300 ? 0 : delay)
++  }
++  const controlledClearTimeout = timer => {
++    if (heldTimers.includes(timer)) timer.cancelled = true
++    else clearTimeout(timer)
++  }
+   class Node {
+     constructor(tag = 'div', text = '') {
+       this.tag = tag
+@@ -225,7 +248,7 @@
+       return 360
+     }
+     getBoundingClientRect() {
+-      return { width: 640, height: 360, x: 0, y: 0 }
++      return { width: options.emptySize ? 0 : 640, height: options.emptySize ? 0 : 360, x: 0, y: 0 }
+     }
+     querySelector(selector) {
+       return (
+@@ -456,10 +479,28 @@
+   function moduleAt(filename) {
+     if (cache.has(filename)) return cache.get(filename)
+     const source = snapshots.get(filename) ?? require('node:fs').readFileSync(filename, 'utf8')
+-    const contents = filename.endsWith('.vue')
++    let contents = filename.endsWith('.vue')
+       ? compileScript(parse(source).descriptor, { id: 'renderer-witness', inlineTemplate: true })
+           .content
+       : source
++    if (options.refreshControls && filename.endsWith('ChartComponentG2Plot.vue')) {
++      const ast = ts.createSourceFile(filename, contents, ts.ScriptTarget.Latest, true)
++      const calls = []
++      const visit = node => {
++        if (ts.isCallExpression(node) && node.expression.getText(ast) === '__expose') calls.push(node)
++        ts.forEachChild(node, visit)
++      }
++      visit(ast)
++      assert.equal(calls.length, 1, 'REFRESH_READ_ONLY_EXPOSE_ANCHOR')
++      const fields = calls[0].arguments[0]
++      assert.ok(ts.isObjectLiteralExpression(fields))
++      const offset = fields.getStart(ast) + 1
++      const observation = `
++__mapRefreshWitness: () => myChart,
++__mapRefreshCleanupErrors: instance => typeof mapOwnerCleanup === 'undefined' ? [] : mapOwnerCleanup.get(mapOwner(instance))?.errors() || [],
++`
++      contents = contents.slice(0, offset) + observation + contents.slice(offset)
++    }
+     const code = ts.transpileModule(contents.replaceAll('import.meta.env.DEV', 'false'), {
+       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+     }).outputText
+@@ -483,10 +524,29 @@
+           default: {
+             getChartView: (render, type) => {
+               const n = mapClasses[type]
++              if (options.refreshControls && type === 's049-g2-empty-successor')
++                return { library: 'g2', drawChart: async () => undefined }
+               if (!n) throw new Error('fixture:unknown-map-type')
+-              return new (moduleAt(
++              const handler = new (moduleAt(
+                 path.join(root, 'src/views/chart/components/js/panel/charts/map/' + n[0] + '.ts')
+               )[n[1]])()
++              if (options.refreshControls) {
++                const draw = handler.drawChart.bind(handler)
++                handler.drawChart = async (...args) => {
++                  drawCalls.push({ library: handler.library, options: args[0] })
++                  const gate = nextDrawGate
++                  nextDrawGate = undefined
++                  const result = await draw(...args)
++                  if (gate) {
++                    gate.result = result
++                    gate.enteredResolve()
++                    await gate.promise
++                    if (gate.reject) throw gate.reject
++                  }
++                  return result
++                }
++              }
++              return handler
+             }
+           },
+           __esModule: true
+@@ -536,6 +596,14 @@
+           getGeoJsonFile: async id => {
+             if (id !== '156') throw new Error('fixture:unexpected-geo-id')
+             trace.push('getGeoJsonFile')
++            const gate = options.geoGate
++            options.geoGate = undefined
++            if (gate) {
++              gate.enteredResolve()
++              await gate.promise
++              throw gate.error
++            }
++            if (options.emptyGeo) return undefined
+             return lodash.cloneDeep(geo)
+           }
+         }
+@@ -612,12 +680,22 @@
+     vm.runInNewContext(`(function(require,module,exports){${code}\n})`, {
+       queueMicrotask,
+       Error,
+-      console: { ...console, error: (...args) => trace.push(['error', ...args]) },
+-      setTimeout: (fn, ms) => setTimeout(fn, ms >= 10000 ? 80 : ms >= 300 ? 0 : ms),
+-      clearTimeout,
++      console: {
++        ...console,
++        error: (...args) => {
++          if (options.throwDiagnostics) throw new Error('fixture:diagnostic-failed')
++          trace.push(['error', ...args])
++        },
++        warn: (...args) => {
++          if (options.throwDiagnostics) throw new Error('fixture:diagnostic-failed')
++          console.warn(...args)
++        }
++      },
++      setTimeout: controlledSetTimeout,
++      clearTimeout: controlledClearTimeout,
+       requestAnimationFrame: fn => setTimeout(fn, 0),
+       cancelAnimationFrame: clearTimeout,
+-      window: { AMap: {}, setTimeout: (fn, ms) => setTimeout(fn, ms >= 10000 ? 80 : ms >= 300 ? 0 : ms), clearTimeout },
++      window: { AMap: {}, setTimeout: controlledSetTimeout, clearTimeout: controlledClearTimeout },
+       document: {
+         getElementById: id => nodes.get(id),
+         createElementNS: (ns, tag) => new Node(tag)
+@@ -666,7 +744,8 @@
+     view,
+     element,
+     suffixId: 'candidate-1',
+-    pasteBinding: binding
++    pasteBinding: binding,
++    ...(options.refreshControls ? { onResetLoading: () => trace.push('resetLoading') } : {})
+   })
+   app.config.errorHandler = error => {
+     vueError = error
+@@ -678,6 +757,31 @@
+   let mounted = true
+   return {
+     proxy,
++    drawCalls,
++    diagnosticRejections,
++    setEmptySize: value => { options.emptySize = value },
++    setEmptyGeo: value => { options.emptyGeo = value },
++    setDiagnosticFailure: value => { options.throwDiagnostics = value },
++    gateNextGeo: error => {
++      let enteredResolve
++      let release
++      const entered = new Promise(resolve => { enteredResolve = resolve })
++      const promise = new Promise(resolve => { release = resolve })
++      options.geoGate = { enteredResolve, promise, error }
++      return { entered, release }
++    },
++    holdNextMapTimer: () => { nextTimerHeld = true },
++    releaseMapTimers: () => {
++      for (const timer of heldTimers.splice(0)) if (!timer.cancelled) timer.callback()
++    },
++    gateNextDraw: () => {
++      let release
++      let enteredResolve
++      const promise = new Promise(resolve => { release = resolve })
++      const entered = new Promise(resolve => { enteredResolve = resolve })
++      nextDrawGate = { promise, enteredResolve, release }
++      return { entered, release, record: nextDrawGate }
++    },
+     resize: () => resizeCallbacks[0]([{ borderBoxSize: [{ inlineSize: 900, blockSize: 700 }] }]),
+     legacyDraw: async chartObj => {
+       const [file, name] = mapClasses[response.type]
+@@ -737,6 +841,7 @@
+       if (mounted) {
+         mounted = false
+         app.unmount()
++        if (options.refreshControls) process.off('unhandledRejection', observeDiagnosticRejection)
+       }
+     }
+   }
+@@ -746,6 +851,7 @@
+   failed = 0,
+   execution = 0
+ const records = []
++if (!process.argv.includes('--map-refresh-only')) {
+ for (const id of [
+   'map-flow',
+   'map-heat',
+@@ -1115,5 +1221,278 @@
+         )
+       })
+ }
+-console.log(JSON.stringify({ passed, failed, execution, records }, null, 2))
+-process.exitCode = failed || execution ? 1 : 0
++}
++const refreshRecords = []
++const refreshControls = []
++const mapRefreshFixtures = [
++  'map-flow', 'map-heat', 'map-symbolic', 'map-polygon',
++  'bubble-map-polygon', 'map-point', 'bubble-map-point'
++]
++const completeRefreshPreparation = subject => {
++  if (subject.layers.length) subject.layers.forEach(layer => layer.emit('inited'))
++  else {
++    subject.plots.forEach(plot => plot.emit('loaded'))
++    subject.dots.forEach(dot => { dot.emit('add'); dot.emit('loaded') })
++  }
++}
++const prepareActiveRefresh = async subject => {
++  const pending = subject.prepare()
++  await sleep(15)
++  completeRefreshPreparation(subject)
++  const result = await pending
++  assert.equal(result.ok, true, 'REFRESH_PREPARATION_REQUIRED')
++  subject.binding.current.value = { ...subject.binding.current.value, phase: 'active' }
++  return result.handle
++}
++const refreshOwners = subject => subject.plots.length ? subject.plots : subject.scenes
++const refreshSnapshot = subject => ({
++  drawCalls: subject.drawCalls.length,
++  owners: refreshOwners(subject).map(owner => ({ destroyed: owner.destroyed, destroyCount: owner.destroyCount })),
++  resetLoading: subject.trace.filter(value => value === 'resetLoading').length,
++  currentOwnerPresent: !!subject.proxy.__mapRefreshWitness(),
++  diagnosticRejections: subject.diagnosticRejections.map(error => error.message)
++})
++async function checkMapRefresh(collection, id, fixtureId, body) {
++  let subject
++  try {
++    subject = await load(fixtureId, 'normal', { realScene: true, refreshControls: true })
++    await body(subject)
++    assert.equal(subject.diagnosticRejections.length, 0, 'LATE_DIAGNOSTIC_EXCEPTION_MUST_BE_ISOLATED')
++    collection.push({ id, fixture_id: fixtureId, verdict: 'PASS', observation: refreshSnapshot(subject) })
++  } catch (error) {
++    const executionError = error.name !== 'AssertionError'
++    collection.push({ id, fixture_id: fixtureId, verdict: executionError ? 'EXECUTION_ERROR' : 'FAIL', error: error.message, observation: subject && refreshSnapshot(subject) })
++  } finally {
++    subject?.releaseMapTimers()
++    subject?.unmount()
++  }
++}
++if (!before && !repairBefore) {
++  for (const window of ['pending_timer', 'draw_return_held'])
++    for (const fixtureId of mapRefreshFixtures)
++      for (const retirement of ['handle_only', 'unmount_only'])
++        await checkMapRefresh(refreshRecords, `S049-MAP-REFRESH/${fixtureId}/${window}/${retirement}`, fixtureId, async subject => {
++          const handle = await prepareActiveRefresh(subject)
++          const oldMetadata = handle.metadata
++          const callbacks = []
++          let gate
++          const beforeDraw = subject.drawCalls.length
++          if (window === 'pending_timer') subject.holdNextMapTimer()
++          else gate = subject.gateNextDraw()
++          await subject.proxy.renderChart(subject.response, () => callbacks.push('old'))
++          if (gate) await gate.entered
++          if (retirement === 'handle_only') handle.dispose()
++          else subject.unmount()
++          if (gate) assert.equal(handle.dispose().terminal, false, 'AWAITED_LATE_RESOURCE_MUST_REMAIN_PENDING')
++          const loadingBeforeLate = refreshSnapshot(subject).resetLoading
++          subject.releaseMapTimers()
++          gate?.release()
++          await sleep(20)
++          assert.equal(subject.drawCalls.length, beforeDraw + (gate ? 1 : 0), 'RETIRED_PENDING_TIMER_MUST_NOT_DRAW')
++          assert.equal(callbacks.length, 0, 'RETIRED_MAP_CALLBACK_MUST_NOT_NOTIFY')
++          assert.equal(refreshSnapshot(subject).resetLoading, loadingBeforeLate, 'RETIRED_MAP_MUST_NOT_RESET_SUCCESSOR_LOADING')
++          assert.equal(subject.proxy.__mapRefreshWitness(), null, 'RETIRED_MAP_MUST_NOT_PUBLISH')
++          assert.throws(() => handle.metadata, /paste_map_cancelled/, 'OLD_METADATA_REMAINS_INVALID')
++          assert.ok(oldMetadata)
++          const report = handle.dispose()
++          assert.equal(report.terminal, true, 'LATE_MAP_CLEANUP_MUST_SETTLE')
++          assert.ok(refreshOwners(subject).every(owner => owner.destroyCount === 1), 'ALL_DISTINCT_MAP_OWNERS_RELEASE_ONCE')
++          subject.unmount()
++          handle.dispose()
++          assert.ok(refreshOwners(subject).every(owner => owner.destroyCount === 1), 'REPEATED_RETIREMENT_MUST_NOT_REENTER_SDK')
++        })
++  for (const fixtureId of mapRefreshFixtures)
++    await checkMapRefresh(refreshRecords, `S049-MAP-REFRESH/${fixtureId}/successor_first/final_retirement`, fixtureId, async subject => {
++      const handle = await prepareActiveRefresh(subject)
++      const callbacks = []
++      const gate = subject.gateNextDraw()
++      await subject.proxy.renderChart(subject.response, () => callbacks.push('first'))
++      await gate.entered
++      await subject.proxy.renderChart(subject.response, () => callbacks.push('second'))
++      await sleep(15)
++      const current = subject.proxy.__mapRefreshWitness()
++      assert.ok(current, 'HEALTHY_SUCCESSOR_REQUIRED')
++      const loading = refreshSnapshot(subject).resetLoading
++      gate.release()
++      await sleep(15)
++      assert.equal(subject.proxy.__mapRefreshWitness(), current, 'LATE_MAP_MUST_NOT_REPLACE_SUCCESSOR')
++      assert.deepEqual(callbacks, ['second'], 'OLD_CALLBACK_MUST_NOT_NOTIFY_SUCCESSOR')
++      assert.equal(refreshSnapshot(subject).resetLoading, loading, 'OLD_LOADING_MUST_NOT_NOTIFY_SUCCESSOR')
++      assert.equal(refreshOwners(subject).at(-1).destroyCount, 0, 'SUCCESSOR_OWNER_STAYS_LIVE')
++      const report = handle.dispose()
++      assert.equal(report.terminal, true)
++      assert.ok(refreshOwners(subject).every(owner => owner.destroyCount === 1), 'DISTINCT_SUCCESSOR_AND_LATE_OWNERS_RELEASE_ONCE')
++      subject.unmount()
++      assert.ok(refreshOwners(subject).every(owner => owner.destroyCount === 1))
++    })
++  for (const fixtureId of ['map-flow', 'map-heat', 'map-symbolic'])
++    await checkMapRefresh(refreshControls, `S049-MAP-REFRESH-CONTROL/${fixtureId}/shared-current-scene`, fixtureId, async subject => {
++      const handle = await prepareActiveRefresh(subject)
++      await subject.proxy.renderChart(subject.response)
++      await sleep(15)
++      const gate = subject.gateNextDraw()
++      await subject.proxy.renderChart(subject.response)
++      await gate.entered
++      await subject.proxy.renderChart(subject.response)
++      await sleep(15)
++      const current = subject.proxy.__mapRefreshWitness()
++      const scene = current.getScene()
++      assert.equal(gate.record.result.getScene(), scene, 'ACTUAL_WRAPPERS_MUST_SHARE_SCENE')
++      gate.release()
++      await sleep(15)
++      assert.equal(subject.proxy.__mapRefreshWitness(), current)
++      assert.equal(scene.destroyCount, 0, 'STALE_WRAPPER_MUST_PRESERVE_CURRENT_SCENE')
++      handle.dispose()
++      subject.unmount()
++      assert.equal(scene.destroyCount, 1, 'SHARED_SCENE_FINAL_SDK_ENTRY_ONCE')
++    })
++  await checkMapRefresh(refreshControls, 'S049-MAP-REFRESH-CONTROL/retired-shared-scene', 'map-flow', async subject => {
++    const handle = await prepareActiveRefresh(subject)
++    await subject.proxy.renderChart(subject.response)
++    await sleep(15)
++    const scene = subject.proxy.__mapRefreshWitness().getScene()
++    const gate = subject.gateNextDraw()
++    await subject.proxy.renderChart(subject.response)
++    await gate.entered
++    handle.dispose()
++    gate.release()
++    await sleep(15)
++    handle.dispose()
++    subject.unmount()
++    assert.equal(scene.destroyCount, 1, 'RETIRED_SCENE_WRAPPER_MUST_NOT_REENTER_SDK')
++  })
++  for (const fixtureId of ['map-flow', 'map-polygon'])
++    await checkMapRefresh(refreshControls, `S049-MAP-REFRESH-CONTROL/${fixtureId}/normal-resize`, fixtureId, async subject => {
++      const handle = await prepareActiveRefresh(subject)
++      const metadata = handle.metadata
++      const callbacks = []
++      await subject.proxy.renderChart(subject.response, () => callbacks.push('normal'))
++      await sleep(15)
++      subject.resize()
++      await sleep(15)
++      assert.deepEqual(callbacks, ['normal'])
++      assert.ok(subject.proxy.__mapRefreshWitness(), 'NORMAL_MAP_RESIZE_REMAINS_AVAILABLE')
++      assert.ok(metadata, 'ACTIVE_PRE_REFRESH_METADATA_REQUIRED')
++      handle.dispose()
++      subject.unmount()
++      assert.ok(refreshOwners(subject).every(owner => owner.destroyCount === 1))
++    })
++  for (const target of ['map', 's049-g2-empty-successor'])
++    await checkMapRefresh(refreshControls, `S049-MAP-REFRESH-CONTROL/cross-library/${target}`, 'map-flow', async subject => {
++      const handle = await prepareActiveRefresh(subject)
++      const gate = subject.gateNextDraw()
++      const callbacks = []
++      await subject.proxy.renderChart(subject.response, () => callbacks.push('old'))
++      await gate.entered
++      await subject.proxy.renderChart({ ...subject.response, type: target }, () => callbacks.push('successor'))
++      await sleep(15)
++      const current = subject.proxy.__mapRefreshWitness()
++      const loading = refreshSnapshot(subject).resetLoading
++      gate.release()
++      await sleep(15)
++      assert.equal(subject.proxy.__mapRefreshWitness(), current, 'CROSS_LIBRARY_OLD_MAP_MUST_NOT_PUBLISH')
++      assert.deepEqual(callbacks, ['successor'])
++      assert.equal(refreshSnapshot(subject).resetLoading, loading)
++      handle.dispose()
++      subject.unmount()
++      assert.ok(refreshOwners(subject).every(owner => owner.destroyCount === 1))
++    })
++  await checkMapRefresh(refreshControls, 'S049-MAP-REFRESH-CONTROL/empty-area', 'map-polygon', async subject => {
++    const handle = await prepareActiveRefresh(subject)
++    const response = lodash.cloneDeep(subject.response)
++    response.customAttr.map.id = ''
++    const callbacks = []
++    await subject.proxy.renderChart(response, () => callbacks.push('settled'))
++    await sleep(15)
++    assert.deepEqual(callbacks, ['settled'])
++    assert.equal(subject.proxy.__mapRefreshWitness(), undefined)
++    assert.equal(handle.dispose().terminal, true)
++  })
++  for (const failure of ['sdk-entered', 'first-party-before-sdk'])
++    await checkMapRefresh(refreshControls, `S049-MAP-REFRESH-CONTROL/late-cleanup/${failure}`, 'map-flow', async subject => {
++      const handle = await prepareActiveRefresh(subject)
++      const gate = subject.gateNextDraw()
++      await subject.proxy.renderChart(subject.response)
++      await gate.entered
++      const instance = gate.record.result
++      const original = instance.destroy
++      let attempts = 0
++      const sentinel = new Error('fixture:late-cleanup-sentinel')
++      if (failure === 'sdk-entered') instance.destroy = () => {
++        attempts++
++        original.call(instance)
++        throw sentinel
++      }
++      else Object.defineProperty(instance, 'destroy', { get() {
++        attempts++
++        if (attempts === 1) throw sentinel
++        return original
++      } })
++      handle.dispose()
++      subject.setDiagnosticFailure(true)
++      gate.release()
++      await sleep(15)
++      const report = handle.dispose()
++      const matching = report.items.filter(item => item.id.includes('map-refresh') && item.firstErrorCode)
++      assert.ok(matching.length, 'LATE_RESOURCE_REPORT_MUST_BE_VISIBLE')
++      assert.ok(subject.proxy.__mapRefreshCleanupErrors(instance).includes(sentinel), 'ORIGINAL_CLEANUP_ERROR_IDENTITY_RETAINED')
++      assert.ok(matching.some(item => item.completion === (failure === 'sdk-entered' ? 'partial_unknown' : 'api_returned')))
++      assert.equal(attempts, failure === 'sdk-entered' ? 1 : 2, 'ORIGINAL_FINITE_CLEANUP_BUDGET')
++      subject.unmount()
++      handle.dispose()
++      assert.equal(attempts, failure === 'sdk-entered' ? 1 : 2)
++    })
++  for (const empty of ['zero-size', 'missing-geo'])
++    await checkMapRefresh(refreshControls, `S049-MAP-REFRESH-CONTROL/${empty}`, empty === 'zero-size' ? 'map-flow' : 'map-polygon', async subject => {
++      const handle = await prepareActiveRefresh(subject)
++      const ownersBefore = refreshOwners(subject).length
++      if (empty === 'zero-size') subject.setEmptySize(true)
++      else subject.setEmptyGeo(true)
++      const callbacks = []
++      await subject.proxy.renderChart(subject.response, () => callbacks.push('settled'))
++      await sleep(15)
++      assert.deepEqual(callbacks, ['settled'], 'EMPTY_MAP_REFRESH_MUST_SETTLE')
++      assert.equal(refreshOwners(subject).length, ownersBefore, 'EMPTY_RESULT_MUST_NOT_FAKE_NEW_SDK_OWNER')
++      assert.equal(handle.dispose().terminal, true)
++      subject.unmount()
++      assert.ok(refreshOwners(subject).every(owner => owner.destroyCount === 1))
++    })
++  await checkMapRefresh(refreshControls, 'S049-MAP-REFRESH-CONTROL/late-geo-error-and-diagnostic', 'map-polygon', async subject => {
++    const handle = await prepareActiveRefresh(subject)
++    const gate = subject.gateNextGeo(new Error('fixture:late-geo'))
++    const callbacks = []
++    await subject.proxy.renderChart(subject.response, () => callbacks.push('old'))
++    await gate.entered
++    await subject.proxy.renderChart(subject.response, () => callbacks.push('successor'))
++    await sleep(15)
++    const current = subject.proxy.__mapRefreshWitness()
++    const loading = refreshSnapshot(subject).resetLoading
++    subject.setDiagnosticFailure(true)
++    gate.release()
++    await sleep(15)
++    assert.equal(subject.proxy.__mapRefreshWitness(), current)
++    assert.deepEqual(callbacks, ['successor'])
++    assert.equal(refreshSnapshot(subject).resetLoading, loading)
++    handle.dispose()
++    subject.unmount()
++    assert.ok(refreshOwners(subject).every(owner => owner.destroyCount === 1))
++  })
++}
++const refreshSummary = collection => ({
++  passed: collection.filter(row => row.verdict === 'PASS').length,
++  failed: collection.filter(row => row.verdict === 'FAIL').length,
++  execution: collection.filter(row => row.verdict === 'EXECUTION_ERROR').length,
++  records: collection
++})
++if (!before && !repairBefore) {
++  const contractBytes = await fs.readFile(path.resolve(root, '../../Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/map-refresh-cases-r001.json'))
++  assert.equal(createHash('sha256').update(contractBytes).digest('hex'), 'fe7f9e213917722df9f17ff6bf372fb121dd8388ae734349d101f064aed99a93', 'FROZEN_REFRESH_ADDENDUM_DRIFT')
++  const contract = JSON.parse(contractBytes)
++  assert.deepEqual(refreshRecords.map(row => row.id), contract.cases.map(row => row.id), 'REFRESH_CASE_ID_OMISSION_OR_ORDER')
++}
++const refresh = refreshSummary(refreshRecords)
++const supplemental = refreshSummary(refreshControls)
++console.log(JSON.stringify({ passed, failed, execution, records, map_refresh: refresh, supplemental_controls: supplemental,
++  refresh_evidence: '真实SFC/实际map handlers，SDK与DOM具名seam；Promise gate只持有真实draw返回，AST只读暴露myChart。跨G2控制使用显式空返回G2端口，真实G2回归另由原runner承担。'
++}, null, 2))
++process.exitCode = failed || execution || refresh.failed || refresh.execution || supplemental.failed || supplemental.execution ? 1 : 0

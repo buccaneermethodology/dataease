@@ -1,4 +1,11 @@
-export type G2RenderCleanup = () => void
+import {
+  createFilterPasteCleanupScope,
+  retainFilterPasteCleanupReport,
+  type CleanupScope,
+  type CleanupReport
+} from '@/custom-component/filter-copy/mvp-filter-paste-cleanup'
+
+export type G2RenderCleanup = (() => void) & { cleanupReport?(): CleanupReport }
 
 export interface G2RenderInstance {
   destroy(): void
@@ -15,6 +22,7 @@ export interface G2RenderScope<T extends G2RenderInstance> {
   replaceCleanup(key: string, cleanup: G2RenderCleanup): Error[]
   removeCleanup(key: string): Error[]
   dispose(): Error[]
+  cleanupReport(): CleanupReport
 }
 
 export interface G2RenderAttemptOptions<T extends G2RenderInstance> {
@@ -63,23 +71,17 @@ function cleanupError(error: unknown): Error {
 export async function createG2RenderAttempt<T extends G2RenderInstance>(
   options: G2RenderAttemptOptions<T>
 ): Promise<G2RenderAttemptResult<T>> {
-  const cleanups = new Map<string, G2RenderCleanup>()
+  const cleanups = new Map<string, CleanupScope>()
+  const retired: CleanupScope[] = []
+  const childReports: Array<() => CleanupReport> = []
+  const instanceCleanup = createFilterPasteCleanupScope()
   const attemptErrors: Error[] = []
   let instance: T | undefined
   let closed = false
   let finished = false
   let missingInstance = false
+  let cleanupSequence = 0
 
-  const runCleanup = (cleanup: G2RenderCleanup): Error[] => {
-    try {
-      cleanup()
-      return []
-    } catch (error) {
-      return [cleanupError(error)]
-    }
-  }
-
-  // 通知只包含本次清理错误；通知自身的异常返回给调用者，不递归通知。
   const reportCleanupErrors = (errors: Error[]): Error[] => {
     if (!errors.length) return errors
     const reported = [...errors]
@@ -91,42 +93,62 @@ export async function createG2RenderAttempt<T extends G2RenderInstance>(
     if (!finished) attemptErrors.push(...reported)
     return reported
   }
-
+  const cleanupReport = (): CleanupReport => {
+    const reports = [
+      ...[...retired, ...cleanups.values(), instanceCleanup].map(scope => scope.report()),
+      ...childReports.map(read => read())
+    ]
+    return {
+      liveness: closed ? 'invalidated' : 'live',
+      terminal: closed && reports.every(report => report.terminal),
+      inProgress: reports.some(report => report.inProgress),
+      items: reports.flatMap(report => report.items)
+    }
+  }
   const dispose = (): Error[] => {
-    if (closed) return []
     closed = true
     const pending = [...cleanups.values()].reverse()
     cleanups.clear()
+    retired.push(...pending)
     const errors: Error[] = []
-    for (const cleanup of pending) errors.push(...runCleanup(cleanup))
-    const ownedInstance = instance
-    if (ownedInstance) errors.push(...runCleanup(() => ownedInstance.destroy()))
+    for (const scope of [...retired, instanceCleanup]) {
+      const count = scope.errors().length
+      scope.dispose()
+      errors.push(...scope.errors().slice(count).map(cleanupError))
+    }
+    if (instanceCleanup.report().terminal) instance = undefined
     return errors
   }
-
   const removeCleanup = (key: string): Error[] => {
-    const cleanup = cleanups.get(key)
-    if (!cleanup) return []
-    // 先移除登记，cleanup 重入 remove/dispose 时不会重复执行本项。
+    const scope = cleanups.get(key)
+    if (!scope) return []
     cleanups.delete(key)
-    return reportCleanupErrors(runCleanup(cleanup))
+    retired.push(scope)
+    scope.dispose()
+    return reportCleanupErrors(scope.errors().map(cleanupError))
   }
-
   const replaceCleanup = (key: string, cleanup: G2RenderCleanup): Error[] => {
     const errors: Error[] = []
-    // 清旧项时可能重入并登记相同 key；外层接管前逐项释放，不能覆盖遗失。
+    // 逐个接住清理时重入的新登记，外层接管前不能覆盖任何一代。
     let previous = cleanups.get(key)
     while (previous) {
       cleanups.delete(key)
-      errors.push(...runCleanup(previous))
+      retired.push(previous)
+      previous.dispose()
+      errors.push(...previous.errors().map(cleanupError))
       previous = cleanups.get(key)
     }
-    // cleanup 也可能重入并关闭 scope，因此释放后再次判断 closed。
-    if (closed) errors.push(...runCleanup(cleanup))
-    else cleanups.set(key, cleanup)
+    const scope = createFilterPasteCleanupScope()
+    if (cleanup.cleanupReport)
+      childReports.push(retainFilterPasteCleanupReport(() => cleanup.cleanupReport!()))
+    scope.add(`g2:${key}:${++cleanupSequence}`, cleanup)
+    if (closed) {
+      retired.push(scope)
+      scope.dispose()
+      errors.push(...scope.errors().map(cleanupError))
+    } else cleanups.set(key, scope)
     return reportCleanupErrors(errors)
   }
-
   const release = () => reportCleanupErrors(dispose())
   const terminal = (status: 'empty' | 'stale'): G2RenderAttemptResult<T> => {
     release()
@@ -152,7 +174,14 @@ export async function createG2RenderAttempt<T extends G2RenderInstance>(
       missingInstance = true
       throw new Error('G2 render instance is missing')
     }
-    if (created.kind === 'instance') instance = created.instance
+    if (created.kind === 'instance') {
+      instance = created.instance
+      const ownedInstance = instance
+      instanceCleanup.add('g2:sdk', invocation => {
+        invocation.enterVendor()
+        ownedInstance.destroy()
+      })
+    }
     if (!current()) return terminal('stale')
     if (created.kind === 'empty') return terminal('empty')
 
@@ -161,10 +190,11 @@ export async function createG2RenderAttempt<T extends G2RenderInstance>(
       get closed() {
         return closed
       },
-      isCurrent: () => options.isCurrent(),
+      isCurrent: () => !closed && options.isCurrent(),
       replaceCleanup,
       removeCleanup,
-      dispose
+      dispose,
+      cleanupReport
     }
     options.setup(scope)
     if (!current()) return terminal('stale')

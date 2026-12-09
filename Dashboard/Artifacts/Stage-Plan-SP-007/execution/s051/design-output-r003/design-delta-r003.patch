@@ -1,0 +1,96 @@
+--- design-r002.md
++++ design-r003.md
+@@ -1,12 +1,12 @@
+-# S051：诊断计算成本的独立设计 r002
++# S051：诊断计算成本的独立设计 r003
+ 
+-本设计只处理 CR-15 / QAC-07。本r002保留首轮双FAIL和三项阻断；修订后待第2/3轮独立Delta，总预算3轮不重置。原 24 项发现、11 项 QAC、7 个 Sessions 和进入本轮前的 19/24 保持。设计、最小 RED 和来源追踪供独立预审；生产修复、完整案例执行、独立 Validation 与 Session 收尾尚未进行。
++本设计只处理 CR-15 / QAC-07。本r003保留前两轮双FAIL和全部旧证据；第2轮已核B01/B02/B03主路径及N01，当前仅修唯一B04，待第3/3轮集中Delta，总预算3轮不重置。原 24 项发现、11 项 QAC、7 个 Sessions 和进入本轮前的 19/24 保持。设计、最小 RED 和来源追踪供独立预审；生产修复、完整案例执行、独立 Validation 与 Session 收尾尚未进行。
+ 
+ ## 事实结论与来源上限
+ 
+ 验证人员复制“城市=北京”并粘贴后，即使把诊断详情收起，只要继续停留在编辑页，当前 hook 的 250ms 时钟仍会让 Vue 重新读取完整查询观测并生成诊断字符串。这个 DEV/validation 路径成立；没有证据证明生产卡顿，也不预设优化比例。
+ 
+-接收端固定卡 SHA `d555302557dea1acc951b075877a443ef62094b3f41908cc2f62076a738cecdb` 的 validator 与 workflow check 均通过。authority 是用户已启动的 DE-QUALITY-001，而不是 root 的实现猜测。三件交付仅在本卡写域内，现有源码、测试和历史冻结输入没有修改。
++接收端固定卡 SHA `77964ecbbc7b3c5a3cb0966d3452cef6b6b1c1bbc06558698c389f2bc7b2786a` 的 validator 与 workflow check 均通过。authority 是用户已启动的 DE-QUALITY-001，而不是 root 的实现猜测。三件交付仅在本卡写域内，现有源码、测试和历史冻结输入没有修改。
+ 
+ | 事实 | 当前证据 | 结论及限制 |
+ | --- | --- | --- |
+@@ -22,7 +22,7 @@
+ 
+ ## 原合同与对象连接
+ 
+-原义务来源：goal.md 的 QAC-07；completion-contract.json `/findings/14` 的 CR-15。四对象及多对多映射存于 cases-r002.json：每个 case 连接原义务、用户情境 SC-S051-Cxx、系统行为 BH-S051-Cxx 和任务 DE-EXEC-S051。CN-S051-Cxx 记录具体连接，不把任务交付升级为用户场景通过。Progress.md 仍是唯一执行进展源，本设计不另建状态台账。
++原义务来源：goal.md 的 QAC-07；completion-contract.json `/findings/14` 的 CR-15。四对象及多对多映射存于 cases-r003.json：每个 case 连接原义务、用户情境 SC-S051-Cxx、系统行为 BH-S051-Cxx 和任务 DE-EXEC-S051。CN-S051-Cxx 记录具体连接，不把任务交付升级为用户场景通过。Progress.md 仍是唯一执行进展源，本设计不另建状态台账。
+ 
+ | 连接 | 当前能力来源 | 拟改职责 | 验证边界 |
+ | --- | --- | --- | --- |
+@@ -36,9 +36,9 @@
+ 
+ 第一片：copy 模块提供内部前端轻量 metadata 读取方法，例如 `getMvpFilterDiagnosticMeta(now = performance.now())`，只返回标量/小对象：session identityEpoch/editSessionId/revision、clipboard 是否存在/是否有效/createdAt/expiresAt/clipRevision，以及 observationRevision/observationTargetId。字段含义以实现时明确定义的 TypeScript 类型为准；不含 uid/token/time/proxySecret 或 tree/responseData 等引用。模块读取 metadata 不 clone 大对象、不序列化、不通知、不延寿。
+ 
+-clipboard的现有revision仅成功copy增加，保持原语义；TTL/read/paste不改copy revision。observation有独立内部单调version，精确转移见本r002下表和cases.observation_transition_contract。一次操作使一个或多个可读字段内容/对象引用实际改变，version恰+1。旧token/settled拒绝、reusePending真复用、response clone赋值前失败无写则0。query沿原顺序先写plan/count，随后getter抛错时保留部分写入，version+1后通知一次；不能回滚计数，也不能只finally加version而跳过通知。
++clipboard的现有revision仅成功copy增加，保持原语义；TTL/read/paste不改copy revision。observation的内部单调version采用r003明确策略：每次guard通过且update正常返回，作为一次成功接纳的观测修订恰+1，即使同primitive/null/undefined等公开值相同；不在成功路径引入Object.is/深等检测来决定通知。成功始终保持原一次快照通知。异常路径仅已发生可读字段内容/引用部分变化才+1并通知一次，无变化赋值前异常0/0；guard拒绝/settled拒绝/reusePending真复用0/0。query仍先写plan/count，投影后抛错不回滚，保留B03的+1版本/1通知刷新。begin新记录与实际invalidate继续各+1。
+ 
+-版本必须先于通知可见；hook订阅回调同步推进响应式失效ref，已展开computed在受控Vue drain后读新版本。普通标量version本身不是Vue响应性。订阅者/reporter异常沿已有逐项隔离，不改变业务或再次推进version。metadata仅观察索引，不新增过滤/授权策略；结构有效但session不可用或clip过期时，仍不得隐藏原public getter可见的当前target观测。正常无记录/目标失配与metadata读取异常/坏形状分别处理，完整政策见下表。
++版本必须先于通知可见；hook订阅回调同步推进响应式失效ref，已展开computed在受控Vue drain后读新版本。普通标量version本身不是Vue响应性；成功同值通知也必须让hook收到，内部version已按本策略推进。订阅者/reporter异常沿已有逐项隔离，不改变业务或再次推进version。metadata仅观察索引，不新增过滤/授权策略；结构有效但session不可用或clip过期时，仍不得隐藏原public getter可见的当前target观测。正常无记录/目标失配与metadata读取异常/坏形状分别处理，完整政策见下表。
+ 
+ 现有 `getMvpFilterClipboard` 和 `getMvpPasteObservation` 保持返回形状和防御副本。公共 getter 继续供业务 paste、wrapper 的 freshness guards 和既有测试使用。metadata 是新增内部前端 API，默认仅 hook 导入；本职责相关的现有外部生产调用方包括 hook、views/index.vue、user.ts 与 cacheUtil.ts（后两者主动 invalidation），详见 source-trace 的全导入/调用清单。清缓存路径会先 invalidate 再删除缓存，不能绕过。不要把 wrapper guard 改成未经独立验证的共享可变引用。
+ 
+@@ -110,16 +110,16 @@
+ | 有效query queried成功 | count+1/plan queried/request为选定字段clone | +1/1 | open drain后当前字段；closed只失效 |
+ | request.id getter在plan/count已写后抛错 | 保留count=1/plan queried/request原null/response null/outcome pending/reason null | **+1/1，先版本后通知**；当前源码见证原是0通知 | open同次Vue drain后看到部分计数；closed只失效、重开显示部分状态；不回滚，不改变业务结果 |
+ | response clone在赋值前抛错，原response=A | response仍A，其余全不变 | **0/0** | 合法A/v cache可复用；不制造失败响应或业务失败 |
+-| 同op的response B赋值成功 | 独立B引用，其余不变 | +1/1 | B可见；closed失效，重开一次生成 |
++| 同op的response B赋值成功 | 保持原clone赋值语义，其余不变 | +1/1，包括成功同值 | B可见；closed失效，重开一次生成 |
+ | 有效写入时首listener或reporter抛错 | 该mutation已写字段保留 | +1/1；健康hook仍收到通知并可见新版本 | drain后新鲜；不能等下一个250ms |
+ | 旧/null token更新；或settled后迟到更新 | 全不变 | 0/0 | 原cache可复用 |
+ | settle success/failure/cancelled | success/null、failure/原reason或cancelled/paste_cancelled；其余字段保留 | +1/1 | 当前outcome/reason可见 |
+ | 实际invalidate | observation/clip/token/identity/resource清空；epoch/session按原各+1 | +1/1，原clipboard通道 | 当前getter为null、cache清空 |
+ | 已全失效的sync再次无效且没调用invalidate | 全不变 | 0/0 | 无额外重建 |
+ 
+-一次操作改变一个或多个公开字段内容/引用恰+1，不每字段加。成功response clone赋新引用算修订，不deepEqual大response。queried计数先增因此投影失败仍有写；static-picture投影失败仅plan实际变化才+1/通知，原plan已相同且无其它写则0/0。
++r003把成功接纳、字段变化、内部version、通知四者分开：update正常返回一律+1版本/原通知1，即使公开值相同；不deepEqual大response。只有异常分支才按是否已发生实际部分变化判定+1/1或0/0。queried计数先增所以投影失败仍+1/1；static-picture投影失败仅plan实际变更才+1/1，原plan相同且无其它变化则0/0。通知轮次不直接作为cache key，成功同值新version与无关通知的计数区别见B04表。
+ 
+-必须闭合`写字段→提交version→一次subscriber快照通知→hook同步ref失效→Vue drain后读取`。callback抛错不能跳过其它listener；有重入时缓存key比较当前最新版本。query部分异常从原0通知到新1诊断失效通知只为原新鲜性；不改变query逻辑次数、发布/拒绝业务，也不回滚部分计数。全部14行精确输入/字段/version/通知在cases内，不以笼统基线一致替代。
++必须闭合`写字段→提交version→一次subscriber快照通知→hook同步ref失效→Vue drain后读取`。callback抛错不能跳过其它listener；有重入时缓存key比较当前最新版本。query部分异常从原0通知到新1诊断失效通知只为原新鲜性；不改变query逻辑次数、发布/拒绝业务，也不回滚部分计数。原14行及新增U15-U17的精确输入/字段/version/通知在cases内，不以笼统基线一致替代。
+ 
+ ### metadata空、业务不可用和读取异常
+ 
+@@ -133,13 +133,34 @@
+ 
+ closed时故障只清cache/记失效，不做重型读取/序列化。不要在computed内部自增signal无限重试，不新增后端/持久化/公共事件。形状和API命名可由Builder选择，本表行为oracle不可留给Builder再定。
+ 
++## r003唯一Delta：B04成功同值的通知兼容
++
++第2轮独立真实模块见证确认：guard通过、update正常返回后始终通知一次，即使responseData公开值前后相同。r002以“是否有字段变化”同时控制版本和通知，错误合并了成功同值、拒绝和赋值前异常。r003仅纠正这一点；B01/B02/B03主路径、metadata六类政策、身份轮询、安全adapter及N02维护义务不改。
++
++最终版本选择只有一种：**成功正常返回统一version+1、notify1**；失败/拒绝沿下面的独立规则。这个version是新诊断缓存内部细节，不改变已有operationId、clip revision/createdAt或业务字段。不要求Builder在0或+1两种策略之间再裁定，也不凭值比较吞掉成功通知。
++
++| 类别 | 公开状态 | version / 通知 | cache和可见结果 |
++| --- | --- | --- | --- |
++| pending的null→null，成功update正常返回 | 逐值不变 | +1 / 1 | 稳定上下文已缓存旧version；open为新version首次read/serialize各1，closed仅失效 |
++| 12类成功同值family | 沿原clone/public getter的前后深值一致；不据深等推断内部引用相同 | 每次+1 / 1 | 正常JSON域按新version一次生成；未知/不可序列化输入不扩大产品展示支持 |
++| 旧/null/settled token拒绝 | 全不变、未执行update | 0 / 0 | 同key复用 |
++| response clone在赋值前抛错且无变化 | 全不变 | 0 / 0 | 原合法cache可复用 |
++| query已写count/plan后投影异常 | 原部分count/plan保留 | +1 / 1 | B03刷新闭环保持，不能回滚或等无关通知 |
++| 成功同值时首listener/reporter抛错 | 原成功状态保留 | +1 / 1 | 健康hook/listener仍收到通知和新version，不改变业务结果 |
++
++具体family全部保留独立见证的输入：null、undefined、false、true、0、-0、NaN、空字符串、相同字符串、BigInt、symbol、function。cases的U15逐类给原始JS输入、重复调用设置、公开状态、capture计数和通知oracle。它们验证现有unknown参数API的兼容行为，不承诺均可作为产品诊断JSON显示。可序列化值保持原JSON语义（例如undefined键省略、NaN为null、-0为0）；BigInt等若实际序列化失败，沿r002既有空串/无缓存政策，不新增转换或支持域。
++
++U17冻结计数窗口：同JSON值成功接纳的producer capture clone=1；open时新version的诊断getter clone/重型serialize各1；closed时二者0，重开新version首次各1。计数窗口不包含fixture和断言getter读取。随后无关receiver通知不改observationVersion，若实际小key也未变则重型和小投影均0。每epoch/version至多一次的B01规则不变；成功接纳推进version是显式修订策略，通知总计数仍不是重型key。C01整对象及其4096×8/1000ms/零oracle原封保持。
++
++本轮只读复核真实update→notify源码和独立compatibility完整family，不重跑无差异RED、安全adapter或733/290/57。前两轮独立失败及本次作者修订与后继第3轮裁决分别保存；本段不是实现或预审通过声明。
++
+ ## 验收、反例及可信 RED
+ 
+-cases-r002.json 冻结 12 个 case 族。C01/02 成本和展开生命周期，C03 TTL，C04 身份，C05 观测修订，C06 上下文，C07 隔离，C08 DEV/故障，C09 卸载，C10 测试控制，C11 业务兼容，C12 入口/重放。它们是完整设计覆盖，不是 12 个已执行用例。每案保留原 AC、具体输入、oracle、关键反例、观察层和非承诺。
++cases-r003.json 冻结 12 个 case 族。C01/02 成本和展开生命周期，C03 TTL，C04 身份，C05 观测修订，C06 上下文，C07 隔离，C08 DEV/故障，C09 卸载，C10 测试控制，C11 业务兼容，C12 入口/重放。它们是完整设计覆盖，不是 12 个已执行用例。每案保留原 AC、具体输入、oracle、关键反例、观察层和非承诺。
+ 
+ 冻结合成大响应为 4096 行 × 8 列，值为 `s051-${row}-${column}`，另有 `[0,null,false]`。其 SHA、模板片段 SHA、Node 版本和所有实际 source refs 在 probe-result-r002-red.json。窗口仅 fake monotonic timer，使用真实 Vue computed/watch、真实生产 hook/copy 模块、S049 的真实 Pinia Store；DOM 使用 custom renderer，cache/route/query 仍是已声明平台端口。没有启动服务、浏览器或数据库。
+ 
+-原首次命令仅为历史记录，禁止原地复跑固定输出脚本。当前安全复跑：`python3 Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/design-output-r002/safe-replay-r002.py --output <新的子目录名>`。adapter只在design-output-r002创建尚不存在目录，旧目录fail closed；读取固定SHA原脚本，副本仅替换root定位一行适配深度，报告全写新目录。已实跑baseline-replay-002，adapter exit=0，其probe子进程exit=1 是目标合同反例，不是执行失败：execution_ok=true，固定指纹 `FOLDED_DIAGNOSTIC_RECLONED_AND_SERIALIZED_WITHOUT_REVISION`。在折叠且无修订的 1000ms，observation_read_clone=4，diagnostic_serialize=4，clipboard_read_clone=8，response_capture_clone=0。目标 C01 oracle 是前两项均为 0；clipboard 的 8 次另揭示 pasteReason/checkTarget 与 diagnostic 两路读取，不把它算成 response 写入成本。
++原首次命令仅为历史记录，禁止原地复跑固定输出脚本。r002阶段已核安全复跑方式（本r003仅复用已核证据，不执行或写旧output目录）：`python3 Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/design-output-r002/safe-replay-r002.py --output <新的子目录名>`。adapter只在design-output-r002创建尚不存在目录，旧目录fail closed；读取固定SHA原脚本，副本仅替换root定位一行适配深度，报告全写新目录。r002阶段已实跑baseline-replay-002，adapter exit=0，其probe子进程exit=1 是目标合同反例，不是执行失败：execution_ok=true，固定指纹 `FOLDED_DIAGNOSTIC_RECLONED_AND_SERIALIZED_WITHOUT_REVISION`。在折叠且无修订的 1000ms，observation_read_clone=4，diagnostic_serialize=4，clipboard_read_clone=8，response_capture_clone=0。目标 C01 oracle 是前两项均为 0；clipboard 的 8 次另揭示 pasteReason/checkTarget 与 diagnostic 两路读取，不把它算成 response 写入成本。
+ 
+ 正控：接纳一次 response 的必要 capture clone=1；两次公开 observation getter 对应两次计数，且输入/输出嵌套修改不污染内部状态。边界子情境：getter TTL deadline−1 有效、deadline 拒绝；cache token 单侧漂移后下一 250ms 任务清空 clipboard；hook 卸载后 timer Map 为空。C03 这里只直接跳 monotonic now 验 getter，**没有**证明 deadline 通知或按钮刷新。
+ 

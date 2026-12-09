@@ -1,0 +1,29 @@
+# S049 真实创建门反例触发的窄输入重基线
+
+## 原意与新证据
+
+用户要求先核查旧指令和审查事实。测试实现现发现冻结输入中有实际资源创建门冲突，root已对最终cases-r004纯物化并读回原生产源码，见input-creation-readback-r001.json。该问题来自本Goal生成的测试输入，不能为GREEN修改生产支持集合或由Builder暗中覆盖fixture。当前原24CR/11QAC、89case、733trace及固定Session顺序继续保留。
+
+原设计3轮审查历史/预算完整保存。本任务是测试阶段真实创建证据触发的窄input rebaseline，限定当前新发现的不可达资源组合和同类创建门，原采用恢复/adapter/清理/权限政策继续作为既有合同。本次不以新revision重置旧3轮架构预审，不新增用户审批。修正后的输入由独立Validator核可达性/原意和派生摘要，随后才由Builder消费新版本。
+
+## 已确认六条
+
+picture carousel-interval两条的query fixture明确threshold.enable=true，但原Component.initCarousel要求!threshold.enable。应以本picture资源实际支持的可创建配置冻结输入及必要preview/active/carousel/urlList条件，保留其他picture queried/static的支持差异，oracle仍按真实轮播timer的安全清理验证。禁止只在hydration关threshold或创建私有timer替代实际组件资源。
+
+G2 owned carousel-background-node与carousel-selection-raf共四条绑定line-adopted-carousel。原SFC owned分支只接line；原carousel的column背景/selection RAF仅bar类创建。因此单改bar会失去owned caller，不能伪造owned-column接线。保留现有legacy-bar相同资源的真实正向故障保护，并将owned-line的这四条冻结为有源依据的资源缺席/无释放调用观察，保持原身份与一对一处置。原147 slot记录保持可追溯，区分实际创建与条件缺席，不能把错误全组合当产品必须新增能力。
+
+对当下其余resource执行缺口沿实际创建门做同类检查，区分driver尚未建立在途序列、创建点/释放点派生绑定和真正不可达的冻结输入。仅证据支持的同型输入矛盾纳入修订，其他harness缺口交原Builder继续修。UNMANAGED三条初态曾被误读，root实际物化为phase=unmanaged且saveActive=false，已撤回该疑点，不改其正确输入。
+
+## 新输出与验证
+
+只写design-input-patch-r001.md、cases-r005.json、source-trace-r005.json及input-rebaseline-output-r001/。旧design/cases/source-trace/物化器/报告与运行失败原样保存，生产/现有测试/状态台账只读。给六条及同类项逐ID处置、旧/新映射、实际创建门/资源owner/有效正向对应和可达性probe；不删原Goal分母。优先保留89/733既有身份，必须演进时列全一对一映射与数量差异依据。
+
+按原纯物化契约生成新输入/必要新物化器与语义检查，绑定每个fixture/完整registry/argv/源码SHA及所有实际派生差异。新helper只放本输出目录，使用明确失败通道，-O不能静默通过。正例必须实际从真实函数/组件创建并登记资源，条件缺席必须证明原门与真实无创建，不能仅改expected求绿或预先构造内部私有资源。probe用已具备的真实Store/renderer工厂时记录其本次真实SHA与SDK/DOM边界，正在变的harness不冒充已冻结完整实现。
+
+新输入交独立read-mostly可达性/原意核对，之后root刷新测试阶段上下文/准入与派生输入读取。正式完整733 RED、独立全包核对及生产准入仍待后续；本任务不关闭任何CR/QAC/S049/Goal，不安装服务/业务库或Git状态变更。
+
+## 四条已创建资源缺少处置调用的反例分轴
+
+资源r005另有owned/legacy×双顺序共4条slider-pointerdown-off，原函数实际注册callback，真实dispose/unmount后仍留同一callback，source内无对应remove。这与未创建资源、错误loader或hook定位错不同。可保留原fixture和expected，将实际正常处置已失败作为候选业务反例，injection.hit=0明确标required_release_not_attempted，证明只限未解绑，不冒称异常注入或重试路径已执行。必须实际观察注册、正确target/callback、完整处置和留存，正确remove API observer存在。其他未命中继续execution_error。修后仍需真正before-effect故障命中与两轮验证。
+
+本项是对原“所有未命中一律execution_error”过宽测试规则的条件化纠正，原Goal要求的实际资源处置谓词保持。请在输入补丁里给出该限定反例接纳规则及四ID来源，交独立Validator核证后才作为可信RED；不能把缺任何函数普遍等同业务RED。无须为此修改四条原oracle或生产支持。

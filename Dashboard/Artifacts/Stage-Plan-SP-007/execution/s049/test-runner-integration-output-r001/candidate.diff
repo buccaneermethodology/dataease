@@ -1,0 +1,182 @@
+--- a/core/core-frontend/tests/quality/replay-inputs-r001.json
++++ b/core/core-frontend/tests/quality/replay-inputs-r001.json
+@@ -92,5 +92,41 @@
+   "s049_historical_inputs_r001": [
+     "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s048/builder-repair-r001/candidate-r002.tar.gz",
+     "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s048/builder-repair-r001/candidate-package-r002.json"
+-  ]
++  ],
++  "s049_r005_inputs_r001": {
++    "schema_version": "quality_replay_r005_inputs_v1",
++    "files": [
++      {
++        "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/design-r003.md",
++        "sha256": "251f9f583a85b4e5d58b8561da8bb4a5c1af83ff4143ec3819544b109fd6604c"
++      },
++      {
++        "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/cases-r004.json",
++        "sha256": "b5ef0382fe5973d2b286fc1e9a1dafc25ba483df16b13d4a707c4c7e4816745b"
++      },
++      {
++        "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/cases-r005.json",
++        "sha256": "5559db276ba2c6064764eede3e176172c4a363f342ef733a70693575a760e2a4"
++      },
++      {
++        "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/source-trace-r005.json",
++        "sha256": "784691ed852db92fdc730b13c85a129e0fb5162b536e2340da2e6fafa2460a2f"
++      },
++      {
++        "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/input-rebaseline-output-r001/materialize-r005.py",
++        "sha256": "5e776d080ee145b780e21f3c7c30990fd9bb373d0afd8cb43c9b70377eeb78c3"
++      },
++      {
++        "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/cases-r002.json",
++        "sha256": "02003e36d1ea7a4dbd7e58d75c3b2b1aea31d79249fb20ef5b3d62e3f4d9924f"
++      },
++      {
++        "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/s048-final-count-readback-r001.json",
++        "sha256": "c48d10c81c1734a87d5e0351c3ab40e48f4b8fa6f7337435fb6be424a8c6e59a"
++      }
++    ],
++    "derived_fixture_path": "core/core-frontend/tests/quality/s049-paste-reliability/fixtures-r001.json",
++    "materialized_registry_sha256": "fc6397e94f7987168b47a1a628a69f403168cb48e91bd868dca99d30196d72c3",
++    "materialized_fixtures_sha256": "24cdb97ce552b8e63df24b1a3f7350585cb85e16ed673ad521d699450b4f5e5e"
++  }
+ }
+--- a/core/core-frontend/tests/quality/create-replay.py
++++ b/core/core-frontend/tests/quality/create-replay.py
+@@ -6,11 +6,95 @@
+ from pathlib import Path
+ import shutil
+ import subprocess
++import sys
+ import tarfile
+ 
+ 
+ def sha(path):
+     return hashlib.sha256(path.read_bytes()).hexdigest()
++
++
++R005_INPUTS_SHA256 = '047c30814c2dbd96c081d040bbc299dd4518aa3458ab5190e9808884a253d54b'
++
++
++def canonical_sha(value):
++    raw = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode()
++    return hashlib.sha256(raw).hexdigest()
++
++
++def validate_r005_inputs(repo, inputs):
++    group = inputs.get('s049_r005_inputs_r001')
++    if not isinstance(group, dict) or group.get('schema_version') != 'quality_replay_r005_inputs_v1':
++        raise RuntimeError('R005_INPUT_SCHEMA')
++    files = group.get('files')
++    if not isinstance(files, list) or not files:
++        raise RuntimeError('R005_INPUT_FILES_MISSING')
++    paths = [row.get('path') for row in files if isinstance(row, dict)]
++    if len(paths) != len(files) or any(not isinstance(name, str) for name in paths):
++        raise RuntimeError('R005_INPUT_RECORD_INVALID')
++    if len(set(paths)) != len(paths):
++        raise RuntimeError('R005_INPUT_DUPLICATE_PATH')
++    if canonical_sha(group) != R005_INPUTS_SHA256:
++        raise RuntimeError('R005_INPUT_GROUP_OMISSION_OR_DRIFT')
++    for row in files:
++        source = repo / row['path']
++        if not source.is_file() or source.is_symlink():
++            raise RuntimeError('R005_INPUT_SOURCE_MISSING: ' + row['path'])
++        if sha(source) != row['sha256']:
++            raise RuntimeError('R005_INPUT_SOURCE_DRIFT: ' + row['path'])
++    authority = Path('Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049')
++    materializer = authority / 'input-rebaseline-output-r001/materialize-r005.py'
++    script = '\n'.join([
++        'import importlib.util,json,pathlib,sys',
++        'if sys.flags.optimize: raise RuntimeError("OPTIMIZED_PYTHON_FORBIDDEN")',
++        'p=pathlib.Path(sys.argv[1])',
++        'spec=importlib.util.spec_from_file_location("frozen_r005",p)',
++        'module=importlib.util.module_from_spec(spec)',
++        'spec.loader.exec_module(module)',
++        'data,parent=module.read_package(p.parent.parent/"cases-r005.json")',
++        'registry=module.materialize(data,parent)',
++        'summary=module.validate(data,parent,registry)',
++        'print(json.dumps({"registry":registry,"summary":summary},ensure_ascii=False))'
++    ])
++    child = subprocess.run([sys.executable, '-B', '-c', script, str(repo / materializer)],
++                           cwd=repo, capture_output=True, text=True)
++    if child.returncode:
++        raise RuntimeError('R005_MATERIALIZER_EXECUTION: ' + child.stderr)
++    materialized = json.loads(child.stdout)
++    registry = materialized['registry']
++    if (len(registry['cases']), len(registry['traces']),
++            len(registry['materialized_fixtures'])) != (89, 733, 51):
++        raise RuntimeError('R005_MATERIALIZED_DENOMINATOR')
++    if canonical_sha(registry['traces']) != group['materialized_registry_sha256']:
++        raise RuntimeError('R005_REGISTRY_CANONICAL_DRIFT')
++    if canonical_sha(registry['materialized_fixtures']) != group['materialized_fixtures_sha256']:
++        raise RuntimeError('R005_FIXTURES_CANONICAL_DRIFT')
++    frozen_paths = [str(authority / name) for name in [
++        'design-r003.md', 'cases-r004.json', 'cases-r005.json',
++        'source-trace-r005.json', 'input-rebaseline-output-r001/materialize-r005.py'
++    ]]
++    derived = {
++        'schema_version': 's049_derived_fixture_inputs_v1',
++        'authority': 'cases-r005.json via frozen materialize-r005.py',
++        'frozen': {name: sha(repo / name) for name in frozen_paths},
++        'registry_sha256': group['materialized_registry_sha256'],
++        'fixtures_sha256': group['materialized_fixtures_sha256'],
++        'fixtures': [{'id': key, 'sha256': canonical_sha(value), 'value': value}
++                     for key, value in registry['materialized_fixtures'].items()],
++        'traces': [{key: trace[key] for key in ['id', 'case_id', 'fixture_id', 'fixture_sha256', 'argv']}
++                   for trace in registry['traces']]
++    }
++    fixture_path = repo / group['derived_fixture_path']
++    if not fixture_path.is_file() or fixture_path.is_symlink():
++        raise RuntimeError('R005_DERIVED_FIXTURE_MISSING')
++    if json.loads(fixture_path.read_text()) != derived:
++        raise RuntimeError('R005_DERIVED_FIXTURE_REBUILD_DRIFT')
++    return {'paths': paths, 'group_sha256': canonical_sha(group),
++            'materializer': str(materializer), 'summary': materialized['summary'],
++            'registry_sha256': group['materialized_registry_sha256'],
++            'fixtures_sha256': group['materialized_fixtures_sha256'],
++            'derived_fixture': {'path': group['derived_fixture_path'], 'sha256': sha(fixture_path),
++                                'rebuilt_value_matches': True}}
+ 
+ 
+ def main():
+@@ -42,6 +126,8 @@
+         if not isinstance(values, list) or not values:
+             raise RuntimeError('缺少重放输入分组: ' + key)
+         selected.update(values)
++    r005_validation = validate_r005_inputs(repo, inputs)
++    selected.update(r005_validation['paths'])
+     selected.add(inputs['backend_baseline_manifest'])
+     for name in selected:
+         relative = Path(name)
+@@ -74,6 +160,7 @@
+         records.append({'path': name, 'sha256': source_hash, 'bytes': file.stat().st_size,
+                         'tracked': name in tracked, 'ignored': ignored,
+                         'source': 'tracked current workspace bytes (HEAD plus explicit candidate changes)' if name in tracked else 'explicit untracked/ignored candidate bytes'})
++    r005_replay_validation = validate_r005_inputs(output, inputs)
+     # The source archive contains bytes only; node_modules is a declared pre-existing dependency,
+     # never a hidden fixture route back into the original workspace.
+     with tarfile.open(args.archive_output, 'w:gz') as archive:
+@@ -93,6 +180,7 @@
+               'replay_root': str(output), 'archive': {'path': str(args.archive_output.resolve()), 'sha256': sha(args.archive_output)},
+               'selection': 'frontend src/tests/package/tsconfig current candidate bytes + enumerated actual fixtures + S048/S049 frozen inputs/materializers/parent cases and historical archive + backend source/case inputs',
+               'files': records,
++              'r005_dependency_validation': {'source': r005_validation, 'candidate': r005_replay_validation},
+               'prepared_dependencies': {'node': subprocess.check_output(['node', '--version']).decode().strip(),
+                                         'node_modules': str(dependencies), 'package_versions': {key: value['version'] for key, value in json.loads(dependency_versions).items()},
+                                         'package_sources': json.loads(dependency_versions),
+--- a/core/core-frontend/tests/quality/README.md
++++ b/core/core-frontend/tests/quality/README.md
+@@ -72,3 +72,11 @@
+ 旧无参调用和显式 `s048-v1` 调用遇到已存在的 `extensions_r002` 时，使用与 `s049-v1` 相同的 schema、ID、hash、遗漏及跨原清单/维护项重复路径检查，成功返回仍为原 57 个源条目。真实旧输入未包含 `extensions_r002` 时，旧调用继续返回 57，新版调用明确拒绝缺少新扩展。维护检查对三个调用方式分别执行 15 类清单变异，同时核对原 52/53 顺序与旧冻结摘要。
+ 
+ `run.mjs` 导出 `isDirectExecution(moduleUrl, argv)`，两个可导入 runner 模块复用该入口判断。标准输入 `-`、eval 的空入口和不存在的调用者路径均作为导入处理，普通文件及符号链接直接执行保留原 CLI 行为。`check-runner.mjs` 实际从两个 cwd 使用 stdin、eval 与文件包装器导入两个模块，共 12 种组合。每次观测导出可用、唯一导入标记、0 次临时目录创建和 0 次子进程调用，并核对隔离临时目录无新增文件。文件/符号链接 CLI 的真实维护组执行另见本轮修复交接证据。
++
++## r005 重放输入
++
++`s049_r005_inputs_r001` 追加当前 registry 实际读取的七份固定输入，包括 design-r003、保留的 cases-r004、cases-r005、source-trace-r005、冻结 materialize-r005、实际继承父包 cases-r002 和 S048 最终计数读回。旧输入组与历史归档继续保留。新组使用 `quality_replay_r005_inputs_v1`，整体规范化 SHA 固定于 create-replay.py，每份原件另有固定 SHA。新组内部重复路径、未知 schema、遗漏或组内容变化、实际原件缺失或摘要变化均明确失败。新组与旧组重叠的 design/父包依赖会复用同份候选字节。
++
++派生 `fixtures-r001.json` 继续由 tests 扫描纳入。create-replay.py 在原树与复制后的候选树中分别执行冻结 r005 纯物化器，读取其真实父包，核对 89 个 case、733 条 trace、51 个 fixture 以及两个 canonical SHA，再按固定字段重建派生对象并与实际 JSON 逐值比较。该检查覆盖生成方式、值和逐 trace 绑定，物化器的 `formal_traces_executed` 保持 0。manifest 的 `r005_dependency_validation` 分别保存原树与副本结果。
++
++S048 使用固定 `s048-final-count-readback-r001.json`，其 SHA 为 `c48d10c81c1734a87d5e0351c3ab40e48f4b8fa6f7337435fb6be424a8c6e59a`。真实 registry 从这份小文件核对两个最终记录的 39 案、184 个顶层 subtrace 与逐案 labels，不复制两个巨大 stdout。完整 733、默认 54 项和当前 C2 的执行、耗时和输出大小继续由主整合测量，本次输入整合保持原 timeout/buffer。

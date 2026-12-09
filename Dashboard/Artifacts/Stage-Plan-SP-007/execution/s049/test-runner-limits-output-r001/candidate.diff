@@ -1,0 +1,295 @@
+--- a/core/core-frontend/tests/quality/inventory-r001.json
++++ b/core/core-frontend/tests/quality/inventory-r001.json
+@@ -689,7 +689,11 @@
+           "entry_command": [
+             "node",
+             "tests/quality/s049-paste-reliability/check.mjs"
+-          ]
++          ],
++          "execution_limits": {
++            "timeout_ms": 1200000,
++            "max_buffer_bytes": 268435456
++          }
+         }
+       ]
+     }
+--- a/core/core-frontend/tests/quality/run.mjs
++++ b/core/core-frontend/tests/quality/run.mjs
+@@ -10,7 +10,7 @@
+ const require = createRequire(import.meta.url)
+ export const ENTRY_FINGERPRINT = 'ff53b803786840f8653452a810c5fd7ba06f0400d6c9129593753fac51200f79'
+ export const S049_EXTENSION_FINGERPRINT =
+-  '178c0446ca78d2bb3756132a0fac105fce6a7f4799e215fccbd6e4cf7444fbda'
++  '916a5ca69077ac9c51561bafc9bb0c98bf6c1b6ee2c3e2f7c72c72c85bc81bb9'
+ export function validateInventory(inventory, { version = 's048-v1' } = {}) {
+   assert.equal(inventory.schema_version, 'quality_inventory_v1', 'UNKNOWN_INVENTORY_SCHEMA')
+   assert.ok(['s048-v1', 's049-v1'].includes(version), 'UNKNOWN_INVENTORY_VERSION')
+@@ -43,6 +43,10 @@
+     ...inventory.entries,
+     ...inventory.extensions_r001.flatMap(extension => extension.entries)
+   ]
++  assert.ok(
++    legacy.every(entry => !Object.hasOwn(entry, 'execution_limits')),
++    'LEGACY_EXECUTION_LIMITS_DRIFT'
++  )
+   if (version === 's048-v1' && !Object.hasOwn(inventory, 'extensions_r002')) return legacy
+   assert.ok(Array.isArray(inventory.extensions_r002), 'S049_EXTENSION_MISSING')
+   for (const extension of inventory.extensions_r002) {
+@@ -50,13 +54,34 @@
+     assert.equal(extension.id, 'SP007-S049-r001', 'UNKNOWN_EXTENSION_ID')
+     assert.ok(Array.isArray(extension.entries), 'S049_EXTENSION_ENTRIES_MISSING')
+   }
+-  const latest = [...legacy, ...inventory.extensions_r002.flatMap(extension => extension.entries)]
++  const extensionEntries = inventory.extensions_r002.flatMap(extension => extension.entries)
++  const latest = [...legacy, ...extensionEntries]
+   const executable = [...latest, ...inventory.maintenance_entries]
+   assert.equal(
+     new Set(executable.map(entry => entry.path)).size,
+     executable.length,
+     'DUPLICATE_PATH'
+   )
++  for (const entry of extensionEntries) {
++    const limits = entry.execution_limits
++    assert.ok(
++      limits && typeof limits === 'object' && !Array.isArray(limits),
++      'S049_EXECUTION_LIMITS_SCHEMA'
++    )
++    assert.deepEqual(
++      Object.keys(limits).sort(),
++      ['max_buffer_bytes', 'timeout_ms'],
++      'S049_EXECUTION_LIMITS_SCHEMA'
++    )
++    assert.ok(
++      Number.isSafeInteger(limits.timeout_ms) && limits.timeout_ms > 0,
++      'S049_TIMEOUT_INVALID'
++    )
++    assert.ok(
++      Number.isSafeInteger(limits.max_buffer_bytes) && limits.max_buffer_bytes > 0,
++      'S049_BUFFER_INVALID'
++    )
++  }
+   assert.equal(
+     createHash('sha256').update(JSON.stringify(inventory.extensions_r002)).digest('hex'),
+     S049_EXTENSION_FINGERPRINT,
+@@ -64,18 +89,26 @@
+   )
+   return version === 's048-v1' ? legacy : latest
+ }
+-export function executeEntry(entry, cwd = root, { timeoutMs = 120000 } = {}) {
++export function executeEntry(
++  entry,
++  cwd = root,
++  {
++    timeoutMs = entry.execution_limits?.timeout_ms ?? 120000,
++    maxBufferBytes = entry.execution_limits?.max_buffer_bytes ?? 16 * 1024 * 1024
++  } = {}
++) {
+   const [command, ...args] = entry.entry_command
+   const result = spawnSync(command === 'node' ? process.execPath : command, args, {
+     cwd,
+     encoding: 'utf8',
+     timeout: timeoutMs,
+-    maxBuffer: 16 * 1024 * 1024
++    maxBuffer: maxBufferBytes
+   })
+   return {
+     path: entry.path,
+     group: entry.group,
+     argv: entry.entry_command,
++    execution_limits: { timeout_ms: timeoutMs, max_buffer_bytes: maxBufferBytes },
+     exit: result.status,
+     error: result.error?.message || null,
+     error_code: result.error?.code || null,
+--- a/core/core-frontend/tests/quality/check-runner.mjs
++++ b/core/core-frontend/tests/quality/check-runner.mjs
+@@ -9,7 +9,8 @@
+   readdirSync
+ } from 'node:fs'
+ import { tmpdir } from 'node:os'
+-import { spawnSync } from 'node:child_process'
++import childProcess, { spawnSync } from 'node:child_process'
++import { syncBuiltinESMExports } from 'node:module'
+ import { createHash } from 'node:crypto'
+ import path from 'node:path'
+ import { fileURLToPath } from 'node:url'
+@@ -64,6 +65,45 @@
+   delete missingLegacyExtension.extensions_r001
+   const maintenanceOmission = structuredClone(inventory)
+   maintenanceOmission.maintenance_entries.pop()
++  const configuredLimits = inventory.extensions_r002[0].entries[0].execution_limits
++  const limitsControls = [
++    ['missing-limits', undefined, /S049_EXECUTION_LIMITS_SCHEMA/],
++    ['limits-null', null, /S049_EXECUTION_LIMITS_SCHEMA/],
++    ['limits-array', [], /S049_EXECUTION_LIMITS_SCHEMA/],
++    ['limits-extra-key', { ...configuredLimits, unknown: true }, /S049_EXECUTION_LIMITS_SCHEMA/],
++    [
++      'limits-missing-timeout',
++      { max_buffer_bytes: configuredLimits.max_buffer_bytes },
++      /S049_EXECUTION_LIMITS_SCHEMA/
++    ],
++    [
++      'limits-timeout-string',
++      { ...configuredLimits, timeout_ms: '1200000' },
++      /S049_TIMEOUT_INVALID/
++    ],
++    ['limits-timeout-zero', { ...configuredLimits, timeout_ms: 0 }, /S049_TIMEOUT_INVALID/],
++    [
++      'limits-buffer-string',
++      { ...configuredLimits, max_buffer_bytes: '268435456' },
++      /S049_BUFFER_INVALID/
++    ],
++    ['limits-buffer-zero', { ...configuredLimits, max_buffer_bytes: 0 }, /S049_BUFFER_INVALID/],
++    [
++      'limits-valid-tamper',
++      { ...configuredLimits, timeout_ms: configuredLimits.timeout_ms + 1 },
++      /S049_EXTENSION_OMISSION_OR_DRIFT/
++    ]
++  ].map(([id, limits, fingerprint]) => {
++    const changed = structuredClone(inventory)
++    changed.extensions_r002[0].entries[0].execution_limits = limits
++    return [id, changed, fingerprint]
++  })
++  const legacyLimits = structuredClone(inventory)
++  legacyLimits.entries[0].execution_limits = { ...configuredLimits }
++  const maintenanceLimits = structuredClone(inventory)
++  maintenanceLimits.maintenance_entries[0].execution_limits = { ...configuredLimits }
++  const s048Limits = structuredClone(inventory)
++  s048Limits.extensions_r001[0].entries[0].execution_limits = { ...configuredLimits }
+   const duplicate = structuredClone(inventory)
+   duplicate.extensions_r002[0].entries.push(structuredClone(duplicate.entries[0]))
+   return [
+@@ -81,7 +121,11 @@
+     ['empty-extensions', emptyExtensions, /S049_EXTENSION_OMISSION_OR_DRIFT/],
+     ['unknown-extension-id', unknownId, /UNKNOWN_EXTENSION_ID/],
+     ['missing-s048-extension', missingLegacyExtension, /S048_EXTENSION_MISSING/],
+-    ['maintenance-omission', maintenanceOmission, /MAINTENANCE_ENTRY_DRIFT/]
++    ['maintenance-omission', maintenanceOmission, /MAINTENANCE_ENTRY_DRIFT/],
++    ['legacy-limits-injection', legacyLimits, /LEGACY_EXECUTION_LIMITS_DRIFT/],
++    ['maintenance-limits-injection', maintenanceLimits, /MAINTENANCE_ENTRY_DRIFT/],
++    ['s048-limits-injection', s048Limits, /S048_EXTENSION_OMISSION_OR_DRIFT/],
++    ...limitsControls
+   ]
+ }
+ 
+@@ -242,6 +286,87 @@
+   return observations
+ }
+ 
++function checkExecutionLimits(inventory) {
++  const selected = selectCurrentEntries(inventory)
++  const legacy = selected.slice(0, 53)
++  const current = selected.at(-1)
++  assert.deepEqual(current.execution_limits, { timeout_ms: 1200000, max_buffer_bytes: 268435456 })
++  const captured = []
++  const original = childProcess.spawnSync
++  childProcess.spawnSync = (command, args, options) => {
++    captured.push({
++      command,
++      args,
++      timeout_ms: options.timeout,
++      max_buffer_bytes: options.maxBuffer
++    })
++    return original(command, args, options)
++  }
++  syncBuiltinESMExports()
++  const controlled = (entry, script, options) => {
++    const fixture = { ...entry, entry_command: ['node', '-e', script] }
++    const result = executeEntry(fixture, undefined, options)
++    const forwarded = captured.at(-1)
++    assert.deepEqual(result.execution_limits, {
++      timeout_ms: forwarded.timeout_ms,
++      max_buffer_bytes: forwarded.max_buffer_bytes
++    })
++    return { result, forwarded }
++  }
++  try {
++    for (const entry of legacy) {
++      assert.equal(Object.hasOwn(entry, 'execution_limits'), false)
++      const probe = controlled(entry, 'process.stdout.write("LEGACY_OK")')
++      assert.equal(probe.result.exit, 0)
++      assert.equal(probe.result.stdout, 'LEGACY_OK')
++      assert.equal(probe.forwarded.timeout_ms, 120000)
++      assert.equal(probe.forwarded.max_buffer_bytes, 16777216)
++    }
++    const bytes = 17 * 1024 * 1024
++    const output = `process.stdout.write(Buffer.alloc(${bytes}, 120))`
++    const oldBuffer = controlled(legacy[0], output)
++    assert.equal(oldBuffer.result.error_code, 'ENOBUFS')
++    assert.notEqual(oldBuffer.result.exit, 0)
++    const large = controlled(current, output)
++    assert.equal(large.result.exit, 0)
++    assert.equal(large.result.error, null)
++    assert.equal(large.result.stdout.length, bytes)
++    assert.equal(large.forwarded.timeout_ms, 1200000)
++    assert.equal(large.forwarded.max_buffer_bytes, 268435456)
++    const failure = controlled(current, 'process.exitCode=7')
++    assert.equal(failure.result.exit, 7)
++    const signal = controlled(current, "process.kill(process.pid,'SIGTERM')")
++    assert.equal(signal.result.signal, 'SIGTERM')
++    const timeout = controlled(current, 'setInterval(()=>{},1000)', { timeoutMs: 30 })
++    assert.equal(timeout.forwarded.timeout_ms, 30)
++    assert.equal(timeout.forwarded.max_buffer_bytes, 268435456)
++    assert.equal(timeout.result.error_code, 'ETIMEDOUT')
++    const buffer = controlled(current, output, { maxBufferBytes: 1024 })
++    assert.equal(buffer.forwarded.timeout_ms, 1200000)
++    assert.equal(buffer.forwarded.max_buffer_bytes, 1024)
++    assert.equal(buffer.result.error_code, 'ENOBUFS')
++    return {
++      synthetic_controls_only: true,
++      legacy_entries: legacy.length,
++      legacy_forwarded: { timeout_ms: 120000, max_buffer_bytes: 16777216 },
++      s049_forwarded: large.result.execution_limits,
++      large_output_bytes: large.result.stdout.length,
++      old_buffer_error: oldBuffer.result.error_code,
++      new_large_output_exit: large.result.exit,
++      exit_failure: failure.result.exit,
++      signal: signal.result.signal,
++      explicit_timeout_error: timeout.result.error_code,
++      explicit_buffer_error: buffer.result.error_code,
++      timeout_override_forwarded: timeout.forwarded,
++      buffer_override_forwarded: buffer.forwarded,
++      actual_subprocesses: captured.length
++    }
++  } finally {
++    childProcess.spawnSync = original
++    syncBuiltinESMExports()
++  }
++}
++
+ export async function runRunnerChecks() {
+   const inventory = readInventory()
+   const observations = versionObservations(inventory)
+@@ -327,9 +452,11 @@
+   } finally {
+     rmSync(temp, { recursive: true, force: true })
+   }
++  const executionLimits = checkExecutionLimits(inventory)
+   const importModes = checkImportModes()
+   return {
+     import_modes: importModes,
++    execution_limits_controls: executionLimits,
+     case_ids: [
+       'S047-SUITE-CHILD-FAILURE',
+       'S047-SUITE-OMISSION-ORDER',
+--- a/core/core-frontend/tests/quality/README.md
++++ b/core/core-frontend/tests/quality/README.md
+@@ -69,7 +69,7 @@
+ 
+ ## Runner 兼容与导入维护检查
+ 
+-旧无参调用和显式 `s048-v1` 调用遇到已存在的 `extensions_r002` 时，使用与 `s049-v1` 相同的 schema、ID、hash、遗漏及跨原清单/维护项重复路径检查，成功返回仍为原 57 个源条目。真实旧输入未包含 `extensions_r002` 时，旧调用继续返回 57，新版调用明确拒绝缺少新扩展。维护检查对三个调用方式分别执行 15 类清单变异，同时核对原 52/53 顺序与旧冻结摘要。
++旧无参调用和显式 `s048-v1` 调用遇到已存在的 `extensions_r002` 时，使用与 `s049-v1` 相同的 schema、ID、hash、遗漏及跨原清单/维护项重复路径检查，成功返回仍为原 57 个源条目。真实旧输入未包含 `extensions_r002` 时，旧调用继续返回 57，新版调用明确拒绝缺少新扩展。维护检查对三个调用方式分别执行 28 类清单变异，同时核对原 52/53 顺序与旧冻结摘要。
+ 
+ `run.mjs` 导出 `isDirectExecution(moduleUrl, argv)`，两个可导入 runner 模块复用该入口判断。标准输入 `-`、eval 的空入口和不存在的调用者路径均作为导入处理，普通文件及符号链接直接执行保留原 CLI 行为。`check-runner.mjs` 实际从两个 cwd 使用 stdin、eval 与文件包装器导入两个模块，共 12 种组合。每次观测导出可用、唯一导入标记、0 次临时目录创建和 0 次子进程调用，并核对隔离临时目录无新增文件。文件/符号链接 CLI 的真实维护组执行另见本轮修复交接证据。
+ 
+@@ -80,3 +80,10 @@
+ 派生 `fixtures-r001.json` 继续由 tests 扫描纳入。create-replay.py 在原树与复制后的候选树中分别执行冻结 r005 纯物化器，读取其真实父包，核对 89 个 case、733 条 trace、51 个 fixture 以及两个 canonical SHA，再按固定字段重建派生对象并与实际 JSON 逐值比较。该检查覆盖生成方式、值和逐 trace 绑定，物化器的 `formal_traces_executed` 保持 0。manifest 的 `r005_dependency_validation` 分别保存原树与副本结果。
+ 
+ S048 使用固定 `s048-final-count-readback-r001.json`，其 SHA 为 `c48d10c81c1734a87d5e0351c3ab40e48f4b8fa6f7337435fb6be424a8c6e59a`。真实 registry 从这份小文件核对两个最终记录的 39 案、184 个顶层 subtrace 与逐案 labels，不复制两个巨大 stdout。完整 733、默认 54 项和当前 C2 的执行、耗时和输出大小继续由主整合测量，本次输入整合保持原 timeout/buffer。
++
++
++## 新 S049 入口的运行限额
++
++首个完整 733 实测耗时 815.2524809160968 秒，stdout 为 138551982 字节。新 S049 extension 条目因此显式声明 `execution_limits`，timeout_ms 为 1200000，max_buffer_bytes 为 268435456，即 20 分钟与 256MiB。扩展指纹包含该元数据，schema、值类型、缺项、额外字段或篡改均进入三种清单调用的拒绝检查。原 52 项和 S048 第 53 项继续使用 120000ms 与 16777216 字节，向旧入口注入该元数据也会被拒绝。
++
++`executeEntry` 的显式第三参数具有最高优先级，`timeoutMs` 保持兼容，`maxBufferBytes` 可显式覆盖缓冲大小。结果记录实际采用的 execution_limits。维护检查观察真正传给 spawnSync 的参数，并执行 59 个合成子进程控制。旧 53 项逐一核对旧默认，新配置成功收齐 17MiB stdout，旧默认触发 ENOBUFS。显式 30ms 和 1KiB 分别验证 timeout/buffer 覆盖与失败传播，同时保留 exit 7 和 SIGTERM 检查。这些合成控制核对 Runner 机制，完整默认 54 项和新包 733 由主 Owner 实际执行。

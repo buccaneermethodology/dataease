@@ -1,0 +1,42 @@
+--- baseline/core/core-frontend/tests/quality/s049-paste-reliability/resource-harness.mjs
++++ candidate/core/core-frontend/tests/quality/s049-paste-reliability/resource-harness.mjs
+@@ -2858,20 +2858,29 @@
+           const componentOwners = [
+             ...new Map(componentHistory.map(record => [record.parent, record])).values()
+           ]
++          const ownerReports = [
++            ...observedCompositeScopes
++              .filter(scope => scope.__cleanupScopeObjects?.includes(targetScope))
++              .map(scope => scope.cleanupReport()),
++            ...componentOwners.map(record => record.report)
++          ]
+           return {
+             scope_identity: binding.scope_identity,
+             item_id: binding.item_id,
+             report: cleanupScopes[binding.scope_identity - 1].report(),
+-            owner_reports: [
+-              ...observedCompositeScopes
+-                .filter(scope =>
+-                  scope.__cleanupScopeObjects?.includes(cleanupScopes[binding.scope_identity - 1])
+-                )
+-                .map(scope => scope.cleanupReport()),
+-              ...(componentOwners.length
+-                ? componentOwners.map(record => record.report)
+-                : mapReaders.map(reader => reader()))
+-            ],
++            owner_reports: ownerReports,
++            component_report_sources: componentOwners.flatMap(component =>
++              mapOwners.map(owner => {
++                const reader = mapRefreshReaders.find(record => record.parent === owner.parent)
++                return {
++                  component_parent_scope_identity: cleanupScopes.indexOf(component.parent) + 1,
++                  refresh_parent_scope_identity: cleanupScopes.indexOf(owner.parent) + 1,
++                  child_scope_identity: binding.scope_identity,
++                  original_reader_absorbed: component.readers.includes(reader.reader),
++                  owner_report_index: ownerReports.indexOf(component.report)
++                }
++              })
++            ),
+             owner_report_history: componentHistory.map(record => ({
+               parent_scope_identity: cleanupScopes.indexOf(record.parent) + 1,
+               report: record.report

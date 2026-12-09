@@ -1,0 +1,23 @@
+--- runtime-state-tools/observe-logout-clear-r002.js
++++ runtime-state-tools/observe-logout-clear-r003.js
+@@ -1,7 +1,7 @@
+ const root=String(globalThis.lifeArtifact),crypto=await import('node:crypto')
+ const hash=x=>crypto.createHash('sha256').update(x).digest('hex')
+-const driver=root.replace(/evidence\/$/,'runtime-state-tools/')+'observe-logout-clear-r002.js'
+-const out=root+'LogoutClear-events-r002.json';if(fs.existsSync(out))throw Error('OUTPUT_EXISTS')
++const driver=root.replace(/evidence\/$/,'runtime-state-tools/')+'observe-logout-clear-r003.js'
++const out=root+'LogoutClear-events-r003.json';if(fs.existsSync(out))throw Error('OUTPUT_EXISTS')
+ const r={startedAt:new Date().toISOString(),kind:'U4正常同浏览器context辅助页退出，主编辑页既有内存clip由真实身份观察清空；非后端权限/Token撤销验收',driverShaStart:hash(fs.readFileSync(driver)),limits:['不录认证请求响应内容/headers/cookies/storage/登录过程；退出接口只记录HTTP状态码','辅助页仅正常AccountOperator退出；clip不传给辅助页，主页面只用已核同实例public getters只读观察','当前standalone替补logout仅服务日志；只证明core前端正常退出/缓存身份变化，不证明真实后端鉴权','重入另段采样，不能用重载反推退出前已清空；不直接调用invalidate/clear']}
+ const need=(v,m)=>{if(!v)throw Error(m)}
+ const diag=async()=>JSON.parse(await page.getByTestId('chart-filter-copy-diagnostic').locator('pre').textContent())
+@@ -30,8 +30,8 @@
+   }
+   throw Error('NO_VERIFIED_EXISTING_MODULE_INSTANCE')
+  },r.copied)
+- const auxiliary=await page.context().newPage();globalThis.s02LogoutPage=auxiliary;r.auxiliaryContextMatches=auxiliary.context()===page.context();need(r.auxiliaryContextMatches,'DIFFERENT_BROWSER_CONTEXT')
+- await auxiliary.goto('http://127.0.0.1:7070/#/panel/index',{waitUntil:'networkidle'});await auxiliary.locator('.top-info-container').waitFor({state:'visible',timeout:25000});await auxiliary.locator('.top-info-container').click();const exit=auxiliary.locator('.uinfo-footer').getByText('退出系统',{exact:true});await exit.waitFor({state:'visible'})
++ const existing=globalThis.s02LogoutPage;const auxiliary=existing&&!existing.isClosed()&&existing.context()===page.context()?existing:await page.context().newPage();globalThis.s02LogoutPage=auxiliary;r.auxiliaryContextMatches=auxiliary.context()===page.context();need(r.auxiliaryContextMatches,'DIFFERENT_BROWSER_CONTEXT')
++ if(!auxiliary.url().includes('#/panel/index'))await auxiliary.goto('http://127.0.0.1:7070/#/panel/index',{waitUntil:'domcontentloaded'});await auxiliary.locator('.top-info-container').waitFor({state:'visible',timeout:25000});await auxiliary.locator('.top-info-container').click();const exit=auxiliary.locator('.uinfo-footer').getByText('退出系统',{exact:true});await exit.waitFor({state:'visible'})
+  r.immediatelyBeforeLogout=await page.evaluate(()=>globalThis.__s02LogoutPublicRead());need(r.immediatelyBeforeLogout.clipboard!==null&&r.immediatelyBeforeLogout.clipboard.revision===r.copied.clipboard.revision,'CLIP_INVALIDATED_BEFORE_LOGOUT')
+  const logoutResponse=auxiliary.waitForResponse(res=>new URL(res.url()).pathname.endsWith('/logout'),{timeout:20000}).catch(()=>null)
+  r.normalLogoutClickAt=new Date().toISOString();await exit.click();await auxiliary.waitForURL(url=>url.hash.startsWith('#/login'),{timeout:20000});const response=await logoutResponse;r.normalLogoutObserved={at:new Date().toISOString(),auxiliaryRouteIsLogin:true,httpStatusOnly:response?.status()??null}

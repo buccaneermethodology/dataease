@@ -1,0 +1,939 @@
+--- a/core/core-frontend/tests/quality/inventory-r001.json
++++ b/core/core-frontend/tests/quality/inventory-r001.json
+@@ -677,5 +677,21 @@
+         }
+       ]
+     }
++  ],
++  "extensions_r002": [
++    {
++      "schema_version": "quality_extension_v1",
++      "id": "SP007-S049-r001",
++      "entries": [
++        {
++          "path": "tests/quality/s049-paste-reliability/check.mjs",
++          "group": "component",
++          "entry_command": [
++            "node",
++            "tests/quality/s049-paste-reliability/check.mjs"
++          ]
++        }
++      ]
++    }
+   ]
+ }
+--- a/core/core-frontend/tests/quality/run.mjs
++++ b/core/core-frontend/tests/quality/run.mjs
+@@ -9,7 +9,11 @@
+ const root = fileURLToPath(new URL('../../', import.meta.url))
+ const require = createRequire(import.meta.url)
+ export const ENTRY_FINGERPRINT = 'ff53b803786840f8653452a810c5fd7ba06f0400d6c9129593753fac51200f79'
+-export function validateInventory(inventory) {
++export const S049_EXTENSION_FINGERPRINT =
++  '178c0446ca78d2bb3756132a0fac105fce6a7f4799e215fccbd6e4cf7444fbda'
++export function validateInventory(inventory, { version = 's048-v1' } = {}) {
++  assert.equal(inventory.schema_version, 'quality_inventory_v1', 'UNKNOWN_INVENTORY_SCHEMA')
++  assert.ok(['s048-v1', 's049-v1'].includes(version), 'UNKNOWN_INVENTORY_VERSION')
+   assert.equal(inventory.entries.length, 56, 'original 56-source denominator')
+   const commands = inventory.entries.map(({ path, group, entry_command }) => ({
+     path,
+@@ -35,17 +39,37 @@
+     '4d456b41dac66e32ceae8f52555227022e2086898fd116587185b01370873069',
+     'S048_EXTENSION_OMISSION_OR_DRIFT'
+   )
+-  return [
++  const legacy = [
+     ...inventory.entries,
+     ...inventory.extensions_r001.flatMap(extension => extension.entries)
+   ]
++  if (version === 's048-v1') return legacy
++  assert.ok(Array.isArray(inventory.extensions_r002), 'S049_EXTENSION_MISSING')
++  for (const extension of inventory.extensions_r002) {
++    assert.equal(extension.schema_version, 'quality_extension_v1', 'UNKNOWN_EXTENSION_SCHEMA')
++    assert.equal(extension.id, 'SP007-S049-r001', 'UNKNOWN_EXTENSION_ID')
++    assert.ok(Array.isArray(extension.entries), 'S049_EXTENSION_ENTRIES_MISSING')
++  }
++  const latest = [...legacy, ...inventory.extensions_r002.flatMap(extension => extension.entries)]
++  const executable = [...latest, ...inventory.maintenance_entries]
++  assert.equal(
++    new Set(executable.map(entry => entry.path)).size,
++    executable.length,
++    'DUPLICATE_PATH'
++  )
++  assert.equal(
++    createHash('sha256').update(JSON.stringify(inventory.extensions_r002)).digest('hex'),
++    S049_EXTENSION_FINGERPRINT,
++    'S049_EXTENSION_OMISSION_OR_DRIFT'
++  )
++  return latest
+ }
+-export function executeEntry(entry, cwd = root) {
++export function executeEntry(entry, cwd = root, { timeoutMs = 120000 } = {}) {
+   const [command, ...args] = entry.entry_command
+   const result = spawnSync(command === 'node' ? process.execPath : command, args, {
+     cwd,
+     encoding: 'utf8',
+-    timeout: 120000,
++    timeout: timeoutMs,
+     maxBuffer: 16 * 1024 * 1024
+   })
+   return {
+@@ -54,6 +78,7 @@
+     argv: entry.entry_command,
+     exit: result.status,
+     error: result.error?.message || null,
++    error_code: result.error?.code || null,
+     signal: result.signal,
+     stdout: result.stdout || '',
+     stderr: result.stderr || ''
+@@ -91,7 +116,8 @@
+     '@babel/parser'
+   ])
+     require.resolve(dependency)
+-  const entries = validateInventory(JSON.parse(readFileSync(manifest, 'utf8')))
++  const inventory = JSON.parse(readFileSync(manifest, 'utf8'))
++  const entries = validateInventory(inventory, { version: 's049-v1' })
+   for (const entry of entries)
+     assert.ok(existsSync(path.join(root, entry.path)), `MISSING_INVENTORY_SOURCE: ${entry.path}`)
+   if (group === 'browser') {
+@@ -105,9 +131,7 @@
+     ...entries
+       .slice(0, 56)
+       .filter(x => (group ? x.group === group : ['unit', 'component', 'types'].includes(x.group))),
+-    ...(!group || group === 'quality'
+-      ? JSON.parse(readFileSync(manifest, 'utf8')).maintenance_entries
+-      : []),
++    ...(!group || group === 'quality' ? inventory.maintenance_entries : []),
+     ...entries
+       .slice(56)
+       .filter(x => (group ? x.group === group : ['unit', 'component', 'types'].includes(x.group)))
+@@ -142,11 +166,12 @@
+     node: process.version,
+     group: group || 'current',
+     source_count: 56,
+-    extension_source_count: 1,
++    inventory_version: 's049-v1',
++    extension_source_count: entries.length - 56,
+     original_current_count: 50,
+     maintenance_count: 2,
+     selected: selected.length,
+-    passed: results.filter(x => x.exit === 0 && !x.error).length,
++    passed: results.filter(x => x.exit === 0 && !x.error && !x.signal).length,
+     results: results.map(({ stdout, stderr, ...x }) => x),
+     claim:
+       'current isolated checks only; no independent acceptance/browser/backend/real permissions'
+@@ -154,7 +179,7 @@
+   if (output)
+     writeFileSync(path.join(output, 'results.json'), JSON.stringify(report, null, 2) + '\n')
+   console.log(JSON.stringify(report))
+-  return report.results.every(x => x.exit === 0 && !x.error) ? 0 : 1
++  return report.results.every(x => x.exit === 0 && !x.error && !x.signal) ? 0 : 1
+ }
+ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+   try {
+--- a/core/core-frontend/tests/quality/check-runner.mjs
++++ b/core/core-frontend/tests/quality/check-runner.mjs
+@@ -1,74 +1,238 @@
+ import assert from 'node:assert/strict'
+-import { readFileSync, mkdtempSync, writeFileSync, copyFileSync, mkdirSync, rmSync } from 'node:fs'
++import {
++  readFileSync,
++  mkdtempSync,
++  writeFileSync,
++  copyFileSync,
++  mkdirSync,
++  rmSync,
++  realpathSync
++} from 'node:fs'
+ import { tmpdir } from 'node:os'
+ import { spawnSync } from 'node:child_process'
++import { createHash } from 'node:crypto'
+ import path from 'node:path'
+ import { fileURLToPath } from 'node:url'
+-import { validateInventory, executeEntry } from './run.mjs'
+-const inventory = JSON.parse(
+-  readFileSync(new URL('./inventory-r001.json', import.meta.url), 'utf8')
+-)
+-validateInventory(inventory)
+-const omitted = structuredClone(inventory)
+-omitted.entries.pop()
+-assert.throws(() => validateInventory(omitted), /denominator/)
+-const extensionOmitted = structuredClone(inventory)
+-extensionOmitted.extensions_r001[0].entries.pop()
+-assert.throws(() => validateInventory(extensionOmitted), /S048_EXTENSION/)
+-const reordered = structuredClone(inventory)
+-;[reordered.entries[0], reordered.entries[1]] = [reordered.entries[1], reordered.entries[0]]
+-assert.throws(() => validateInventory(reordered), /ORDER/)
+-const child = executeEntry({
+-  path: 'controlled-child',
+-  entry_command: ['node', '-e', 'process.exitCode=7']
+-})
+-assert.equal(child.exit, 7)
+-const runner = fileURLToPath(new URL('./run.mjs', import.meta.url))
+-for (const argv of [['--group', 'missing'], ['--unknown'], ['--group']])
+-  assert.notEqual(spawnSync(process.execPath, [runner, ...argv], { encoding: 'utf8' }).status, 0)
+-const temp = mkdtempSync(path.join(tmpdir(), 'quality-runner-negative-'))
+-try {
+-  for (const [label, value] of [
+-    ['omission', omitted],
+-    ['order', reordered],
+-    ['s048-extension-omission', extensionOmitted]
+-  ]) {
+-    const file = path.join(temp, label + '.json')
+-    writeFileSync(file, JSON.stringify(value))
+-    const failed = spawnSync(process.execPath, [runner, '--manifest', file], { encoding: 'utf8' })
+-    assert.notEqual(failed.status, 0, label + ' must fail CLI')
+-  }
+-  const q = path.join(temp, 'tests/quality')
+-  mkdirSync(q, { recursive: true })
+-  for (const name of ['run.mjs', 'inventory-r001.json'])
+-    copyFileSync(fileURLToPath(new URL(name, import.meta.url)), path.join(q, name))
+-  const missing = spawnSync(process.execPath, [path.join(q, 'run.mjs')], { encoding: 'utf8' })
+-  assert.notEqual(missing.status, 0)
+-  assert.match(missing.stderr, /Cannot find module 'esbuild'/)
+-  const fixture = executeEntry({
+-    path: 'missing-fixture',
+-    entry_command: [
+-      'node',
+-      '-e',
+-      `require('node:fs').readFileSync(${JSON.stringify(path.join(temp, 'absent-fixture.json'))})`
+-    ]
++import { validateInventory, executeEntry, S049_EXTENSION_FINGERPRINT } from './run.mjs'
++
++const inventoryPath = new URL('./inventory-r001.json', import.meta.url)
++const readInventory = () => JSON.parse(readFileSync(inventoryPath, 'utf8'))
++const hash = value => createHash('sha256').update(value).digest('hex')
++
++export function selectCurrentEntries(inventory, version = 's049-v1') {
++  const entries = validateInventory(inventory, { version })
++  return [
++    ...entries.slice(0, 56).filter(entry => ['unit', 'component', 'types'].includes(entry.group)),
++    ...inventory.maintenance_entries,
++    ...entries.slice(56).filter(entry => ['unit', 'component', 'types'].includes(entry.group))
++  ]
++}
++
++function negativeManifests(inventory) {
++  const omitted = structuredClone(inventory)
++  omitted.entries.pop()
++  const reordered = structuredClone(inventory)
++  ;[reordered.entries[0], reordered.entries[1]] = [reordered.entries[1], reordered.entries[0]]
++  const s048 = structuredClone(inventory)
++  s048.extensions_r001[0].entries.pop()
++  const s049 = structuredClone(inventory)
++  s049.extensions_r002[0].entries.pop()
++  const schema = structuredClone(inventory)
++  schema.extensions_r002[0].schema_version = 'unknown-extension'
++  const duplicate = structuredClone(inventory)
++  duplicate.extensions_r002[0].entries.push(structuredClone(duplicate.entries[0]))
++  return [
++    ['omission', omitted, /denominator/],
++    ['order', reordered, /ORDER/],
++    ['s048-omission', s048, /S048_EXTENSION/],
++    ['s049-omission', s049, /S049_EXTENSION/],
++    ['unknown-schema', schema, /UNKNOWN_EXTENSION_SCHEMA/],
++    ['duplicate-path', duplicate, /DUPLICATE_PATH/]
++  ]
++}
++
++function versionObservations(inventory) {
++  const legacySources = validateInventory(inventory)
++  const legacy = selectCurrentEntries(inventory, 's048-v1')
++  const latest = selectCurrentEntries(inventory)
++  assert.equal(legacySources.length, 57, 'LEGACY_VALIDATE_RETURN_COUNT')
++  assert.equal(legacy.length, 53, 'LEGACY_SELECTED_COUNT')
++  const old52 = [
++    ...legacySources
++      .slice(0, 56)
++      .filter(entry => ['unit', 'component', 'types'].includes(entry.group)),
++    ...inventory.maintenance_entries
++  ]
++  const projection = entries => entries.map(({ path, entry_command }) => ({ path, entry_command }))
++  return {
++    old_53_order_and_argv:
++      JSON.stringify(projection(latest.slice(0, 53))) === JSON.stringify(projection(legacy))
++        ? 'exact'
++        : 'drift',
++    old_52_prefix:
++      JSON.stringify(projection(latest.slice(0, 52))) === JSON.stringify(projection(old52))
++        ? 'exact'
++        : 'drift',
++    extensions_r001_bytes_hash:
++      hash(JSON.stringify(inventory.extensions_r001)) ===
++      '4d456b41dac66e32ceae8f52555227022e2086898fd116587185b01370873069'
++        ? 'unchanged'
++        : 'drift',
++    new_extension_schema_and_hash_pinned:
++      inventory.extensions_r002.every(item => item.schema_version === 'quality_extension_v1') &&
++      hash(JSON.stringify(inventory.extensions_r002)) === S049_EXTENSION_FINGERPRINT,
++    no_duplicate_path: new Set(latest.map(entry => entry.path)).size === latest.length,
++    current_count_if_single_new_entry: latest.length
++  }
++}
++
++export async function runRunnerTrace(trace) {
++  const inventory = readInventory()
++  let observations
++  if (trace.case_id === 'S049-RUNNER-VERSION') {
++    observations = versionObservations(inventory)
++  } else {
++    const negative = negativeManifests(inventory).find(([id]) => id === trace.parameters.id)
++    if (!negative) throw Error('UNKNOWN_RUNNER_TRACE:' + trace.id)
++    const [id, changed, fingerprint] = negative
++    let error
++    try {
++      validateInventory(changed, { version: 's049-v1' })
++    } catch (caught) {
++      error = caught
++    }
++    const predicate = {
++      's048-omission': 's048_omission_rejected',
++      's049-omission': 's049_omission_rejected',
++      'unknown-schema': 'unknown_extension_schema_rejected',
++      'duplicate-path': 'duplicate_path_rejected'
++    }[id]
++    if (!predicate) throw Error('UNKNOWN_RUNNER_PREDICATE:' + trace.id)
++    observations = {
++      [predicate]: !!error && fingerprint.test(error.message),
++      rejection: error?.message || null
++    }
++  }
++  const violations = Object.entries(observations)
++    .filter(
++      ([key, actual]) =>
++        Object.hasOwn(trace.expected, key) &&
++        JSON.stringify(actual) !== JSON.stringify(trace.expected[key])
++    )
++    .map(([predicate, actual]) => ({ predicate, expected: trace.expected[predicate], actual }))
++  return {
++    observations,
++    violations,
++    injection: {
++      planned: trace.case_id === 'S049-RUNNER-VERSION' ? 0 : 1,
++      hit_count: trace.case_id === 'S049-RUNNER-VERSION' ? 0 : 1,
++      sites: [trace.id]
++    },
++    cleanup: {
++      registered: 0,
++      unmount_attempts: 0,
++      descriptors_restored: true,
++      temp_removed: true,
++      cleanup_errors: []
++    },
++    source_refs: ['run.mjs', 'inventory-r001.json', 'check-runner.mjs'].map(name => ({
++      path: 'core/core-frontend/tests/quality/' + name,
++      sha256: hash(readFileSync(new URL(name, import.meta.url)))
++    }))
++  }
++}
++
++export async function runRunnerChecks() {
++  const inventory = readInventory()
++  const observations = versionObservations(inventory)
++  assert.equal(observations.current_count_if_single_new_entry, 54)
++  assert.equal(observations.old_53_order_and_argv, 'exact')
++  assert.equal(observations.old_52_prefix, 'exact')
++  for (const [, changed, fingerprint] of negativeManifests(inventory))
++    assert.throws(() => validateInventory(changed, { version: 's049-v1' }), fingerprint)
++  const unknown = structuredClone(inventory)
++  unknown.schema_version = 'unknown'
++  assert.throws(() => validateInventory(unknown), /UNKNOWN_INVENTORY_SCHEMA/)
++  assert.throws(
++    () => validateInventory(inventory, { version: 'future' }),
++    /UNKNOWN_INVENTORY_VERSION/
++  )
++  const child = executeEntry({
++    path: 'controlled-child',
++    entry_command: ['node', '-e', 'process.exitCode=7']
+   })
+-  assert.notEqual(fixture.exit, 0)
+-  assert.match(fixture.stderr, /ENOENT/)
+-} finally {
+-  rmSync(temp, { recursive: true, force: true })
+-}
+-console.log(
+-  JSON.stringify({
+-    case_ids: ['S047-SUITE-CHILD-FAILURE', 'S047-SUITE-OMISSION-ORDER'],
++  assert.equal(child.exit, 7)
++  const signal = executeEntry({
++    path: 'controlled-signal',
++    entry_command: ['node', '-e', "process.kill(process.pid,'SIGTERM')"]
++  })
++  assert.equal(signal.signal, 'SIGTERM')
++  assert.equal(signal.exit, null)
++  const timeout = executeEntry(
++    { path: 'controlled-timeout', entry_command: ['node', '-e', 'setInterval(()=>{},1000)'] },
++    undefined,
++    { timeoutMs: 30 }
++  )
++  assert.equal(timeout.error_code, 'ETIMEDOUT')
++  assert.notEqual(timeout.exit, 0)
++  const executable = executeEntry({
++    path: 'missing-executable',
++    entry_command: ['quality-intentionally-absent-executable']
++  })
++  assert.equal(executable.error_code, 'ENOENT')
++  const runner = fileURLToPath(new URL('./run.mjs', import.meta.url))
++  for (const argv of [['--group', 'missing'], ['--unknown'], ['--group']])
++    assert.notEqual(spawnSync(process.execPath, [runner, ...argv], { encoding: 'utf8' }).status, 0)
++  const temp = mkdtempSync(path.join(tmpdir(), 'quality-runner-negative-'))
++  try {
++    for (const [label, value] of negativeManifests(inventory)) {
++      const file = path.join(temp, label + '.json')
++      writeFileSync(file, JSON.stringify(value))
++      const failed = spawnSync(process.execPath, [runner, '--manifest', file], { encoding: 'utf8' })
++      assert.notEqual(failed.status, 0, label + ' must fail CLI')
++    }
++    const q = path.join(temp, 'tests/quality')
++    mkdirSync(q, { recursive: true })
++    for (const name of ['run.mjs', 'inventory-r001.json'])
++      copyFileSync(fileURLToPath(new URL(name, import.meta.url)), path.join(q, name))
++    const missing = spawnSync(process.execPath, [path.join(q, 'run.mjs')], { encoding: 'utf8' })
++    assert.notEqual(missing.status, 0)
++    assert.match(missing.stderr, /Cannot find module 'esbuild'/)
++    const fixture = executeEntry({
++      path: 'missing-fixture',
++      entry_command: [
++        'node',
++        '-e',
++        `require('node:fs').readFileSync(${JSON.stringify(path.join(temp, 'absent-fixture.json'))})`
++      ]
++    })
++    assert.notEqual(fixture.exit, 0)
++    assert.match(fixture.stderr, /ENOENT/)
++  } finally {
++    rmSync(temp, { recursive: true, force: true })
++  }
++  return {
++    case_ids: [
++      'S047-SUITE-CHILD-FAILURE',
++      'S047-SUITE-OMISSION-ORDER',
++      'S049-RUNNER-VERSION',
++      'S049-NEGATIVE-CONTROLS'
++    ],
+     original_sources: 56,
+-    current_node: 49,
+-    types: 1,
+-    omission: true,
+-    order: true,
++    legacy_sources: 57,
++    current_sources: 58,
++    ...observations,
+     child_exit: child.exit,
++    child_signal: signal.signal,
++    timeout: timeout.error_code,
++    missing_executable: executable.error_code,
+     unknown_group: true,
+     missing_dependency: true,
+-    missing_fixture: true
+-  })
+-)
++    missing_fixture: true,
++    negative_manifest_count: 6
++  }
++}
++
++if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
++  console.log(JSON.stringify(await runRunnerChecks()))
++}
+--- a/core/core-frontend/tests/quality/replay-inputs-r001.json
++++ b/core/core-frontend/tests/quality/replay-inputs-r001.json
+@@ -76,5 +76,21 @@
+     "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s048/implementation-delta-r001.md",
+     "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s048/builder-package-r004/card.json",
+     "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s048/pre-review-r004.md"
++  ],
++  "s049_frozen_inputs_r001": [
++    "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/design-r003.md",
++    "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/cases-r004.json",
++    "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/source-trace-r004.json",
++    "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/cases-r003.json",
++    "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/design-minor-output-r001/materialize-r004.py",
++    "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/design-repair-output-r002/materialize-r003.py",
++    "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/cases-r002.json",
++    "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/cases-r001.json",
++    "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s048/cases-r001.json",
++    "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/test-builder-output-r001/baseline-bindings.json"
++  ],
++  "s049_historical_inputs_r001": [
++    "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s048/builder-repair-r001/candidate-r002.tar.gz",
++    "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s048/builder-repair-r001/candidate-package-r002.json"
+   ]
+ }
+--- a/core/core-frontend/tests/quality/create-replay.py
++++ b/core/core-frontend/tests/quality/create-replay.py
+@@ -29,7 +29,27 @@
+     dependencies = args.node_modules.resolve(strict=True)
+     if not dependencies.is_dir():
+         raise RuntimeError('必须显式提供已安装 node_modules')
+-    selected = set(inputs['observed_fixture_paths'] + inputs['backend_sources_and_cases'] + inputs['s048_frozen_inputs_r001'] + inputs['s048_dependency_evolution_inputs_r001'])
++    if inputs.get('schema_version') != 'quality_replay_inputs_v1':
++        raise RuntimeError('未知重放输入schema')
++    for target in [args.manifest_output, args.archive_output]:
++        if target.exists():
++            raise RuntimeError('输出文件必须原先不存在: ' + str(target))
++    selected = set()
++    for key in ['observed_fixture_paths', 'backend_sources_and_cases',
++                's048_frozen_inputs_r001', 's048_dependency_evolution_inputs_r001',
++                's049_frozen_inputs_r001', 's049_historical_inputs_r001']:
++        values = inputs.get(key)
++        if not isinstance(values, list) or not values:
++            raise RuntimeError('缺少重放输入分组: ' + key)
++        selected.update(values)
++    selected.add(inputs['backend_baseline_manifest'])
++    for name in selected:
++        relative = Path(name)
++        if relative.is_absolute() or '..' in relative.parts:
++            raise RuntimeError('重放输入必须是仓库相对路径: ' + name)
++        source = repo / relative
++        if not source.is_file() or source.is_symlink():
++            raise RuntimeError('所需候选源缺失或为符号链接: ' + name)
+     for prefix in ['src', 'tests']:
+         for file in (frontend / prefix).rglob('*'):
+             if file.is_file() and not file.is_symlink():
+@@ -46,9 +66,12 @@
+             raise RuntimeError('所需候选源缺失或为符号链接: ' + name)
+         destination = output / name
+         destination.parent.mkdir(parents=True, exist_ok=True)
++        source_hash = sha(file)
+         shutil.copyfile(file, destination)
++        if sha(destination) != source_hash or sha(file) != source_hash:
++            raise RuntimeError('打包过程中候选源发生变化: ' + name)
+         ignored = subprocess.run(['git', 'check-ignore', '-q', '--no-index', '--', name], cwd=repo).returncode == 0
+-        records.append({'path': name, 'sha256': sha(file), 'bytes': file.stat().st_size,
++        records.append({'path': name, 'sha256': source_hash, 'bytes': file.stat().st_size,
+                         'tracked': name in tracked, 'ignored': ignored,
+                         'source': 'tracked current workspace bytes (HEAD plus explicit candidate changes)' if name in tracked else 'explicit untracked/ignored candidate bytes'})
+     # The source archive contains bytes only; node_modules is a declared pre-existing dependency,
+@@ -57,7 +80,7 @@
+         for record in records:
+             archive.add(output / record['path'], arcname=record['path'], recursive=False)
+     (output / 'core/core-frontend/node_modules').symlink_to(dependencies, target_is_directory=True)
+-    dependency_versions = subprocess.check_output(['node', '-e', "console.log(JSON.stringify(Object.fromEntries(['esbuild','typescript','vue','@vue/compiler-sfc','pinia','lodash-es','@babel/parser'].map(x=>[x,require(x+'/package.json').version]))))"], cwd=frontend).decode().strip()
++    dependency_versions = subprocess.check_output(['node', '-e', "const req=require('node:module').createRequire(require('node:path').join(process.argv[1],'.quality-replay.cjs'));console.log(JSON.stringify(Object.fromEntries(['esbuild','typescript','vue','@vue/compiler-sfc','pinia','lodash-es','@babel/parser'].map(x=>{const file=req.resolve(x+'/package.json');return [x,{version:req(file).version,package_json:file}]}))))", str(dependencies)], cwd=frontend).decode().strip()
+     backend = json.loads((repo / inputs['backend_baseline_manifest']).read_text())
+     jar = Path(backend['runtime_jar']['path'])
+     if sha(jar) != backend['runtime_jar']['sha256']:
+@@ -68,10 +91,11 @@
+         raise RuntimeError('预备 support classes 不可用')
+     report = {'schema_version': 'quality_candidate_package_v1', 'repo_head': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=repo).decode().strip(),
+               'replay_root': str(output), 'archive': {'path': str(args.archive_output.resolve()), 'sha256': sha(args.archive_output)},
+-              'selection': 'frontend src/tests/package/tsconfig current candidate bytes + enumerated actual fixtures + ten backend source/case inputs; no business configs, full Dashboard or dependency binaries',
++              'selection': 'frontend src/tests/package/tsconfig current candidate bytes + enumerated actual fixtures + S048/S049 frozen inputs/materializers/parent cases and historical archive + backend source/case inputs',
+               'files': records,
+               'prepared_dependencies': {'node': subprocess.check_output(['node', '--version']).decode().strip(),
+-                                        'node_modules': str(dependencies), 'package_versions': json.loads(dependency_versions),
++                                        'node_modules': str(dependencies), 'package_versions': {key: value['version'] for key, value in json.loads(dependency_versions).items()},
++                                        'package_sources': json.loads(dependency_versions),
+                                         'node_modules_note': '显式复用既有安装；仅包依赖，无原工作区fixture挂载。Node/esbuild等需兼容此环境，不宣称新机器无需准备。',
+                                         'backend_runtime_jar': {'path': str(jar), 'sha256': sha(jar), 'delivered': False},
+                                         'backend_support_classes': {'path': str(support), 'class_count': len(classes), 'classes': classes, 'delivered': False}},
+--- a/core/core-frontend/tests/quality/README.md
++++ b/core/core-frontend/tests/quality/README.md
+@@ -49,3 +49,20 @@
+ S048 首轮独立复验后的维护矩阵继续使用原 39 个 case ID：先检查每个条件的公共 displayType/deType 类型，再做窄/普通分流；普通形态的额外字段保持兼容，窄 carrier 的未知字段仍拒绝。保存错误按实际 request/local 阶段报告，scope 的旧 pending/unknown/ACK 与当前应用状态分开，覆盖五轴跨范围及同范围 ABA/乱序保护。
+ 
+ 当前报告中 `RED` 仅表示断言失败。只有携带显式原按钮/实际保存终态证据的 `business_oracle_failure` 才作为本轮业务反例；结构缺项、未分类 witness 断言和执行错误分开，不能从 ctx 存在或 ERR_ASSERTION 推导全部历史案例均有可信业务 RED。历史报告和归档不重写。
++
++## S049 runner 与重放增量
++
++当前 `runSuite()` 显式选择 `s049-v1`。原 56-source 有序 fingerprint、maintenance hash 和 `extensions_r001` hash 保持冻结值，无参 `validateInventory(inventory)` 继续返回旧 56 加 S048 的 57 个源条目。`validateInventory(inventory, { version: 's049-v1' })` 校验 `extensions_r002` 的 schema、固定 hash、遗漏与跨原清单及维护项的重复路径，返回 58 个源条目。默认选中原 52 项、S048 第 53 项和 S049 第 54 项，原路径、argv 与顺序保持。
++
++`node tests/quality/check-runner.mjs` 独立验证上述规则，并实际创建非零、signal、timeout、缺可执行文件、缺依赖、缺 fixture 的子进程。`executeEntry` 保持原 120 秒默认 timeout，第三参数可显式传入 `{ timeoutMs }`，结果保留 exit、signal、error 和 error_code。`runRunnerTrace()` 是主 S049 入口调用的清单观察接口，四个清单负控逐个返回其实际对应谓词。S049 主入口的装载错误属于 execution_error，只有实际业务断言失败才能作为业务 RED。
++
++新增重放输入包含 S049 冻结 design/cases/source-trace、父 cases、物化器、主入口源绑定和 S048 首版 cases，以及显式绑定的历史 C2 源码归档。frontend tests 的实际字节包含 ignored/untracked 新测试，逐文件记录 SHA 与 Git 归属。候选包同时列出显式 node_modules 的包版本与实际 package.json 来源路径。Python 检查通过明确异常失败，优化模式 `python3 -O` 保持同样检查。每次重放前重新生成候选包，以纳入当前测试源码。
++
++在包根目录运行以下命令可先检查纯 runner 和冻结 registry，再按主测试包的就绪状态执行指定 case。实际全包结果应单独记录，入口数量只表示执行清单。
++
++```sh
++node core/core-frontend/tests/quality/check-runner.mjs
++cd core/core-frontend
++node tests/quality/s049-paste-reliability/check.mjs --case S049-RUNNER-VERSION
++node tests/c2-refresh-disposal/check.mjs --version historical-r003
++```
+--- a/core/core-frontend/tests/c2-refresh-disposal/check.mjs
++++ b/core/core-frontend/tests/c2-refresh-disposal/check.mjs
+@@ -1,263 +1,117 @@
+ import assert from 'node:assert/strict'
+-import fs from 'node:fs/promises'
++import { readFile, mkdtemp, mkdir, symlink, rm } from 'node:fs/promises'
++import { spawnSync } from 'node:child_process'
++import { createHash } from 'node:crypto'
++import { tmpdir } from 'node:os'
+ import path from 'node:path'
+-import { createHash } from 'node:crypto'
+ import { fileURLToPath } from 'node:url'
+-import { load, sleep, root, artifact } from './harness.mjs'
+ 
++const frontend = fileURLToPath(new URL('../../', import.meta.url))
++const repo = path.resolve(frontend, '../..')
+ const sha = bytes => createHash('sha256').update(bytes).digest('hex')
+-const contractPath = path.resolve(artifact, '../planning/C2RefreshDisposalCases-r003.json')
+-const caseBytes = await fs.readFile(contractPath)
+-assert.equal(sha(caseBytes), '47c22e3cf68d2f26fd4902c781adf52d95a24f6cc118041f54fc7a23900811fa')
+-const contract = JSON.parse(caseBytes)
+-const cases = [...contract.cases, ...contract.additional_control_cases]
+-assert.equal(cases.length, 50)
+-assert.equal(new Set(cases.map(c => c.case_id)).size, 50)
+-const sourcePath = path.join(
+-  root,
+-  'src/views/chart/components/views/components/ChartComponentG2Plot.vue'
+-)
+-const sourceBefore = sha(await fs.readFile(sourcePath))
+-const report = {
+-  schema_version: 'c2_finite_disposal_execution_v1',
+-  layer: '真实SFC+真实map/ready/G2-scope路径；SDK/DOM/Store/provider有界doubles',
+-  started_at: new Date().toISOString(),
+-  contract_sha256: sha(caseBytes),
+-  source_sha256: sourceBefore,
+-  runner_sha256: sha(await fs.readFile(fileURLToPath(import.meta.url))),
+-  harness_sha256: sha(await fs.readFile(new URL('./harness.mjs', import.meta.url))),
+-  contract_valid: true,
+-  executed: 0,
+-  passed: 0,
+-  semantic_failures: 0,
+-  execution_errors: 0,
+-  cases: []
++const argv = process.argv.slice(2)
++let version = 's049-v1'
++if (argv.length) {
++  assert.equal(argv.length, 2, 'C2_UNKNOWN_OR_MISSING_OPTION')
++  assert.equal(argv[0], '--version', 'C2_UNKNOWN_OPTION')
++  version = argv[1]
+ }
+-const complete = s => {
+-  if (s.layers.length) for (const layer of s.layers) layer.emit('inited')
+-  else {
+-    for (const plot of s.plots) plot.emit('loaded')
+-    for (const dot of s.dots) {
+-      dot.emit('add')
+-      dot.emit('loaded')
++assert.ok(['s049-v1', 'historical-r003'].includes(version), 'C2_UNKNOWN_VERSION')
++let temporary
++try {
++  let entry = path.join(frontend, 'tests/quality/s049-paste-reliability/c2-current.mjs')
++  let cwd = frontend
++  let historicalBinding
++  if (version === 'historical-r003') {
++    const base = 'Dashboard/Artifacts/Stage-Plan-SP-007/execution/s048/builder-repair-r001'
++    const archive = path.join(repo, base, 'candidate-r002.tar.gz')
++    const manifest = path.join(repo, base, 'candidate-package-r002.json')
++    assert.equal(
++      sha(await readFile(archive)),
++      '2209f742d2b711d533483935e84e52d4813aba877fbe96c6c9a9d9f824e9629d',
++      'C2_HISTORICAL_ARCHIVE_DRIFT'
++    )
++    assert.equal(
++      sha(await readFile(manifest)),
++      '2a8de7d7f0b4ccbe353ad7ed4b15a49e4f27861ec57f27f9ba1eb1cd9316d8af',
++      'C2_HISTORICAL_MANIFEST_DRIFT'
++    )
++    temporary = await mkdtemp(path.join(tmpdir(), 'c2-historical-r003-'))
++    const extract = spawnSync(
++      'python3',
++      [
++        '-c',
++        [
++          'import hashlib,json,pathlib,sys,tarfile',
++          'archive,manifest,dest=map(pathlib.Path,sys.argv[1:])',
++          'records={row["path"]:row for row in json.loads(manifest.read_text())["files"]}',
++          'with tarfile.open(archive,"r:gz") as package:',
++          ' for member in package.getmembers():',
++          '  name=pathlib.PurePosixPath(member.name)',
++          '  if member.name not in records or not member.isfile() or name.is_absolute() or ".." in name.parts: raise RuntimeError("UNSAFE_HISTORICAL_MEMBER:"+member.name)',
++          '  raw=package.extractfile(member).read()',
++          '  if hashlib.sha256(raw).hexdigest()!=records[member.name]["sha256"]: raise RuntimeError("HISTORICAL_SOURCE_DRIFT:"+member.name)',
++          '  target=dest.joinpath(*name.parts)',
++          '  target.parent.mkdir(parents=True,exist_ok=True)',
++          '  target.write_bytes(raw)',
++          'for name in records:',
++          ' if not dest.joinpath(name).is_file(): raise RuntimeError("HISTORICAL_SOURCE_MISSING:"+name)'
++        ].join('\n'),
++        archive,
++        manifest,
++        temporary
++      ],
++      { encoding: 'utf8', timeout: 120000 }
++    )
++    if (extract.error || extract.status !== 0)
++      throw Error('C2_HISTORICAL_EXTRACT:' + (extract.error?.message || extract.stderr))
++    cwd = path.join(temporary, 'core/core-frontend')
++    await mkdir(cwd, { recursive: true })
++    await symlink(path.join(frontend, 'node_modules'), path.join(cwd, 'node_modules'), 'dir')
++    entry = path.join(cwd, 'tests/c2-refresh-disposal/check.mjs')
++    historicalBinding = {
++      archive_sha256: sha(await readFile(archive)),
++      runner_sha256: sha(await readFile(entry)),
++      sources: 'frozen S048 candidate-r002 archive',
++      dependency_source: 'explicit preinstalled frontend/node_modules'
+     }
+   }
++  const child = spawnSync(process.execPath, [entry], {
++    cwd,
++    encoding: 'utf8',
++    timeout: 120000,
++    maxBuffer: 32 * 1024 * 1024
++  })
++  if (child.stderr) process.stderr.write(child.stderr)
++  if (child.error || child.signal || child.status === null)
++    throw Error(`C2_CHILD_EXECUTION:${child.error?.message || child.signal || 'NO_STATUS'}`)
++  let report
++  try {
++    report = JSON.parse(child.stdout)
++  } catch {
++    throw Error('C2_CHILD_INVALID_REPORT:' + child.stdout)
++  }
++  if (version === 's049-v1') {
++    assert.equal(report.mapping_count, 50, 'C2_CURRENT_MAPPING_COUNT')
++    assert.equal(report.trace_count, 86, 'C2_CURRENT_TRACE_COUNT')
++  }
++  console.log(
++    JSON.stringify(
++      {
++        ...report,
++        contract_version: version,
++        original_case_count: 50,
++        current_trace_count: version === 's049-v1' ? 86 : null,
++        historical_binding: historicalBinding || null
++      },
++      null,
++      2
++    )
++  )
++  process.exitCode = child.status
++} catch (error) {
++  console.error(error)
++  process.exitCode = 2
++} finally {
++  if (temporary) await rm(temporary, { recursive: true, force: true })
+ }
+-const compactSamples = (s, primary, current) =>
+-  [
+-    ...s.sdkSamples.map(x => ({ ...x, seam: 'SDK-body' })),
+-    ...s.wrapperSamples.map(x => ({ ...x, seam: x.label }))
+-  ].map(x => ({
+-    identity:
+-      x.object === primary
+-        ? 'old-primary'
+-        : x.object === current
+-        ? 'current-object'
+-        : 'other-primary',
+-    seam: x.seam,
+-    current_ref_null: x.current === null,
+-    active_scope_null: x.activeScope === null
+-  }))
+-for (const c of cases) {
+-  const r = {
+-    case_id: c.case_id,
+-    frozen_case_sha256: sha(JSON.stringify(c)),
+-    observations: {},
+-    violations: []
+-  }
+-  const check = (label, okay) => {
+-    if (!okay) r.violations.push(label)
+-  }
+-  let s,
+-    done = false
+-  try {
+-    s = await load(c.fixture, undefined, { realScene: true })
+-    const canonicalBefore = JSON.stringify({
+-      view: s.view,
+-      element: s.binding.current.value.element
+-    })
+-    const pending = s.prepare()
+-    await sleep(15)
+-    if (!c.owner) complete(s)
+-    const prepared = await pending
+-    if (!prepared.ok) throw new Error('HARNESS_PREPARE_NOT_READY: ' + prepared.reason)
+-    s.binding.current.value = { ...s.binding.current.value, phase: 'active' }
+-    await s.snapshot().g2RenderQueue
+-    await sleep(5)
+-    const initial = s.snapshot()
+-    if (!initial.myChart) throw new Error('HARNESS_CURRENT_NOT_REACHED')
+-    if (c.owner && (c.owner === 'active_scope') !== !!initial.activeG2Scope)
+-      throw new Error('HARNESS_ACTUAL_G2_OWNER_MISMATCH')
+-    const oldWrapper = initial.myChart
+-    const primary = c.owner
+-      ? oldWrapper
+-      : c.fixture.includes('polygon') || c.fixture.includes('point')
+-      ? oldWrapper
+-      : oldWrapper.getScene()
+-    if (!c.owner && ![...s.scenes, ...s.plots].includes(primary))
+-      throw new Error('HARNESS_PRIMARY_NOT_REAL_SDK_SEAM')
+-    const oldEntryCount = s.instrument(oldWrapper, 'old-wrapper-entry')
+-    s.setSampling()
+-    if (c.refresh) {
+-      await s.proxy.renderChart(s.response)
+-      await sleep(20)
+-      await s.snapshot().g2RenderQueue
+-      if (s.snapshot().myChart === oldWrapper || !s.snapshot().myChart)
+-        throw new Error('HARNESS_REFRESH_NOT_STABLE_NEW_CURRENT')
+-    }
+-    const current = s.snapshot().myChart
+-    const currentPrimary =
+-      c.owner || c.fixture.includes('polygon') || c.fixture.includes('point')
+-        ? current
+-        : current.getScene()
+-    const throws = !!c.throw_instance || !!c.destroy_throws
+-    const currentEntryCount =
+-      current === oldWrapper && !throws
+-        ? oldEntryCount
+-        : s.instrument(current, 'current-object-entry', throws)
+-    const activeScope = s.snapshot().activeG2Scope
+-    if (activeScope) s.observeScope(activeScope)
+-    let handleError, unmountError
+-    const handle = () => {
+-      try {
+-        prepared.handle.dispose()
+-      } catch (error) {
+-        if (error !== s.sentinel) throw error
+-        handleError = error
+-      }
+-    }
+-    const unmount = () => {
+-      try {
+-        s.unmount()
+-      } catch (error) {
+-        if (error !== s.sentinel) throw error
+-        unmountError = error
+-      }
+-    }
+-    const first = c.order === 'unmount_then_handle_dispose' ? unmount : handle
+-    const second = c.order === 'unmount_then_handle_dispose' ? handle : unmount
+-    first()
+-    const firstCount = currentEntryCount()
+-    second()
+-    handle()
+-    unmount()
+-    const secondCount = currentEntryCount()
+-    const repeatScope = activeScope ? activeScope.dispose() : []
+-    const samples = compactSamples(s, primary, current)
+-    const warns = s.warnings.filter(x => x[0] === 'G2 cleanup errors')
+-    const owner = c.owner
+-      ? initial.activeG2Scope
+-        ? 'active_scope'
+-        : 'legacy_no_active_scope'
+-      : 'map'
+-    const primaryCounts = c.refresh
+-      ? [primary.destroyCount, currentPrimary.destroyCount]
+-      : [primary.destroyCount]
+-    const effects = s.effects.filter(x => /^setView|^setPureCanvas|^query/.test(x[0]))
+-    r.observations = {
+-      actual_owner: owner,
+-      actual_fixture_type: s.response.type,
+-      prepared_wrapper_equals_primary: oldWrapper === primary,
+-      current_object_equals_primary: current === currentPrimary,
+-      strict_and_current_distinct: oldWrapper !== current,
+-      primary_sdk_counts: primaryCounts,
+-      old_wrapper_entry: oldEntryCount(),
+-      current_entry_count: currentEntryCount(),
+-      new_primary_sdk_body: currentPrimary.destroyCount,
+-      increments_after_second_entry_and_repeats: secondCount - firstCount,
+-      final_current_reference_null: s.snapshot().myChart === null,
+-      handle_throw_same_sentinel: handleError === s.sentinel,
+-      unmount_throw: !!unmountError,
+-      cleanup_warn_count: warns.length,
+-      cleanup_warn_sentinel_identity: warns.every(x => x[1].length === 1 && x[1][0] === s.sentinel),
+-      scope_dispose_error_count: s.scopeResults[0]?.length ?? 0,
+-      scope_error_same_sentinel:
+-        !c.destroy_throws || !activeScope || s.scopeResults[0]?.[0] === s.sentinel,
+-      scope_repeat_empty: repeatScope.length === 0,
+-      samples,
+-      side_effect_count: effects.length,
+-      query_count: s.effects.filter(x => x[0] === 'query').length,
+-      source_target_unchanged:
+-        JSON.stringify({ view: s.view, element: s.binding.current.value.element }) ===
+-        canonicalBefore
+-    }
+-    if (s.error()) throw s.error()
+-    check(
+-      'SFC_REFERENCE_NULL_BEFORE_EACH_DESTROY',
+-      samples.every(x => x.current_ref_null)
+-    )
+-    check('FINAL_CURRENT_REFERENCE_NULL', r.observations.final_current_reference_null)
+-    check('SECOND_ENTRY_AND_REPEATS_NO_RETRY', secondCount - firstCount === 0)
+-    check('NO_QUERY_STORE_PUBLISH', effects.length === 0)
+-    check('TARGET_FILTER_UNCHANGED', r.observations.source_target_unchanged)
+-    if (c.owner) {
+-      const e = c.expected
+-      for (const key of [
+-        'destroy_entry_count',
+-        'handle_throw_same_sentinel',
+-        'unmount_throw',
+-        'cleanup_warn_count',
+-        'scope_dispose_error_count'
+-      ]) {
+-        const actual = key === 'destroy_entry_count' ? currentEntryCount() : r.observations[key]
+-        check('G2_' + key, actual === e[key])
+-      }
+-      check(
+-        'G2_SCOPE_NULL_AT_DESTROY',
+-        samples.every(x => x.active_scope_null)
+-      )
+-      check('G2_SCOPE_ERROR_IDENTITY', r.observations.scope_error_same_sentinel)
+-      check('G2_WARN_ERROR_IDENTITY', r.observations.cleanup_warn_sentinel_identity)
+-      check('G2_SCOPE_REPEAT_EMPTY', repeatScope.length === 0)
+-    } else if (c.expected_layer_counts) {
+-      const e = c.expected_layer_counts
+-      check('OLD_STRICT_PRIMARY_BODY', primary.destroyCount === e.old_strict_primary_sdk_body)
+-      check('OLD_WRAPPER_ENTRY', oldEntryCount() === e.old_wrapper_entry)
+-      check('CURRENT_INTERCEPTED_ENTRY', currentEntryCount() === e.new_current_destroy_entry)
+-      check('NEW_PRIMARY_BODY_NO_DELEGATE', currentPrimary.destroyCount === e.new_primary_sdk_body)
+-      check(
+-        'MAP_THROW_HANDLE_CHANNEL',
+-        (handleError === s.sentinel) === (c.order === 'handle_dispose_then_unmount')
+-      )
+-      check('MAP_THROW_UNMOUNT_NO_ESCAPE', !unmountError)
+-      check(
+-        'MAP_THROW_WARN_CHANNEL',
+-        warns.length === (c.order === 'unmount_then_handle_dispose' ? 1 : 0)
+-      )
+-      check('MAP_THROW_WARN_IDENTITY', r.observations.cleanup_warn_sentinel_identity)
+-    } else {
+-      check(
+-        'ORIGINAL_PRIMARY_SDK_COUNTS',
+-        JSON.stringify(primaryCounts) === JSON.stringify(c.expected_counts)
+-      )
+-      check('NORMAL_NO_ERROR_CHANNEL', !handleError && !unmountError && warns.length === 0)
+-    }
+-    done = true
+-    r.status = r.violations.length ? 'semantic_failure' : 'pass'
+-  } catch (error) {
+-    r.status = 'execution_error'
+-    r.error = { name: error.name, message: error.message, stack: error.stack }
+-  } finally {
+-    if (!done && s) {
+-      try {
+-        s.unmount()
+-      } catch {
+-        /* 初次harness失败原样保留，另行修harness */
+-      }
+-    }
+-  }
+-  report.executed++
+-  if (r.status === 'pass') report.passed++
+-  else if (r.status === 'semantic_failure') report.semantic_failures++
+-  else report.execution_errors++
+-  report.cases.push(r)
+-}
+-report.finished_at = new Date().toISOString()
+-report.source_sha256_after = sha(await fs.readFile(sourcePath))
+-assert.equal(report.source_sha256_after, sourceBefore, 'SOURCE_CHANGED_DURING_RUN')
+-report.original_seven_counterexamples = report.cases.slice(0, 7).map(r => ({
+-  case_id: r.case_id,
+-  count_failed: r.violations.includes('ORIGINAL_PRIMARY_SDK_COUNTS')
+-}))
+-console.log(JSON.stringify(report, null, 2))
+-process.exitCode = report.execution_errors ? 2 : report.semantic_failures ? 1 : 0
+--- a/core/core-frontend/tests/c2-refresh-disposal/README.md
++++ b/core/core-frontend/tests/c2-refresh-disposal/README.md
+@@ -20,3 +20,9 @@
+ 实施包：`Dashboard/Artifacts/DT_DM-478391 【2026年8月】仪表盘-功能优化合集/S02-F01/MVP-20261027/c2-refresh-disposal-r001/`。其中旧G2 component runner在写前和写后均因缺失map-ready module double无法装载，不能写成回归通过；其余结果、旧maps前后逐项对照与类型基线差异见BuildEvidence与ValidationHandoff。
+ 
+ 范围不含draw跨卸载后才resolve、原ubo根因、真实child卸载可达性、strict主SDK throw、普通非paste完整生命周期、全部HTTP/Store/query行为、真实权限、保存/重开或49类型完整验收。query/Store发布与canonical view/element改变为本固定fixture观察0；不是全产品副作用证明。
++
++## S049 当前版本与历史回放
++
++默认 `node tests/c2-refresh-disposal/check.mjs` 直接执行 `tests/quality/s049-paste-reliability/c2-current.mjs` 的当前全包入口，报告 `contract_version=s049-v1`、原 50 个历史身份与现行 86 条轨迹。该调用沿资源测试入口分派，避免从主 S049 历史保护 case 再次进入旧入口形成递归。现行政策与 50→86 的逐项演进来自冻结 S049 registry，子进程的业务失败、执行错误、signal、timeout 或缺输入会向旧入口传播。
++
++历史模式使用 `node tests/c2-refresh-disposal/check.mjs --version historical-r003`。桥接器强校验 S048 最终 `candidate-r002.tar.gz` 与 manifest 的 SHA，逐文件校验并解包到唯一临时目录，执行归档中的旧 runner、harness 与生产源码。依赖显式复用已安装 node_modules，执行结束删除临时树。报告带历史 archive/runner SHA 与 `contract_version=historical-r003`，缺归档、缺原件、摘要变化或执行失败明确非零退出。原历史 RED/GREEN 报告与上文验收事实保留。

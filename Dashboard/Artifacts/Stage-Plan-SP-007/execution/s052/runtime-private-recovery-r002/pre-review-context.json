@@ -1,0 +1,179 @@
+{
+  "schema_version": "context_bootstrap_v1",
+  "task_id": "S052-PRIVATE-ENGINE-CONFIG-RECOVERY-PRE-r002",
+  "task_profile": "validation",
+  "raw_user_intent": {
+    "text": "请执行这个Goal。授权你后续所有为了执行本Goal所需要的必要操作，不必再单独申请",
+    "authority_role": "authority"
+  },
+  "intake_projection": {
+    "summary": "首轮真实引擎初始化失败的最小配置恢复静态预审，新root不覆盖旧证据",
+    "authority_role": "projection",
+    "assumptions": []
+  },
+  "boundaries": {
+    "write_scope": [
+      "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-private-recovery-r002/pre-review"
+    ],
+    "forbidden_actions": [
+      "修改任何实现/配置/旧证据",
+      "执行准备/测试/服务/安装",
+      "读取秘密值或完整配置"
+    ],
+    "maximum_claim": "配置恢复Design可行性，非运行或实际准入"
+  },
+  "required_read_set": [
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-private-recovery-r002/completion-contract.json",
+      "revision": "2f1ab2f23a528ce2e9867d4ec8693f8ad8524cb44955f7f51e45af1ae202f924",
+      "applicability": "required",
+      "reason": "实际错误及当前调用链，原最小环境义务不变",
+      "domains": [
+        "governance",
+        "requirements",
+        "evidence",
+        "implementation"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-private-recovery-r002/config-policy.json",
+      "revision": "d3f6c8afa55d77f2f768094279a62a56df4cc331f8f4f50b48d4033c46554bfb",
+      "applicability": "required",
+      "reason": "实际错误及当前调用链，原最小环境义务不变",
+      "domains": [
+        "governance",
+        "requirements",
+        "evidence",
+        "implementation"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-private-recovery-r002/cause-and-boundaries.json",
+      "revision": "0cb00763d78cb95e915e30b044554f2db042d60d5d9572b41147172e49a258f4",
+      "applicability": "required",
+      "reason": "实际错误及当前调用链，原最小环境义务不变",
+      "domains": [
+        "governance",
+        "requirements",
+        "evidence",
+        "implementation"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-private-recovery-r002/design.md",
+      "revision": "0fe6eadea074562b1df0df0f5083c8869a09a5137e7dca027b83ad66876ecec5",
+      "applicability": "required",
+      "reason": "实际错误及当前调用链，原最小环境义务不变",
+      "domains": [
+        "governance",
+        "requirements",
+        "evidence",
+        "implementation"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-private-recovery-r002/topology.json",
+      "revision": "3167b7c508c045cf670d451398a29b414f841277db9e4be43ec4e8cf69c27022",
+      "applicability": "required",
+      "reason": "实际错误及当前调用链，原最小环境义务不变",
+      "domains": [
+        "governance",
+        "requirements",
+        "evidence",
+        "implementation"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-private-r001/builder-output-r001/result.json",
+      "revision": "db771c3e0ca95ba6d8aba824b5338ca23b869f790517d1ca7963eb3463735885",
+      "applicability": "required",
+      "reason": "实际错误及当前调用链，原最小环境义务不变",
+      "domains": [
+        "governance",
+        "requirements",
+        "evidence",
+        "implementation"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-private-r001/builder-output-r001/runtime-observations.json",
+      "revision": "39f22dbf688c85c3ad123f89659f7352dd2366162c4f3304e80b61307654d35f",
+      "applicability": "required",
+      "reason": "实际错误及当前调用链，原最小环境义务不变",
+      "domains": [
+        "governance",
+        "requirements",
+        "evidence",
+        "implementation"
+      ]
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-private-r001/builder-output-r001/complete-diff.patch",
+      "revision": "e7804dfa80543edfc42a1316aed28d3235e3662449b786e6d782529fa1297f09",
+      "applicability": "required",
+      "reason": "实际错误及当前调用链，原最小环境义务不变",
+      "domains": [
+        "governance",
+        "requirements",
+        "evidence",
+        "implementation"
+      ]
+    }
+  ],
+  "conditional_read_set": [
+    {
+      "trigger_id": "digest-drift",
+      "condition": "来源字节变化",
+      "action": "重新核验并重新打包",
+      "mode": "deterministic",
+      "can_suppress_deterministic": false
+    },
+    {
+      "trigger_id": "semantic-gap",
+      "condition": "阶段/能力/证据混同",
+      "action": "扩读原独立报告并记录未覆盖",
+      "mode": "evidence_backed_agent_evaluated",
+      "can_suppress_deterministic": false
+    }
+  ],
+  "semantic_refresh": {
+    "required_when_digest_unchanged": true,
+    "anchors": [
+      "objective",
+      "authority",
+      "claim_ceiling",
+      "critical_dependencies"
+    ]
+  },
+  "epistemic_search_space": {
+    "required_domains": [
+      "governance",
+      "requirements",
+      "evidence",
+      "implementation"
+    ],
+    "preservation_statement": "24CR/11QAC/7Sessions与新验证方向全部保留",
+    "missing_evidence_action": "expand_or_report_evidence_gap"
+  },
+  "change_impact": {
+    "kb_truth": false,
+    "dashboard_state": true,
+    "contract_or_acceptance": false,
+    "runtime_or_schema": false,
+    "external_side_effect": false,
+    "semantic_risk": "high",
+    "write_conflict": false
+  },
+  "topology": {
+    "basis": "change_impact",
+    "route": "独立Design准备，root控制，另审后Builder",
+    "reason": "与正在写退出见证的独立Builder写域无交叉"
+  },
+  "skipped_reads": [],
+  "validation_evidence_surfaces": [
+    "original objective",
+    "acceptance criteria",
+    "actual diff",
+    "final state"
+  ]
+}

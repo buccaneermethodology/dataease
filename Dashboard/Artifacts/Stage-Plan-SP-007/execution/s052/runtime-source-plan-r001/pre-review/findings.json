@@ -1,0 +1,39 @@
+{
+  "schema_version": "s052_current_source_design_pre_review_findings.v1",
+  "at_utc": "2026-11-26T06:54:02.395116+00:00",
+  "reviewer": "/root/s052_webserver_api_pre_review",
+  "round": 1,
+  "mode": "full_baseline",
+  "design_freeze_validity": "PASS_WITH_MINOR_FIX",
+  "implementation_entry_readiness": "READY_FOR_MATCHING_MINIMAL_ADMISSION",
+  "blocking_count": 0,
+  "nonblocking_count": 1,
+  "findings": [
+    {
+      "id": "S052-CURRENT-SOURCE-PRE1-N01",
+      "severity": "minor",
+      "blocking": false,
+      "title": "目录0700的文字承诺宽于固定mkdir的实际语义",
+      "location": "design/design.md:9；completion-contract.json:preparation_not_run.argv[3]",
+      "evidence": "dst.parent.mkdir(mode=0o700,parents=True)及空dist的parents=True仅把mode施加给末级目录，隐式中间目录使用默认mode并受继承umask影响；固定准备argv未设置umask。",
+      "impact": "当前全新root及source/m2/home/tmp/control/logs/artifacts为0700，外层已阻止其他用户遍历，无当前隔离失效或原树写入证据；不能据此保证每个深层目录实际都是0700。",
+      "suggested_disposition": "由作者选择将文案精确限定为私有根/既定顶层0700，或在固定准备入口显式设置umask 0077并重绑摘要。后者若采用，只需确定性AST/绑定复验，无需重开完整设计审查；不是本次固定离线尝试的阻断条件。",
+      "residual": "实际Builder应记录根/顶层/settings真实权限，不把本静态报告当成已创建证明。"
+    }
+  ],
+  "not_findings": [
+    "初始502缓存不证明传递闭包完整；这是标准离线执行允许暴露的缺项，不构成设计阻断。",
+    "未执行构建或未产出GREEN不构成本静态Design的阻断。",
+    "sqlTemplate.stg打包限制已如实保留，属于实际产物/后续产品核验，当前不改POM。"
+  ],
+  "parent_preserved": {
+    "CR": 24,
+    "QAC": 11,
+    "Sessions": 7,
+    "closed_CR": 20,
+    "CR21_to_24": "open",
+    "S052": "doing",
+    "S053": "todo",
+    "N01_and_deferred": "原状态不变"
+  }
+}

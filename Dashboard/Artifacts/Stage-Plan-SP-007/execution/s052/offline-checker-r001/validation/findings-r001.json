@@ -1,0 +1,186 @@
+{
+  "schema_version": "s052_offline_implementation_validation_v1",
+  "reviewer": "/root/s052_pre_review_r003",
+  "session_id": "DE-EXEC-S052",
+  "implementation_review_round": 1,
+  "original_design_round": 3,
+  "design_review_not_reopened": true,
+  "at": "2026-11-25T12:13:48.293702+00:00",
+  "card_canonical_sha256": "9384f9b83daaba32bf4a05a6d9c3daa47b14011494b07051e0d5008829e69aa2",
+  "verdict": "FAIL_CURRENT_SLICE",
+  "blocking_count": 3,
+  "nonblocking_count": 1,
+  "findings": [
+    {
+      "id": "S052-OFFLINE-V1-B01",
+      "blocking": true,
+      "priority": "P2",
+      "title": "完整树相等混同JSON布尔与数字",
+      "source_ref": {
+        "path": "core/core-frontend/tests/quality/s052-tooling/business/evidence_check.py",
+        "line": 250
+      },
+      "criteria": [
+        "O02"
+      ],
+      "probe_ids": [
+        "persist_bool_number"
+      ],
+      "expected_exit": 1,
+      "actual_exit_normal": 0,
+      "actual_exit_O": 0,
+      "independently_reproduced": true,
+      "evidence_ref": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/offline-checker-r001/validation/boundary-probes-r001.json",
+      "repair": "采用保留JSON bool/number区别、字典忽略键序、数组保序的完整结构比较；同时覆盖save/load和mark/query两处。",
+      "same_class_residuals": [
+        "mark/query同原生相等操作",
+        "嵌套bool与number区别/字典键序/数组保序"
+      ]
+    },
+    {
+      "id": "S052-OFFLINE-V1-B02",
+      "blocking": true,
+      "priority": "P2",
+      "title": "不支持的过滤节点类型被当作固定叶接受",
+      "source_ref": {
+        "path": "core/core-frontend/tests/quality/s052-tooling/business/evidence_check.py",
+        "line": 134
+      },
+      "criteria": [
+        "O03"
+      ],
+      "probe_ids": [
+        "unknown_amount_node_type",
+        "unknown_shop_node_type"
+      ],
+      "expected_exit": 1,
+      "actual_exit_normal": 0,
+      "actual_exit_O": 0,
+      "independently_reproduced": true,
+      "evidence_ref": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/offline-checker-r001/validation/boundary-probes-r001.json",
+      "repair": "只校验现有两层固定树的金额/shop item与branch tree及所需子树；未知类型拒绝，不建通用过滤解释器。",
+      "same_class_residuals": [
+        "branch type及不支持子树角色",
+        "不对单个反例字符串打补丁"
+      ]
+    },
+    {
+      "id": "S052-OFFLINE-V1-B03",
+      "blocking": true,
+      "priority": "P2",
+      "title": "结构错误优先级被前条HTTP业务错误遮盖",
+      "source_ref": {
+        "path": "core/core-frontend/tests/quality/s052-tooling/business/evidence_check.py",
+        "line": 78
+      },
+      "criteria": [
+        "O05"
+      ],
+      "probe_ids": [
+        "missing_response_before_http"
+      ],
+      "expected_exit": 2,
+      "actual_exit_normal": 1,
+      "actual_exit_O": 1,
+      "independently_reproduced": true,
+      "evidence_ref": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/offline-checker-r001/validation/boundary-probes-r001.json",
+      "repair": "分离全部必要wire/request/body结构解析与业务HTTP/code/身份检查；保留2/1区分，不变更冻结输入。",
+      "same_class_residuals": [
+        "前条business code/身份失败后条缺响应",
+        "不吞未知程序异常冒充结构成功"
+      ]
+    },
+    {
+      "id": "S052-OFFLINE-V1-N01",
+      "blocking": false,
+      "priority": "P3",
+      "title": "未冻metadata形状导致未结构化TypeError",
+      "source_ref": {
+        "path": "core/core-frontend/tests/quality/s052-tooling/business/evidence_check.py",
+        "line": 123
+      },
+      "probe_ids": [
+        "malformed_mapping_name"
+      ],
+      "actual_exit_normal": 1,
+      "actual_exit_O": 1,
+      "success_output": false,
+      "basis": "未知metadata对象形状不在原固定矩阵；失败非零且无成功输出，不新增第四类误报通过阻断。",
+      "recommendation": "窄字段边界可补类型判断和可读拒绝；不扩成通用schema工程，不用宽catch吞错。"
+    }
+  ],
+  "criteria": {
+    "O01": "observed_pass_frozen_shape",
+    "O02": "fail_B01",
+    "O03": "fail_B02",
+    "O04": "observed_pass_94_frozen_plus_10_selection_guard",
+    "O05": "partial_isolation_package_pass_error_priority_fail_B03",
+    "O06": "independent_validation_executed_current_candidate_fail"
+  },
+  "observed_runs": [
+    {
+      "run": "independent-normal",
+      "exit": 0,
+      "matrix": 94,
+      "guards": 10
+    },
+    {
+      "run": "independent-O",
+      "exit": 0,
+      "matrix": 94,
+      "guards": 10
+    },
+    {
+      "run": "independent-clean-normal",
+      "exit": 0,
+      "matrix": 94,
+      "guards": 10
+    },
+    {
+      "run": "independent-clean-O",
+      "exit": 0,
+      "matrix": 94,
+      "guards": 10
+    }
+  ],
+  "repeat_not_new_independent_cases": true,
+  "independent_red": {
+    "source_bytes_verified": true,
+    "same_input_normal_and_O": true,
+    "legacy_normal_exit": 1,
+    "legacy_O_exit": 0,
+    "new_UUT_wrong_amount_normal_exit": 1,
+    "new_UUT_wrong_amount_O_exit": 1,
+    "ref": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/offline-checker-r001/validation/independent-red-r001.json",
+    "claim": "有界旧断言丢失反例与新拒绝行为，不是产品证据"
+  },
+  "checked_without_additional_blocker": [
+    "6源文件/manifest/源码包一致；3文本完整diff精确还原，3fixture与r004原bytes一致",
+    "业务源码0 Assert AST，全部标准库；不读历史目录",
+    "94固定CLI+10选择守卫实际普通/-O，隔离包两模式均通过",
+    "Symbolic全query/前错后对/CSV组与代表/重复组/合法空数据/零观察",
+    "HTTP/code/资源图表dataset/mark窗口/保存读取/空clip等原冻结反例相关原因",
+    "detail真实投影由CSV代表ID核坐标；driverFailures确为已恢复说明，pageErrors/errors仍拒绝",
+    "临时目录清理、源码包闭包、只写validation，未产品/网络/DB/安装",
+    "admission复验及声明上限，不以局部绿关闭CR/Session/Goal"
+  ],
+  "not_checked": [
+    {
+      "scope": "产品/UI/真实硬刷新/Provider/DB/权限/图片/进程env/56及DEV49/S053",
+      "reason": "离线切片范围外且无当前环境授权证明",
+      "effect": "不宣称通过或要求为本切片扩大环境"
+    },
+    {
+      "scope": "任意JSON/CSV/URL格式穷尽与跨平台认证",
+      "reason": "本轮克制验证当前明确合同及必要反例",
+      "effect": "保留边界，不新增通用平台义务"
+    }
+  ],
+  "safe_next_action": "集中修B01/B02/B03、同反例RED→GREEN，保留r004，实施第二轮Delta和干净包复验；不重开Design第三轮",
+  "claim_ceiling": "有界离线实现验证失败及实际矩阵改善；CR24/全S052/Session/Goal未关闭",
+  "session_or_goal_closed": false,
+  "bindings_ref": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/offline-checker-r001/validation/bindings-r001.json",
+  "review_ref": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/offline-checker-r001/validation/review-r001.md",
+  "replayable_probe": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/offline-checker-r001/validation/boundary-probes-r001.py",
+  "probe_inputs_bound": true
+}

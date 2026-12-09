@@ -1,0 +1,117 @@
+{
+  "schema_version": "de_quality_s051_semantic_pre_review_findings_v1",
+  "session_id": "DE-EXEC-S051",
+  "task_id": "SP007-S051-PRE-REVIEW-r002",
+  "reviewer": "/root/s051_pre_review",
+  "round": 2,
+  "maximum_rounds": 3,
+  "mode": "delta",
+  "at": "2026-11-19T09:16:09.882705+00:00",
+  "card_sha256": "9ec5a80a5ab7ddf5e820ca465126a8237140d6a08f597e9c9b1ea52f3ba2bfe6",
+  "design_freeze_validity": "FAIL",
+  "implementation_entry_readiness": "FAIL",
+  "overall_verdict": "BLOCKED",
+  "findings": [
+    {
+      "id": "S051-PR2-B04",
+      "priority": "P1",
+      "blocking": true,
+      "taxonomy": [
+        "S2",
+        "S4",
+        "L2",
+        "L5"
+      ],
+      "title": "r002把无字段变化与无成功通知耦合，改变合法同primitive响应的既有订阅行为",
+      "producer_of_defect": "Design r002新增version_domain/ordering/reactivity总规则",
+      "source_refs": [
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/cases-r002.json",
+          "pointer": "/observation_transition_contract/version_domain",
+          "quote": "每次产生可读观测字段内容/对象引用变更的操作恰+1"
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/cases-r002.json",
+          "pointer": "/observation_transition_contract/ordering/3",
+          "quote": "有变化先提交version，再进行一次既有subscriber快照通知"
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/cases-r002.json",
+          "pointer": "/observation_transition_contract/reactivity",
+          "quote": "拒绝/no-write无通知"
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/design-r002.md",
+          "line_start": 39,
+          "line_end": 41,
+          "quote": "一次操作使一个或多个可读字段内容/对象引用实际改变，version恰+1"
+        },
+        {
+          "path": "core/core-frontend/src/custom-component/filter-copy/mvp-chart-filter-copy.ts",
+          "line_start": 150,
+          "line_end": 191,
+          "quote": "update(pasteObservation); notifyObservation(); ... observation.responseData = cloneDeep(data)"
+        }
+      ],
+      "observation": "合法pending token成功observeResponse(null)时，responseData可在调用前后均为null，但生产update仍通知1次。独立family验证null/undefined/false/true/0/-0/NaN/空字符串/相同字符串/BigInt/symbol/function重复成功接纳均通知1，公开值相同；相反旧/null/settled token与clone赋值前异常通知0。r002的“字段值或对象引用实际改变才通知”会删除前一类既有成功通知。",
+      "impact": "通知轮次属于已有API/订阅可观察行为；不能仅为降低内部缓存version的无变化修订而改变。14行表未覆盖成功同primitive类别，U07只描述独立B引用，导致当前合同家族不闭合。",
+      "minimal_repair": "将成功接纳、字段内容/引用是否变化、内部version增量、通知轮次分开定义。成功update正常返回保持一次既有快照通知，即使primitive值相同；hook收到通知后按实际key命中缓存，不把通知次数直接当重型cache key。内部version可按缓存语义选择0或+1，作者明确冻结相应oracle即可，不能无依据要求与不存在的旧内部version一致。新增同值null和代表primitive行，保留拒绝/赋值前异常0通知、部分query异常有写后+1版本/1通知的修正规则；同步修Design、machine cases及source-trace。",
+      "minimum_concrete_oracle": {
+        "pending_null_to_null": "公开字段逐值不变；成功返回；通知恰1；业务结果不变；内部version按作者显式选择，缓存计数与之相容",
+        "repeated_primitive": "正常clone/赋值成功仍通知1；不得因Object.is或===相等吞通知；不承诺这些值都有可序列化产品诊断",
+        "old_null_settled_token": "不接纳，字段不变、version不推进、通知0",
+        "response_clone_before_assignment_throws": "字段不变、通知0；已有合法缓存可复用",
+        "same_key_cache": "若选择version0，则通知可推进轻量signal，但同key大clone/serialize增量0"
+      },
+      "owner": "原Design/root",
+      "round2_discovery_reason": "r001仅要求独立version、拒绝/复用不推进，并未引入r002的“只有可读字段变化才通知/no-write无通知”总规则。本缺陷由B03集中修正新增的更强变更检测规则产生，故属第2轮Delta可合理发现的新问题；不是把首轮已有输入换名重审。root给出线索后本reviewer独立验证完整相关family，未采信root自报代替结论。",
+      "scope_disposition": "保持CR15/QAC07及既有API兼容性的修订，不新增义务或请求新权限",
+      "confirmation_refs": [
+        "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/pre-review-output-r002/compatibility.mjs",
+        "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/pre-review-output-r002/compatibility-result.json",
+        "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/root-resume-r004/same-value-response.mjs",
+        "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/root-resume-r004/same-value-response.json"
+      ],
+      "post_repair_prediction": "仅需原身份第3轮检查B04修复及直接受影响的转移/计数/trace，不重开完整基线；不要求未来GREEN为预审前置"
+    }
+  ],
+  "blocking_count": 1,
+  "non_blocking_new_count": 0,
+  "round1_dispositions": [
+    {
+      "id": "S051-PR1-B01",
+      "status": "resolved_in_design_only",
+      "reason": "cache_epoch与四类计数、A稳定重开/A→B→A/同A轻量变更轨迹消除原冲突；target切换仅清hook缓存，不增观测过滤。未声称运行了新缓存实现。"
+    },
+    {
+      "id": "S051-PR1-B02",
+      "status": "resolved_in_design_only",
+      "reason": "14原始身份输入与Boolean/??null/必需truthy严格一致政策明确；独立真实源码闭包及真实sync/copy/observation验证14行符合当前行为。"
+    },
+    {
+      "id": "S051-PR1-B03",
+      "status": "original_gap_resolved_in_design_with_new_regression_B04",
+      "reason": "部分query异常保留count/plan、先version后通知/hook同步signal、Vue drain/closed仅失效、metadata六类降级明确；新no-write总规则产生B04，不能把B03主路径闭合升级为整体通过。"
+    },
+    {
+      "id": "S051-PR1-N01",
+      "status": "resolved_safe_replay",
+      "reason": "原字节adapter副本在本lane隔离新目录复跑；单行root差异、旧目录拒绝/越界拒绝/错误SHA子进程0次均独立核。旧报告不改写。"
+    },
+    {
+      "id": "S051-PR1-N02",
+      "status": "design_obligation_accepted_implementation_pending",
+      "reason": "三类计数正控、单类断接执行失败、RED固定指纹强核明确，可交后续Builder/Validation；当前未实现不再作为设计准入循环前置。"
+    }
+  ],
+  "denominators_preserved": {
+    "original_findings": 24,
+    "qac": 11,
+    "sessions": 7,
+    "disposed": 19,
+    "current_entries": 57,
+    "planned_entries": 58
+  },
+  "claim_ceiling": "仅第2轮集中Delta预审；不修复、不签admission、不作Session或Goal完成",
+  "no_state_changes": true
+}

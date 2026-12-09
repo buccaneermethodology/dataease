@@ -1,0 +1,513 @@
+# Repo evidence: core/core-frontend/tests/quality/s049-paste-reliability/check.mjs
+import assert from 'node:assert/strict'
+import { resolveS048SourceBinding } from './s048-source-binding.mjs'
+import { runS048SourceBindingControls } from './check-s048-source-binding.mjs'
+import { isDirectExecution } from '../run.mjs'
+import { randomUUID } from 'node:crypto'
+import {
+  observedFingerprint,
+  completeRecordedPredicates,
+  applyPredicateApplicability,
+  collectPolicyCoverage,
+  recordPredicateCheck
+} from './observation-evidence.mjs'
+import { readFile, mkdir, writeFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
+import { spawnSync } from 'node:child_process'
+import path from 'node:path'
+import {
+  loadRegistry,
+  selectTraces,
+  frontend,
+  root,
+  authority,
+  sha,
+  canonicalSha,
+  frozen
+} from './registry.mjs'
+
+export function parseOptions(argv) {
+  const result = {}
+  const keys = { '--case': 'caseId', '--trace': 'traceId', '--output': 'output' }
+  for (let index = 0; index < argv.length; index++) {
+    const key = keys[argv[index]]
+    assert.ok(
+      key && argv[index + 1] && !argv[index + 1].startsWith('--'),
+      'UNKNOWN_OR_MISSING_OPTION'
+    )
+    assert.ok(!Object.hasOwn(result, key), 'DUPLICATE_OPTION')
+    result[key] = argv[++index]
+  }
+  return result
+}
+const checkChild = async (trace, registry) => {
+  let s048SourceBinding
+  const sourceBindingControls =
+    trace.case_id === 'S049-REGRESSION-S048' ? await runS048SourceBindingControls(root) : null
+  const [command, ...args] = trace.child_argv
+  const child = spawnSync(command === 'node' ? process.execPath : command, args, {
+    cwd: frontend,
+    encoding: 'utf8',
+    timeout: 180000,
+    maxBuffer: 32 * 1024 * 1024
+  })
+  if (child.error || child.signal)
+    throw Error('CHILD_EXECUTION:' + String(child.error?.message || child.signal))
+  let childReport
+  try {
+    childReport = JSON.parse(child.stdout)
+  } catch {
+    for (const line of child.stdout.split('\n').reverse()) {
+      try {
+        childReport = JSON.parse(line)
+        break
+      } catch {}
+    }
+  }
+  if (!childReport) throw Error('CHILD_REPORT_NOT_JSON:' + trace.id)
+  const violations = []
+  const observedChecks = {}
+  const check = (predicate, actual, expected) =>
+    recordPredicateCheck(observedChecks, violations, predicate, actual, expected)
+  if (trace.case_id === 'S049-NEGATIVE-CONTROLS') {
+    check('child_exit', child.status, trace.expected.child_exit)
+    const row = childReport.results?.find(row => row.id === trace.expected.business_case)
+    assert.ok(row, 'NEGATIVE_CHILD_CASE_NOT_EXECUTED')
+    check('business_case', row.id, trace.expected.business_case)
+    check('execution_ok', row.execution_ok, trace.expected.execution_ok)
+    check('classification', row.evidence_classification, trace.expected.classification)
+    check(
+      'original_4_controls',
+      child.status === 1 &&
+        row.execution_ok === true &&
+        row.evidence_classification === 'bounded_negative_control_assertion',
+      true
+    )
+  } else {
+    if (
+      childReport.results?.some(
+        row =>
+          row.verdict === 'EXECUTION_ERROR' ||
+          row.verdict === 'HARNESS_ERROR' ||
+          row.execution_ok === null
+      )
+    )
+      throw Error('REGRESSION_CHILD_EXECUTION_ERROR:' + trace.id)
+    check('child_exit', child.status, 0)
+    if (trace.case_id === 'S049-REGRESSION-RESOURCE-HISTORY') {
+      if (trace.variant_id === 'owner40')
+        check('original_40_7_9', childReport.case_results?.length, 40)
+      if (trace.variant_id === 'shape7')
+        check('original_40_7_9', childReport.identity?.api_shape_guard_self_test_count, 7)
+      if (trace.variant_id === 'evolution9') {
+        const extension = childReport.results?.find(row => row.id === 'S048-QUALITY-EXTENSION')
+        const evolution = extension?.observations.subtraces.find(
+          row => row.label === 'dependency-evolution-positive-and-negative'
+        )
+        const faults = [
+          'missing-record',
+          'dependency-byte',
+          'wrong-old',
+          'wrong-new',
+          'wrong-scope-source',
+          'wrong-original-bytes',
+          'unknown-second-mapping',
+          'scope-byte',
+          'missing-source'
+        ]
+        check(
+          'original_40_7_9',
+          {
+            faults: evolution?.trials.map(row => row.fault),
+            rejected_with_expected_error: evolution?.trials.every(
+              row => row.exit !== 0 && /EVOLUTION_|ENOENT/.test(row.stderr)
+            ),
+            normal_exit: evolution?.normal.exit,
+            normal_case_count: evolution?.normal.case_count,
+            normal_creation_regression_exit: evolution?.normal.creation_regression.status,
+            historical_red_mapping_rejected: evolution?.historical_red_mapping_rejected
+          },
+          {
+            faults,
+            rejected_with_expected_error: true,
+            normal_exit: 0,
+            normal_case_count: 40,
+            normal_creation_regression_exit: 0,
+            historical_red_mapping_rejected: true
+          }
+        )
+      }
+    }
+    if (trace.case_id === 'S049-REGRESSION-S048') {
+      check('case_count', childReport.results?.length, 39)
+      check('denominator', childReport.denominator, 39)
+      s048SourceBinding = await resolveS048SourceBinding(root, registry.s048_regression)
+      check('case_sha256', childReport.case_sha256, registry.s048_regression.case_sha256)
+      const actualLabels = childReport.results.map(row => ({
+        case_id: row.id,
+        verdict: row.verdict,
+        subtrace_count: row.observations.subtraces.length,
+        labels: row.observations.subtraces.map(trace => trace.label)
+      }))
+      check(
+        'original_184_subtrace_count',
+        actualLabels.reduce((sum, row) => sum + row.subtrace_count, 0),
+        184
+      )
+      check('original_case_subtrace_labels', actualLabels, registry.s048_regression.cases)
+      check(
+        'frozen_assets_modified',
+        childReport.case_sha256 !== registry.s048_regression.case_sha256,
+        false
+      )
+
+      check('failed', childReport.results?.filter(row => row.verdict !== 'GREEN').length, 0)
+      const original = JSON.parse(
+        await readFile(
+          path.join(root, 'Dashboard/Artifacts/Stage-Plan-SP-007/execution/s048/cases-r001.json'),
+          'utf8'
+        )
+      )
+      check(
+        'case_ids',
+        childReport.results.map(row => row.id),
+        original.cases.map(row => row.id)
+      )
+    }
+  }
+  return {
+    observations: {
+      ...observedChecks,
+      ...(s048SourceBinding ? { s048_source_binding: s048SourceBinding.identity } : {}),
+      ...(sourceBindingControls ? { s048_source_binding_controls: sourceBindingControls } : {}),
+      child_argv: trace.child_argv,
+      exit: child.status,
+      report: childReport,
+      stdout_sha256: sha(child.stdout),
+      stderr_sha256: sha(child.stderr)
+    },
+    violations,
+    injection: { planned: null, hit_count: 0, sites: [] },
+    cleanup: { child_exited: true },
+    source_refs:
+      trace.case_id === 'S049-REGRESSION-S048'
+        ? [
+            ...new Map(
+              [...s048SourceBinding.source_refs, ...sourceBindingControls.source_refs].map(ref => [
+                JSON.stringify([ref.path, ref.sha256]),
+                ref
+              ])
+            ).values()
+          ]
+        : []
+  }
+}
+
+export function aggregateC2Rows(trace, registry, rows, context) {
+  const expected = registry.traces.filter(row => row.parameters.historical_case_id)
+  assert.deepEqual(
+    rows.map(row => row.id),
+    expected.map(row => row.id),
+    'C2_SUMMARY_TRACE_IDENTITY'
+  )
+  assert.equal(new Set(rows.map(row => row.id)).size, expected.length, 'C2_SUMMARY_DUPLICATE_TRACE')
+  for (let index = 0; index < rows.length; index++) {
+    const row = rows[index],
+      identity = expected[index]
+    assert.equal(row.fixture_id, identity.fixture_id, 'C2_SUMMARY_FIXTURE_ID')
+    assert.equal(row.fixture_sha256, identity.fixture_sha256, 'C2_SUMMARY_FIXTURE_SHA')
+    assert.equal(row.run_id, context.runId, 'C2_SUMMARY_CROSS_RUN')
+    assert.equal(
+      row.test_source_fingerprint,
+      context.testSourceFingerprint,
+      'C2_SUMMARY_CROSS_SOURCE'
+    )
+    assert.equal(
+      row.frozen_registry_sha256,
+      registry.materialized_registry_sha256,
+      'C2_SUMMARY_CROSS_REGISTRY'
+    )
+    assert.equal(
+      row.fixtures_sha256,
+      registry.materialized_fixtures_sha256,
+      'C2_SUMMARY_CROSS_FIXTURE_REGISTRY'
+    )
+  }
+  const sourceVersions = new Map()
+  for (const ref of rows.flatMap(row => row.source_refs || [])) {
+    if (!sourceVersions.has(ref.path)) sourceVersions.set(ref.path, new Set())
+    sourceVersions.get(ref.path).add(ref.sha256)
+  }
+  assert.ok(
+    [...sourceVersions.values()].every(versions => versions.size === 1),
+    'C2_SUMMARY_SOURCE_DISAGREEMENT'
+  )
+  const executionErrors = rows.filter(row => row.execution_verdict !== 'ok')
+  if (executionErrors.length)
+    throw Error('C2_SUMMARY_EXECUTION_ERRORS:' + executionErrors.map(row => row.id).join(','))
+  const violations = []
+  const observations = {}
+  const check = (predicate, actual, expected) =>
+    recordPredicateCheck(observations, violations, predicate, actual, expected)
+  const normalRows = rows.filter(
+    row => registry.traces.find(value => value.id === row.id).parameters.scenario === 'normal'
+  )
+  observations.normal_sdk_success_counts = normalRows.map(row => ({
+    id: row.id,
+    counts: row.observations?.primary_sdk_counts,
+    repeat_count: row.observations?.destroy_success_repeat_count
+  }))
+  if (
+    normalRows.length &&
+    observations.normal_sdk_success_counts.every(
+      value =>
+        Array.isArray(value.counts) &&
+        value.counts.length > 0 &&
+        typeof value.repeat_count === 'number'
+    )
+  )
+    check(
+      'normal_success_once',
+      observations.normal_sdk_success_counts.every(
+        value =>
+          value.counts?.length > 0 &&
+          value.counts.every(count => count === 1) &&
+          value.repeat_count === 0
+      ),
+      true
+    )
+  check('case_evolution_count', registry.c2_case_evolution.length, 50)
+  if (
+    registry.c2_case_evolution.every(mapping =>
+      rows.some(row => row.source_refs?.some(ref => ref.path === mapping.historical_contract.path))
+    )
+  )
+    check(
+      'historical_originals_preserved',
+      registry.c2_case_evolution.every(mapping =>
+        rows.some(row =>
+          row.source_refs?.some(
+            ref =>
+              ref.path === mapping.historical_contract.path &&
+              ref.sha256 === mapping.historical_contract.sha256
+          )
+        )
+      ),
+      true
+    )
+  const retryPredicates = rows.flatMap(row =>
+    (row.predicate_results || [])
+      .filter(item =>
+        [
+          'local_release_attempt_count',
+          'current_destroy_entry_count',
+          'sdk_body_count',
+          'completion'
+        ].includes(item.predicate)
+      )
+      .map(item => ({ trace_id: row.id, ...item }))
+  )
+  observations.current_retry_witnesses = retryPredicates
+  if (retryPredicates.some(item => item.status === 'fail'))
+    check('failure_retry_observed', false, true)
+  else if (retryPredicates.length && retryPredicates.every(item => item.status === 'pass'))
+    check('failure_retry_observed', true, true)
+  const sentinelPredicates = rows.flatMap(row =>
+    (row.predicate_results || []).filter(
+      item => item.predicate === 'first_sentinel_identity_in_report'
+    )
+  )
+  if (sentinelPredicates.some(item => item.status === 'fail'))
+    check('sentinel_identity_in_report', false, true)
+  else if (sentinelPredicates.length && sentinelPredicates.every(item => item.status === 'pass'))
+    check('sentinel_identity_in_report', true, true)
+  if (registry.c2_case_evolution.length !== 50)
+    violations.push({
+      predicate: 'case_evolution_count',
+      expected: 50,
+      actual: registry.c2_case_evolution.length
+    })
+  if (rows.some(row => row.behavior_verdict === 'fail'))
+    violations.push({ predicate: 'current_c2_policy_all_traces', expected: true, actual: false })
+  return {
+    observations: {
+      ...observations,
+      mapping_count: registry.c2_case_evolution.length,
+      trace_count: rows.length,
+      passed: rows.filter(row => row.behavior_verdict === 'pass').length,
+      failed: rows.filter(row => row.behavior_verdict === 'fail').length,
+      not_observed: rows.filter(row => row.behavior_verdict === 'not_observed').length,
+      execution_strategy: 'aggregate_same_run_trace_results',
+      dependency_ids: rows.map(row => row.id),
+      run_id: context.runId,
+      test_source_fingerprint: context.testSourceFingerprint
+    },
+    violations,
+    injection: { planned: null, hit_count: 0, sites: [] },
+    cleanup: { aggregation_only: true },
+    source_refs: [
+      ...new Map(rows.flatMap(row => row.source_refs || []).map(ref => [ref.path, ref])).values()
+    ]
+  }
+}
+
+async function checkC2Summary(trace, registry, options) {
+  if (options.c2Results) return aggregateC2Rows(trace, registry, options.c2Results, options.context)
+  const filename = path.join(frontend, 'tests/quality/s049-paste-reliability/c2-current.mjs')
+  const child = spawnSync(process.execPath, [filename], {
+    cwd: frontend,
+    env: { ...process.env, QUALITY_S049_RUN_ID: options.context.runId },
+    encoding: 'utf8',
+    timeout: 240000,
+    maxBuffer: 64 * 1024 * 1024
+  })
+  if (child.error || child.signal)
+    throw Error('C2_SUMMARY_CHILD_EXECUTION:' + String(child.error?.message || child.signal))
+  const report = JSON.parse(child.stdout)
+  assert.ok([0, 1].includes(child.status), 'C2_SUMMARY_UNEXPECTED_CHILD_EXIT')
+  if (
+    child.status !== 0 &&
+    report.results.every(row => row.execution_verdict === 'ok' && row.behavior_verdict === 'pass')
+  )
+    throw Error('C2_SUMMARY_NONZERO_WITH_PASS_REPORT')
+  assert.equal(report.run_id, options.context.runId, 'C2_SUMMARY_CHILD_RUN')
+  assert.equal(
+    report.frozen_registry_sha256,
+    registry.materialized_registry_sha256,
+    'C2_SUMMARY_CHILD_REGISTRY'
+  )
+  assert.equal(
+    report.fixtures_sha256,
+    registry.materialized_fixtures_sha256,
+    'C2_SUMMARY_CHILD_FIXTURES'
+  )
+  assert.equal(report.runner_sha256, sha(await readFile(filename)), 'C2_SUMMARY_CHILD_SOURCE')
+  const rows = report.results.map(row => ({
+    ...row,
+    id: row.id || row.trace_id,
+    run_id: report.run_id,
+    test_source_fingerprint: options.context.testSourceFingerprint,
+    frozen_registry_sha256: report.frozen_registry_sha256,
+    fixtures_sha256: report.fixtures_sha256
+  }))
+  const result = aggregateC2Rows(trace, registry, rows, options.context)
+  result.observations.execution_strategy = 'standalone_current_c2_cli'
+  result.observations.child_exit = child.status
+  result.observations.stdout_sha256 = sha(child.stdout)
+  result.observations.stderr_sha256 = sha(child.stderr)
+  return result
+}
+
+export async function executeTrace(trace, fixture, registry, options = {}) {
+  const row = {
+    id: trace.id,
+    case_id: trace.case_id,
+    fixture_id: trace.fixture_id,
+    fixture_sha256: trace.fixture_sha256,
+    argv: trace.argv,
+    cwd: trace.cwd,
+    contract_verdict: 'valid',
+    execution_verdict: 'not_run',
+    behavior_verdict: 'not_observed',
+    expected_fingerprint: trace.failure_fingerprint,
+    run_id: options.context?.runId,
+    test_source_fingerprint: options.context?.testSourceFingerprint,
+    frozen_registry_sha256: registry.materialized_registry_sha256,
+    fixtures_sha256: registry.materialized_fixtures_sha256
+  }
+  const started = Date.now()
+  try {
+    assert.equal(canonicalSha(fixture), trace.fixture_sha256, 'FIXTURE_DRIFT')
+    let result
+    if (trace.case_id.startsWith('S049-RESOURCE-') || trace.case_id === 'S049-U02') {
+      const { runResourceTrace } = await import('./resource-traces.mjs')
+      result = await runResourceTrace(trace, fixture, registry)
+    } else if (trace.case_id === 'S049-PICTURE-FINISH') {
+      const { runPictureFinishTrace } = await import('./resource-traces.mjs')
+      result = await runPictureFinishTrace(trace, fixture, registry)
+    } else if (trace.parameters.historical_case_id) {
+      const { runC2Trace } = await import('./c2-current.mjs')
+      result = await runC2Trace(trace, registry)
+    } else if (['NOTIFY', 'IDENTITY', 'RECEIVER'].includes(trace.case_id.split('-')[1])) {
+      const { runNotificationTrace } = await import('./notification-traces.mjs')
+      result = await runNotificationTrace(trace, fixture, registry)
+    } else if (trace.case_id === 'S049-HARNESS-RELIABILITY') {
+      const { runHarnessTrace } = await import('./check-harness.mjs')
+      result = await runHarnessTrace(trace, fixture, registry)
+    } else if (trace.case_id === 'S049-TYPE-STAGES') {
+      const { runTypeTrace } = await import('./types-check.mjs')
+      result = await runTypeTrace(trace, fixture, registry)
+    } else if (
+      trace.case_id === 'S049-REGRESSION-RESOURCE-HISTORY' &&
+      trace.variant_id === 'c2-current50'
+    ) {
+      result = await checkC2Summary(trace, registry, options)
+    } else if (trace.child_argv) result = await checkChild(trace, registry)
+    else if (
+      trace.case_id === 'S049-RUNNER-VERSION' ||
+      (trace.case_id === 'S049-NEGATIVE-CONTROLS' &&
+        ['s048-omission', 's049-omission', 'unknown-schema', 'duplicate-path'].includes(
+          trace.variant_id
+        ))
+    ) {
+      const { runRunnerTrace } = await import('../check-runner.mjs')
+      assert.equal(typeof runRunnerTrace, 'function', 'RUNNER_TRACE_EXPORT_MISSING')
+      result = await runRunnerTrace(trace, fixture, registry)
+    } else {
+      const { runWrapperTrace } = await import('./wrapper-traces.mjs')
+      result = await runWrapperTrace(trace, fixture, registry)
+    }
+    assert.ok(Array.isArray(result.violations), 'DRIVER_RESULT_VIOLATIONS_MISSING')
+    result = applyPredicateApplicability(trace, completeRecordedPredicates(trace, result))
+    row.execution_verdict = 'ok'
+    row.behavior_verdict = result.structural_gap
+      ? 'not_observed'
+      : result.violations.length
+      ? 'fail'
+      : result.applicable_observation_gaps?.length
+      ? 'not_observed'
+      : 'pass'
+    row.business_red = !result.structural_gap && result.violations.length > 0
+    row.evidence_classification = result.structural_gap
+      ? 'type_structure_gap'
+      : row.business_red
+      ? 'business_oracle_failure'
+      : result.applicable_observation_gaps?.length
+      ? result.resource_structure_gap
+        ? 'resource_structure_gap'
+        : 'observation_incomplete'
+      : result.policy_obligations?.length
+      ? 'observed_local_sequence'
+      : 'observed_pass'
+    row.fingerprint_observation = observedFingerprint(trace, result.violations)
+    row.actual_fingerprint = row.fingerprint_observation?.value ?? null
+    row.behavior_scope = result.policy_obligations?.length
+      ? 'current_sequence_only'
+      : 'current_sequence'
+    Object.assign(row, result)
+    if (result.source_constraints?.length)
+      row.evidence_scope = 'runtime_behavior_and_runtime_policy_with_separate_source_constraints'
+    assert.equal(canonicalSha(fixture), trace.fixture_sha256, 'DRIVER_MUTATED_FROZEN_FIXTURE')
+  } catch (error) {
+    row.execution_verdict = 'error'
+    row.behavior_verdict = 'not_observed'
+    row.business_red = false
+    row.evidence_classification = error.fixtureStateGap ? 'fixture_state_gap' : 'execution_error'
+    if (error.fixtureStateGap) {
+      row.contract_verdict = 'fixture_state_gap'
+      row.fixture_state_gap = error.fixtureStateGap
+    }
+    row.error = {
+      name: error.name,
+      message: error.message,
+      stack: error.stack?.split('\n').slice(0, 6)
+    }
+    if (error.qualityReport) row.cleanup = error.qualityReport
+    if (error.observations) row.observations = error.observations
+    if (error.sourceRefs) row.source_refs = error.sourceRefs
+  }
+  row.elapsed_ms = Date.now() - started
+  return row
+}
+
+function isolatedTrace(trace, context) {

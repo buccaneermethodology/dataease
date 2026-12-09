@@ -1,0 +1,5 @@
+# 建模设计
+
+KYM固定Customer/Product/Project树。来源按用户authority、当前台账、历史独立报告区分；Product放应保持行为，Project放阶段与交付。TCO稳定能力不按Session机械分解；原24CR与11QAC进入进度伴随账本，7个Session有独立对照。无长期Target输入，Profile为空且Met/Gap不适用。当前第一次归集不伪造历史Coverage：before/after绑定同一模型与覆盖，任务贡献为核实、归集和披露。历史已完成推进项以本次观察时间记录其证据归集，原执行时间与来源单列，不冒充本轮修复。
+
+生产能力最大使用test_bound，避免将历史自定义运行报告伪装为CLI契约runtime witness；正式历史有界运行和独立处置细节另行展示。保存重开等关键连接单列unknown/design_only。成熟工具规划不算实现；现有旧工具可用性与本轮问题修复不混同。独立审查当前语义、全部义务、摘要与最终交付，不运行产品测试。

@@ -1,3 +1,4 @@
+import { notifyFilterPasteSubscribers } from './mvp-filter-paste-cleanup'
 import { cloneDeep } from 'lodash-es'
 import { textOptions, dateOptions, valueOptions } from '@/views/visualized/data/dataset/options.js'
 
@@ -80,12 +81,13 @@ let editSessionId = 0
 let revision = 0
 let resource: string | number | null = null
 let pasteObservation: MvpPasteObservation | null = null
+let observationRevision = 0
 let observationSequence = 0
 let observationToken: number | null = null
 // 凭据只用于当前身份比较，绝不写入 clipboard 或诊断输出。
 let identity: readonly unknown[] | null = null
 const subscribers = new Set<() => void>()
-const notify = () => subscribers.forEach(listener => listener())
+const notify = () => notifyFilterPasteSubscribers(subscribers, 'clipboard')
 const plain = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype
 const knownKeys = (value: object, allowed: Set<string>) =>
@@ -113,14 +115,7 @@ export const isMvpFilterCopyDevEnabled = (dev: boolean, flag: unknown) => dev &&
 
 const observationEnabled = () =>
   isMvpFilterCopyDevEnabled(import.meta.env.DEV, import.meta.env.VITE_FILTER_COPY_DEV_VALIDATION)
-const notifyObservation = () =>
-  subscribers.forEach(listener => {
-    try {
-      listener()
-    } catch {
-      // 单个诊断订阅失败不影响其它订阅或业务。
-    }
-  })
+const notifyObservation = () => notifyFilterPasteSubscribers(subscribers, 'observation')
 
 // 只保留最近一次显式 DEV 观测；所有读取/写入失败都不能影响业务调用。
 export function beginMvpPasteObservation(
@@ -149,6 +144,7 @@ export function beginMvpPasteObservation(
       outcome: 'pending',
       reason: null
     }
+    observationRevision++
     notifyObservation()
     return observationToken
   } catch {
@@ -161,13 +157,27 @@ const updatePasteObservation = (
   update: (observation: MvpPasteObservation) => void
 ) => {
   if (!observationEnabled()) return
+  if (token === null || token !== observationToken || pasteObservation?.outcome !== 'pending')
+    return
+  const observation = pasteObservation
+  // 仅异常路径比较小记录的字段/引用；不遍历 responseData，也不吞成功同值通知。
+  const before = { ...observation }
+  let accepted = false
   try {
-    if (token === null || token !== observationToken || pasteObservation?.outcome !== 'pending')
-      return
-    update(pasteObservation)
-    notifyObservation()
+    update(observation)
+    accepted = true
   } catch {
-    // 诊断投影/订阅失败不能改变 query、准备、发布或拒绝结果。
+    // query 在 request 投影前写入的 plan/count 必须保留并使诊断失效。
+  } finally {
+    if (
+      accepted ||
+      (Object.keys(before) as (keyof MvpPasteObservation)[]).some(
+        key => !Object.is(before[key], observation[key])
+      )
+    ) {
+      observationRevision++
+      notifyObservation()
+    }
   }
 }
 
@@ -224,6 +234,7 @@ export function subscribeMvpFilterClipboard(listener: () => void) {
 export function invalidateMvpFilterSession() {
   clip = null
   pasteObservation = null
+  observationRevision++
   observationToken = null
   identity = null
   resource = null
@@ -256,6 +267,29 @@ export function syncMvpFilterSession(
 
 export function getMvpFilterSessionToken() {
   return Object.freeze({ identityEpoch, editSessionId, revision })
+}
+
+// 仅诊断索引：无 payload/凭据引用，不克隆、不通知、不延长 clipboard 生命周期。
+export function getMvpFilterDiagnosticMeta(now = performance.now()) {
+  return {
+    identityEpoch,
+    editSessionId,
+    revision,
+    sessionAvailable: !!identity && resource != null,
+    clipboardPresent: !!clip,
+    clipboardValid:
+      !!clip &&
+      !!identity &&
+      resource != null &&
+      Number.isFinite(now) &&
+      now >= clip.createdAt &&
+      now < clip.createdAt + TTL,
+    createdAt: clip?.createdAt ?? null,
+    expiresAt: clip ? clip.createdAt + TTL : null,
+    clipRevision: clip?.revision ?? null,
+    observationRevision,
+    observationTargetId: pasteObservation?.targetId ?? null
+  }
 }
 
 export function checkMvpFilterPermission(

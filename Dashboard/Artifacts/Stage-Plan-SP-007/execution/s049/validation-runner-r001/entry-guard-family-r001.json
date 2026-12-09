@@ -1,0 +1,41 @@
+{
+  "inventory_paths": 8,
+  "guard_sites": [
+    {
+      "path": "core/core-frontend/tests/quality/run.mjs",
+      "line": 184
+    },
+    {
+      "path": "core/core-frontend/tests/quality/check-runner.mjs",
+      "line": 236
+    }
+  ],
+  "other_entries": {
+    "create-replay.py": "__name__标准入口，无同型realpathSync",
+    "c2-refresh-disposal/check.mjs": "CLI-only，无模块导出或导入guard",
+    "json_readme": "非模块执行入口"
+  },
+  "observations": [
+    {
+      "label": "direct-run",
+      "source": "/var/folders/l1/r6bpxxvj087bgky2q98zlqvh0000gn/T/dataease-s049-validator-p7d116vc/r002/core/core-frontend/tests/quality/run.mjs",
+      "exit": 1,
+      "stderr": "node:fs:2862\n      const stats = binding.lstat(base, true, undefined, true /* throwIfNoEntry */);\n                            ^\n\nError: ENOENT: no such file or directory, lstat '/private/tmp/-'\n    at realpathSync (node:fs:2862:29)\n    at file:///private/var/folders/l1/r6bpxxvj087bgky2q98zlqvh0000gn/T/dataease-s049-validator-p7d116vc/r002/core/core-frontend/tests/quality/run.mjs:184:24\n    at ModuleJob.run (node:internal/modules/esm/module_job:561:25)\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async node:internal/modules/esm/loader:647:26\n    at async file:///private/tmp/[eval1]:1:1 {\n  errno: -2,\n  code: 'ENOENT',\n  syscall: 'lstat',\n  path: '/private/tmp/-'\n}\n\nNode.js v24.21.0\n",
+      "mutation": null
+    },
+    {
+      "label": "direct-check-runner",
+      "source": "/var/folders/l1/r6bpxxvj087bgky2q98zlqvh0000gn/T/dataease-s049-validator-p7d116vc/r002/core/core-frontend/tests/quality/check-runner.mjs",
+      "exit": 1,
+      "stderr": "node:fs:2862\n      const stats = binding.lstat(base, true, undefined, true /* throwIfNoEntry */);\n                            ^\n\nError: ENOENT: no such file or directory, lstat '/private/tmp/-'\n    at realpathSync (node:fs:2862:29)\n    at file:///private/var/folders/l1/r6bpxxvj087bgky2q98zlqvh0000gn/T/dataease-s049-validator-p7d116vc/r002/core/core-frontend/tests/quality/run.mjs:184:24\n    at ModuleJob.run (node:internal/modules/esm/module_job:561:25)\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async node:internal/modules/esm/loader:647:26\n    at async file:///private/tmp/[eval1]:1:1 {\n  errno: -2,\n  code: 'ENOENT',\n  syscall: 'lstat',\n  path: '/private/tmp/-'\n}\n\nNode.js v24.21.0\n",
+      "mutation": null
+    },
+    {
+      "label": "isolated-check-runner",
+      "source": "/var/folders/l1/r6bpxxvj087bgky2q98zlqvh0000gn/T/dataease-s049-validator-p7d116vc/isolated-guard/tests/quality/check-runner.mjs",
+      "exit": 1,
+      "stderr": "node:fs:2862\n      const stats = binding.lstat(base, true, undefined, true /* throwIfNoEntry */);\n                            ^\n\nError: ENOENT: no such file or directory, lstat '/private/tmp/-'\n    at realpathSync (node:fs:2862:29)\n    at file:///private/var/folders/l1/r6bpxxvj087bgky2q98zlqvh0000gn/T/dataease-s049-validator-p7d116vc/isolated-guard/tests/quality/check-runner.mjs:236:24\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {\n  errno: -2,\n  code: 'ENOENT',\n  syscall: 'lstat',\n  path: '/private/tmp/-'\n}\n\nNode.js v24.21.0\n",
+      "mutation": "仅隔离run.mjs直接运行guard，暴露check-runner自身同类guard"
+    }
+  ]
+}

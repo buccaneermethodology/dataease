@@ -1,0 +1,1346 @@
+{
+  "schema_version": "de_quality_s051_frozen_cases_v1",
+  "session_id": "DE-EXEC-S051",
+  "revision": "r002",
+  "state": "frozen_for_round_2_delta_not_approved",
+  "authority_ref": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/authority.md",
+  "obligation_refs": {
+    "CR-15": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/completion-contract.json#/findings/14",
+    "QAC-07": "Dashboard/Artifacts/Stage-Plan-SP-007/goal.md#L32"
+  },
+  "denominators": {
+    "original_findings": 24,
+    "qac": 11,
+    "sessions": 7,
+    "independently_disposed_findings_before_s051": 19,
+    "current_runner_s050_v1": 57,
+    "historical_runner_observations": [
+      733,
+      290
+    ],
+    "s048": [
+      39,
+      184,
+      9
+    ],
+    "s049_source_bindings": 23,
+    "s049_replay_controls": 10
+  },
+  "fixture": {
+    "rows": 4096,
+    "columns": 8,
+    "value_template": "s051-${row}-${column}",
+    "extra": [
+      0,
+      null,
+      false
+    ],
+    "seed": "s051-fixed-r001",
+    "ttl_ms": 1800000,
+    "identity_poll_max_interval_ms": 250
+  },
+  "probe_ref": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/design-output-r001/probe-r002.mjs",
+  "minimal_red_case_id": "S051-C01",
+  "minimal_red_fingerprint": "FOLDED_DIAGNOSTIC_RECLONED_AND_SERIALIZED_WITHOUT_REVISION",
+  "coverage_boundary": "保留12个case族和r001全部原记录。r002新增具体合同子轨迹而非已实现/已跑GREEN；安全重放仅复验原基线RED与loader controls，独立第2轮Delta另行执行。",
+  "cases": [
+    {
+      "case_id": "S051-C01",
+      "title": "诊断折叠且业务不变",
+      "obligation_ids": [
+        "CR-15",
+        "QAC-07"
+      ],
+      "user_scenario": {
+        "given": "验证人员完成一次粘贴后收起诊断，停留一秒",
+        "when": "4096x8固定响应；DEV=true flag=true；原details模板默认closed；1000ms四个250ms任务",
+        "then": "折叠时不读取完整observation，不序列化重型详情；时间流逝不产生重型工作"
+      },
+      "system_behavior": "折叠时不读取完整observation，不序列化重型详情；时间流逝不产生重型工作",
+      "task_id": "DE-EXEC-S051",
+      "scenario_id": "SC-S051-C01",
+      "behavior_id": "BH-S051-C01",
+      "connection_ids": [
+        "CN-S051-C01"
+      ],
+      "connection": "clock/clipboard/diagnostic/template",
+      "inputs_environment": "4096x8固定响应；DEV=true flag=true；原details模板默认closed；1000ms四个250ms任务",
+      "oracle": "observation_read_clone=0且diagnostic_serialize=0；必要response_capture不计入读成本",
+      "critical_negative": "把pre留在折叠details里或时钟驱动computed必须红",
+      "observation_layer": "真实hook+原模板片段+Vue custom renderer",
+      "non_commitments": [
+        "不声明生产卡顿或提速比例",
+        "不替代独立Validation或Session/Goal验收",
+        "不改变24/11/7分母及19/24状态"
+      ],
+      "design_execution_status": "S051-C01已备最小可信探针；全部浏览器效果未验"
+    },
+    {
+      "case_id": "S051-C02",
+      "title": "展开、关闭、无修订重开",
+      "obligation_ids": [
+        "CR-15",
+        "QAC-07"
+      ],
+      "user_scenario": {
+        "given": "验证人员展开刚完成的查询详情，收起再展开",
+        "when": "C01同响应；open→1000ms→close→open；重复clipboard/receiver通知；closed时response更新",
+        "then": "首次展开按当前修订生成；同键的无修订时间流逝/重复通知/重开复用；关闭后修订到来仅失效，重开生成最新一次"
+      },
+      "system_behavior": "首次展开按当前修订生成；同键的无修订时间流逝/重复通知/重开复用；关闭后修订到来仅失效，重开生成最新一次",
+      "task_id": "DE-EXEC-S051",
+      "scenario_id": "SC-S051-C02",
+      "behavior_id": "BH-S051-C02",
+      "connection_ids": [
+        "CN-S051-C02"
+      ],
+      "connection": "details-toggle/diagnostic-cache",
+      "inputs_environment": "C01同响应；open→1000ms→close→open；重复clipboard/receiver通知；closed时response更新",
+      "oracle": "每个稳定hook实例/session token/target缓存epoch内，同一observation修订的大快照读取与重型序列化各至多一次；同epoch无修订关闭重开增量0；target或session变化清hook缓存，返回原target是新epoch，首次匹配payload允许各+1；closed不生成重型内容。完整轻量投影另计，JSON语义等于真实公共getter投影。",
+      "critical_negative": "只用operationId缓存会漏同次响应；每次toggle重做则失败",
+      "observation_layer": "真实hook+当前模板事件+Vue renderer；浏览器toggle另验",
+      "non_commitments": [
+        "不声明生产卡顿或提速比例",
+        "不替代独立Validation或Session/Goal验收",
+        "不改变24/11/7分母及19/24状态"
+      ],
+      "design_execution_status": "本案尚未运行；不保证所有浏览器details事件行为"
+    },
+    {
+      "case_id": "S051-C03",
+      "title": "TTL截止时间与复制刷新",
+      "obligation_ids": [
+        "CR-15",
+        "QAC-07"
+      ],
+      "user_scenario": {
+        "given": "用户复制后在30分钟到点前后观察粘贴按钮",
+        "when": "createdAt=1000；now=1800999/1801000/1801001；复制B在A到期前；允许timer延后任务但getter实时fail closed；负数/NaN now",
+        "then": "createdAt+1800000为截止；到点通知而非250ms取整；新复制撤旧deadline；普通paste/read不延寿"
+      },
+      "system_behavior": "createdAt+1800000为截止；到点通知而非250ms取整；新复制撤旧deadline；普通paste/read不延寿",
+      "task_id": "DE-EXEC-S051",
+      "scenario_id": "SC-S051-C03",
+      "behavior_id": "BH-S051-C03",
+      "connection_ids": [
+        "CN-S051-C03"
+      ],
+      "connection": "clipboard-metadata/deadline/pasteReason",
+      "inputs_environment": "createdAt=1000；now=1800999/1801000/1801001；复制B在A到期前；允许timer延后任务但getter实时fail closed；负数/NaN now",
+      "oracle": "deadline前有效，到点及后clipboard_expired；A旧回调不得使B过期；createdAt仅复制改变；deadline定时器最多一个",
+      "critical_negative": "删除定时器且按钮不刷新、周期更新clock、到点修改createdAt、后退时钟接受均失败",
+      "observation_layer": "真实hook fake monotonic timers+public getter；非墙钟承诺",
+      "non_commitments": [
+        "不声明生产卡顿或提速比例",
+        "不替代独立Validation或Session/Goal验收",
+        "不改变24/11/7分母及19/24状态"
+      ],
+      "design_execution_status": "r002只验public getter -1/0；deadline按钮及刷新子情境未跑"
+    },
+    {
+      "case_id": "S051-C04",
+      "title": "身份与资源隔离",
+      "obligation_ids": [
+        "CR-15",
+        "QAC-07"
+      ],
+      "user_scenario": {
+        "given": "用户未离开编辑页时缓存凭据、组织或代理身份变化",
+        "when": "uid/oid/token/time/proxy/proxyOid/proxySecret分别缓存单侧缺失/变化与Store单侧变化；resource切换、edit→view、route变化",
+        "then": "独立保留<=250ms缓存/Store一致性轮询；Store/资源/编辑模式/路径变更同步watch失效；copy/paste/isCurrent主动sync"
+      },
+      "system_behavior": "独立保留<=250ms缓存/Store一致性轮询；Store/资源/编辑模式/路径变更同步watch失效；copy/paste/isCurrent主动sync",
+      "task_id": "DE-EXEC-S051",
+      "scenario_id": "SC-S051-C04",
+      "behavior_id": "BH-S051-C04",
+      "connection_ids": [
+        "CN-S051-C04"
+      ],
+      "connection": "wsCache+user/identity/session",
+      "inputs_environment": "保留原uid/oid/token/time真值且cache与Store严格一致；原代理Boolean(proxy)、proxyOid??null、proxySecret??null等价规则；具体允许/拒绝原始输入见identity_contract；缓存单侧轮询<=250ms、Store/route/resource/editMode同步watch和主动sync均保留。",
+      "oracle": "规范化相等且资源会话不变时clip/observation/token保持；必需凭据缺失/非真值/严格不等，或代理规范化三元组cache/Store不等，旧clip/observation失效且token变；cache/Store同步改成新的相同有效tuple时重新建立会话但旧clip仍失效；inactive proxy的非空Oid/Secret仍参与比较。",
+      "critical_negative": "TTL改deadline时把sync一起删掉或卸载面板后删sessionScope失败",
+      "observation_layer": "真实hook+真实Pinia+cache/route平台seam",
+      "non_commitments": [
+        "不声明生产卡顿或提速比例",
+        "不替代独立Validation或Session/Goal验收",
+        "不改变24/11/7分母及19/24状态"
+      ],
+      "design_execution_status": "r002只跑cache token单侧漂移；其余组合待维护测试"
+    },
+    {
+      "case_id": "S051-C05",
+      "title": "同操作的多次观测修订",
+      "obligation_ids": [
+        "CR-15",
+        "QAC-07"
+      ],
+      "user_scenario": {
+        "given": "验证人员观察同一次paste从pending到query、response、settle",
+        "when": "begin op=2→query→response A→response B→settle success；旧token response、settled后response、target不同、reusePending/new同ID",
+        "then": "每次实际已接纳mutation递增轻量observationRevision；同op不同response和settle刷新；拒绝旧token不递增；reusePending同token无变化不递增"
+      },
+      "system_behavior": "每次实际已接纳mutation递增轻量observationRevision；同op不同response和settle刷新；拒绝旧token不递增；reusePending同token无变化不递增",
+      "task_id": "DE-EXEC-S051",
+      "scenario_id": "SC-S051-C05",
+      "behavior_id": "BH-S051-C05",
+      "connection_ids": [
+        "CN-S051-C05"
+      ],
+      "connection": "observation-producer/version/diagnostic",
+      "inputs_environment": "begin op=2→query→response A→response B→settle success；旧token response、settled后response、target不同、reusePending/new同ID",
+      "oracle": "按observation_transition_contract逐行判定公开字段、version精确增量和通知次数；保留query部分计数/plan；有写mutation先使version可见再通知，hook响应式signal使展开详情在受控Vue drain后新鲜；closed仅失效。无写拒绝/reusePending不推进或通知；不能仅用operationId缓存。",
+      "critical_negative": "用operationId/targetId/clip revision作为唯一observation缓存键必须失败",
+      "observation_layer": "真实copy模块+hook/模板；必要写clone与读clone分计",
+      "non_commitments": [
+        "不声明生产卡顿或提速比例",
+        "不替代独立Validation或Session/Goal验收",
+        "不改变24/11/7分母及19/24状态"
+      ],
+      "design_execution_status": "现有API无observationRevision；本案未运行"
+    },
+    {
+      "case_id": "S051-C06",
+      "title": "业务上下文和轻量状态变化",
+      "obligation_ids": [
+        "CR-15",
+        "QAC-07"
+      ],
+      "user_scenario": {
+        "given": "用户切换目标图表、字段目录、权限或receiver",
+        "when": "target A→B；tableId/type/render/customFilter深改；fieldsReady失败→成功、字段deType变；allow/deny/unknown；receiver增删、无关target通知；busy结算",
+        "then": "缓存显式依赖当前view及其深层修订、fieldsReady/fields版本、permissions、busy、receiver能力、session/token、clip状态；仅相关状态变动刷新轻量投影，不复用前目标payload"
+      },
+      "system_behavior": "缓存显式依赖当前view及其深层修订、fieldsReady/fields版本、permissions、busy、receiver能力、session/token、clip状态；仅相关状态变动刷新轻量投影，不复用前目标payload",
+      "task_id": "DE-EXEC-S051",
+      "scenario_id": "SC-S051-C06",
+      "behavior_id": "BH-S051-C06",
+      "connection_ids": [
+        "CN-S051-C06"
+      ],
+      "connection": "view/fields/permissions/receivers/cache",
+      "inputs_environment": "target A→B；tableId/type/render/customFilter深改；fieldsReady失败→成功、字段deType变；allow/deny/unknown；receiver增删、无关target通知；busy结算",
+      "oracle": "同稳定session/target内permission/fields/busy/source/receiver有关轻量变化刷新当前小投影，不重clone或重新遍历序列化同修订大observation；target/session切换关闭旧cache epoch，回原target首次重建允许+1且不删除模块观测；无关通知且小投影未变则全部cache命中；不新增观测过滤政策。",
+      "critical_negative": "缓存仅changed计数、漏permission/fields/source深变、无关receiver每次重clone都失败",
+      "observation_layer": "真实hook/Vue watch/computed+public module",
+      "non_commitments": [
+        "不声明生产卡顿或提速比例",
+        "不替代独立Validation或Session/Goal验收",
+        "不改变24/11/7分母及19/24状态"
+      ],
+      "design_execution_status": "本案未运行；不改变真实权限范围"
+    },
+    {
+      "case_id": "S051-C07",
+      "title": "响应与公共getter隔离",
+      "obligation_ids": [
+        "CR-15",
+        "QAC-07"
+      ],
+      "user_scenario": {
+        "given": "上游响应或诊断调用者修改自己手中的对象",
+        "when": "固定大response；发布后原输入改值；getter结果嵌套改值；clip原输入和返回递归冻结检查",
+        "then": "保留response发布时cloneDeep；公共getMvpPasteObservation返回新防御副本；getMvpFilterClipboard返回递归frozen防御副本；只新增轻量metadata不泄露payload可变引用"
+      },
+      "system_behavior": "保留response发布时cloneDeep；公共getMvpPasteObservation返回新防御副本；getMvpFilterClipboard返回递归frozen防御副本；只新增轻量metadata不泄露payload可变引用",
+      "task_id": "DE-EXEC-S051",
+      "scenario_id": "SC-S051-C07",
+      "behavior_id": "BH-S051-C07",
+      "connection_ids": [
+        "CN-S051-C07"
+      ],
+      "connection": "producer/getters/consumer",
+      "inputs_environment": "固定大response；发布后原输入改值；getter结果嵌套改值；clip原输入和返回递归冻结检查",
+      "oracle": "上游和调用者修改不能影响内部观测/clipboard；必要写入clone恰一份/accepted response；公开返回形状兼容",
+      "critical_negative": "直接共享data或把公共getter改成内部对象、仅freeze外壳均失败",
+      "observation_layer": "真实copy模块+现有getter回归",
+      "non_commitments": [
+        "不声明生产卡顿或提速比例",
+        "不替代独立Validation或Session/Goal验收",
+        "不改变24/11/7分母及19/24状态"
+      ],
+      "design_execution_status": "r002验response capture+observation getter；clip冻结已有回归待重跑"
+    },
+    {
+      "case_id": "S051-C08",
+      "title": "DEV与故障边界",
+      "obligation_ids": [
+        "CR-15",
+        "QAC-07"
+      ],
+      "user_scenario": {
+        "given": "正式运行或未启validation的开发环境不采集诊断",
+        "when": "DEV/flag四组true-true,true-false,false-true,false-false；flag布尔true；clone/stringify/metadata读取异常",
+        "then": "保持dev && flag===true-string；production不启动新诊断timer或采集；diagnostic失败不改变query/发布/拒绝/结算结果"
+      },
+      "system_behavior": "保持dev && flag===true-string；production不启动新诊断timer或采集；diagnostic失败不改变query/发布/拒绝/结算结果",
+      "task_id": "DE-EXEC-S051",
+      "scenario_id": "SC-S051-C08",
+      "behavior_id": "BH-S051-C08",
+      "connection_ids": [
+        "CN-S051-C08"
+      ],
+      "connection": "DEV-enable/diagnostic-isolation",
+      "inputs_environment": "DEV/flag四组true-true,true-false,false-true,false-false；flag布尔true；clone/stringify/metadata读取异常",
+      "oracle": "DEV启用及业务结果沿原合同；异常分支按metadata_failure_policy和observation_transition_contract判定，不用笼统基线一致替代。诊断序列化失败输出空串而不抛入业务，不复用已失效旧内容；metadata无法确认时丢缓存并安全无缓存回退，公共getter语义保持。",
+      "critical_negative": "为缓存无条件采集生产response、异常冒泡改变业务都失败",
+      "observation_layer": "真实模块define组合+hook/生产wrapper回归",
+      "non_commitments": [
+        "不声明生产卡顿或提速比例",
+        "不替代独立Validation或Session/Goal验收",
+        "不改变24/11/7分母及19/24状态"
+      ],
+      "design_execution_status": "本案未运行；不是生产性能基准"
+    },
+    {
+      "case_id": "S051-C09",
+      "title": "属性面板卸载与会话生命周期",
+      "obligation_ids": [
+        "CR-15",
+        "QAC-07"
+      ],
+      "user_scenario": {
+        "given": "用户选空白面板后回到同资源，或离开编辑页",
+        "when": "mount→copy→unmount→same session remount→route离开；多次卸载；存在pending deadline时卸载",
+        "then": "卸载清理该hook timer/订阅/缓存；资源sessionScope继续保障身份隔离；同资源有效clipboard不过早失效；路由退出会话失效；重挂新hook正常"
+      },
+      "system_behavior": "卸载清理该hook timer/订阅/缓存；资源sessionScope继续保障身份隔离；同资源有效clipboard不过早失效；路由退出会话失效；重挂新hook正常",
+      "task_id": "DE-EXEC-S051",
+      "scenario_id": "SC-S051-C09",
+      "behavior_id": "BH-S051-C09",
+      "connection_ids": [
+        "CN-S051-C09"
+      ],
+      "connection": "hook-unmount/sessionScope/deadline",
+      "inputs_environment": "mount→copy→unmount→same session remount→route离开；多次卸载；存在pending deadline时卸载",
+      "oracle": "hook timers=0、已取消callback不写卸载ref；clipboard同会话保留直到实际失效；资源watch保留而非内存泄漏；重开新cache",
+      "critical_negative": "卸载invalidate所有clip或漏clearTimeout、清掉独立sessionScope均失败",
+      "observation_layer": "真实Vue组件unmount+Pinia/route平台seam",
+      "non_commitments": [
+        "不声明生产卡顿或提速比例",
+        "不替代独立Validation或Session/Goal验收",
+        "不改变24/11/7分母及19/24状态"
+      ],
+      "design_execution_status": "r002验当前hook timer=0；session重挂/路由子案待跑"
+    },
+    {
+      "case_id": "S051-C10",
+      "title": "来源、装载与计数正负控",
+      "obligation_ids": [
+        "CR-15",
+        "QAC-07"
+      ],
+      "user_scenario": {
+        "given": "测试维护者需要识别真失败与harness故障",
+        "when": "UNKNOWN_IMPORT=test:s051_unknown；failAt=load；删计数器控制；正常C01/C07重复恢复",
+        "then": "计数覆盖真实hook/原模板；已知public getter调用验证计数接线；未知import/load失败分类execution_failure并finally清理；恢复后成功"
+      },
+      "system_behavior": "计数覆盖真实hook/原模板；已知public getter调用验证计数接线；未知import/load失败分类execution_failure并finally清理；恢复后成功",
+      "task_id": "DE-EXEC-S051",
+      "scenario_id": "SC-S051-C10",
+      "behavior_id": "BH-S051-C10",
+      "connection_ids": [
+        "CN-S051-C10"
+      ],
+      "connection": "probe-loader/instrumentation/cleanup",
+      "inputs_environment": "UNKNOWN_IMPORT=test:s051_unknown；failAt=load；删计数器控制；正常C01/C07重复恢复",
+      "oracle": "observation读取clone、response capture clone、diagnostic重型serialize分别有独立正控；逐类断开counter必须execution_ok=false且非业务RED；目标RED必须execution_ok=true、C01输入不变且精确匹配固定fingerprint。缺import/锚点/平台能力归execution_failure。维护实现尚未完成，不用当前预审要求未来GREEN。",
+      "critical_negative": "只循环getter伪称折叠面板成本、吞未知import、依赖错误当RED均禁止",
+      "observation_layer": "真实S049 harness和custom renderer；非完整editor SFC",
+      "non_commitments": [
+        "不声明生产卡顿或提速比例",
+        "不替代独立Validation或Session/Goal验收",
+        "不改变24/11/7分母及19/24状态"
+      ],
+      "design_execution_status": "r002最小探针C07含2次getter计数正控；controls入口另列"
+    },
+    {
+      "case_id": "S051-C11",
+      "title": "业务发布及通知兼容",
+      "obligation_ids": [
+        "CR-15",
+        "QAC-07"
+      ],
+      "user_scenario": {
+        "given": "用户继续复制、粘贴、取消、重复操作与刷新",
+        "when": "沿S049 wrapper-traces/notification-traces既有cases；success/failure/cancelled/pending；listener抛错重入；static-picture vs queried",
+        "then": "元数据/缓存变动不改变S049 prepare/query/adopt/rollback/cleanup/notification语义和readonly getter调用方；旧operation不可复用"
+      },
+      "system_behavior": "元数据/缓存变动不改变S049 prepare/query/adopt/rollback/cleanup/notification语义和readonly getter调用方；旧operation不可复用",
+      "task_id": "DE-EXEC-S051",
+      "scenario_id": "SC-S051-C11",
+      "behavior_id": "BH-S051-C11",
+      "connection_ids": [
+        "CN-S051-C11"
+      ],
+      "connection": "hook→request/real-wrapper→observation→subscribers",
+      "inputs_environment": "沿S049 wrapper-traces/notification-traces既有cases；success/failure/cancelled/pending；listener抛错重入；static-picture vs queried",
+      "oracle": "查询逻辑次数counterScope保留；request/response/outcome字段全保留；原成功拒绝结果与旧cases一致；公共getter导入方可编译",
+      "critical_negative": "删字段降成本、绕过token、重复计query均失败",
+      "observation_layer": "既有真实Vue/Pinia wrapper harness及当前paste tests",
+      "non_commitments": [
+        "不声明生产卡顿或提速比例",
+        "不替代独立Validation或Session/Goal验收",
+        "不改变24/11/7分母及19/24状态"
+      ],
+      "design_execution_status": "不在设计阶段跑733；后续定向affected traces先行"
+    },
+    {
+      "case_id": "S051-C12",
+      "title": "维护入口与重放的版本完整性",
+      "obligation_ids": [
+        "CR-15",
+        "QAC-07"
+      ],
+      "user_scenario": {
+        "given": "维护者在干净副本执行新诊断入口",
+        "when": "冻结当前s050-v1的57项选择序列；新扩展1个component入口；未知版本/遗漏/顺序改/entry非零；干净replay无Dashboard隐式缺依赖",
+        "then": "添加独立s051版本扩展，不改s048/s049/s050选择与顺序；新入口固定argv和失败传播；复制全部实际依赖；旧证据保持"
+      },
+      "system_behavior": "添加独立s051版本扩展，不改s048/s049/s050选择与顺序；新入口固定argv和失败传播；复制全部实际依赖；旧证据保持",
+      "task_id": "DE-EXEC-S051",
+      "scenario_id": "SC-S051-C12",
+      "behavior_id": "BH-S051-C12",
+      "connection_ids": [
+        "CN-S051-C12"
+      ],
+      "connection": "quality-inventory/runner/create-replay",
+      "inputs_environment": "冻结当前s050-v1的57项选择序列；新扩展1个component入口；未知版本/遗漏/顺序改/entry非零；干净replay无Dashboard隐式缺依赖",
+      "oracle": "现57路径argv/顺序/limits不变；新当前58与原57分别报告；缺依赖/子失败非零；replay绑定新fixtures/design/cases/source及全部loader依赖",
+      "critical_negative": "改旧fingerprint掩盖旧条目漂移、重置733/290或只复制入口文件都失败",
+      "observation_layer": "runner契约与干净tmp replay",
+      "non_commitments": [
+        "不声明生产卡顿或提速比例",
+        "不替代独立Validation或Session/Goal验收",
+        "不改变24/11/7分母及19/24状态"
+      ],
+      "design_execution_status": "本案未运行；是否落维护入口由预审后Builder按此冻结方案实施"
+    }
+  ],
+  "write_exclusions": [
+    "生产源码",
+    "现有tests",
+    "S047-S050和旧快照/RED/报告",
+    "本cases及Design/source-trace冻结后Builder不得改写"
+  ],
+  "scope_delta_candidates": [
+    {
+      "id": "SD-S051-01",
+      "trigger": "fields.filter被静态发现但本探针未测其热点",
+      "impact": "预索引可能改变重复ID拒绝和字段匹配次序",
+      "recommendation": "当前不实施；若后续真实计数显示热点，补反例并走显式设计修订，不削原义务",
+      "owner": "root/独立预审",
+      "disposition": "not_authorized_as_unmeasured_refactor"
+    }
+  ],
+  "parent_revision": {
+    "path": "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/cases-r001.json",
+    "sha256": "296362ab600943e77c3c01d3aca78bc2b1c17e574392a14dde4488c1b89b2bdc"
+  },
+  "review_basis": {
+    "round_1": "FAIL: S051-PR1-B01/B02/B03",
+    "next_review_round": 2,
+    "total_round_budget": 3,
+    "budget_reset": false
+  },
+  "original_case_fields_before_clarification": {
+    "S051-C02": {
+      "case_id": "S051-C02",
+      "title": "展开、关闭、无修订重开",
+      "obligation_ids": [
+        "CR-15",
+        "QAC-07"
+      ],
+      "user_scenario": {
+        "given": "验证人员展开刚完成的查询详情，收起再展开",
+        "when": "C01同响应；open→1000ms→close→open；重复clipboard/receiver通知；closed时response更新",
+        "then": "首次展开按当前修订生成；同键的无修订时间流逝/重复通知/重开复用；关闭后修订到来仅失效，重开生成最新一次"
+      },
+      "system_behavior": "首次展开按当前修订生成；同键的无修订时间流逝/重复通知/重开复用；关闭后修订到来仅失效，重开生成最新一次",
+      "task_id": "DE-EXEC-S051",
+      "scenario_id": "SC-S051-C02",
+      "behavior_id": "BH-S051-C02",
+      "connection_ids": [
+        "CN-S051-C02"
+      ],
+      "connection": "details-toggle/diagnostic-cache",
+      "inputs_environment": "C01同响应；open→1000ms→close→open；重复clipboard/receiver通知；closed时response更新",
+      "oracle": "重型生成每个实际payload版本至多一次；closed=0；reopen内容与当前版本一致",
+      "critical_negative": "只用operationId缓存会漏同次响应；每次toggle重做则失败",
+      "observation_layer": "真实hook+当前模板事件+Vue renderer；浏览器toggle另验",
+      "non_commitments": [
+        "不声明生产卡顿或提速比例",
+        "不替代独立Validation或Session/Goal验收",
+        "不改变24/11/7分母及19/24状态"
+      ],
+      "design_execution_status": "本案尚未运行；不保证所有浏览器details事件行为"
+    },
+    "S051-C04": {
+      "case_id": "S051-C04",
+      "title": "身份与资源隔离",
+      "obligation_ids": [
+        "CR-15",
+        "QAC-07"
+      ],
+      "user_scenario": {
+        "given": "用户未离开编辑页时缓存凭据、组织或代理身份变化",
+        "when": "uid/oid/token/time/proxy/proxyOid/proxySecret分别缓存单侧缺失/变化与Store单侧变化；resource切换、edit→view、route变化",
+        "then": "独立保留<=250ms缓存/Store一致性轮询；Store/资源/编辑模式/路径变更同步watch失效；copy/paste/isCurrent主动sync"
+      },
+      "system_behavior": "独立保留<=250ms缓存/Store一致性轮询；Store/资源/编辑模式/路径变更同步watch失效；copy/paste/isCurrent主动sync",
+      "task_id": "DE-EXEC-S051",
+      "scenario_id": "SC-S051-C04",
+      "behavior_id": "BH-S051-C04",
+      "connection_ids": [
+        "CN-S051-C04"
+      ],
+      "connection": "wsCache+user/identity/session",
+      "inputs_environment": "uid/oid/token/time/proxy/proxyOid/proxySecret分别缓存单侧缺失/变化与Store单侧变化；resource切换、edit→view、route变化",
+      "oracle": "旧clip/observation和token失效；旧operation不能采用；缓存单侧最晚下次原250ms同步任务发现；轻量身份轮询不触发重型clone/serialize",
+      "critical_negative": "TTL改deadline时把sync一起删掉或卸载面板后删sessionScope失败",
+      "observation_layer": "真实hook+真实Pinia+cache/route平台seam",
+      "non_commitments": [
+        "不声明生产卡顿或提速比例",
+        "不替代独立Validation或Session/Goal验收",
+        "不改变24/11/7分母及19/24状态"
+      ],
+      "design_execution_status": "r002只跑cache token单侧漂移；其余组合待维护测试"
+    },
+    "S051-C05": {
+      "case_id": "S051-C05",
+      "title": "同操作的多次观测修订",
+      "obligation_ids": [
+        "CR-15",
+        "QAC-07"
+      ],
+      "user_scenario": {
+        "given": "验证人员观察同一次paste从pending到query、response、settle",
+        "when": "begin op=2→query→response A→response B→settle success；旧token response、settled后response、target不同、reusePending/new同ID",
+        "then": "每次实际已接纳mutation递增轻量observationRevision；同op不同response和settle刷新；拒绝旧token不递增；reusePending同token无变化不递增"
+      },
+      "system_behavior": "每次实际已接纳mutation递增轻量observationRevision；同op不同response和settle刷新；拒绝旧token不递增；reusePending同token无变化不递增",
+      "task_id": "DE-EXEC-S051",
+      "scenario_id": "SC-S051-C05",
+      "behavior_id": "BH-S051-C05",
+      "connection_ids": [
+        "CN-S051-C05"
+      ],
+      "connection": "observation-producer/version/diagnostic",
+      "inputs_environment": "begin op=2→query→response A→response B→settle success；旧token response、settled后response、target不同、reusePending/new同ID",
+      "oracle": "展开内容逐步新鲜；相同operation不同响应B可见；outcome/reason正确；旧token不污染；无修订不重算",
+      "critical_negative": "用operationId/targetId/clip revision作为唯一observation缓存键必须失败",
+      "observation_layer": "真实copy模块+hook/模板；必要写clone与读clone分计",
+      "non_commitments": [
+        "不声明生产卡顿或提速比例",
+        "不替代独立Validation或Session/Goal验收",
+        "不改变24/11/7分母及19/24状态"
+      ],
+      "design_execution_status": "现有API无observationRevision；本案未运行"
+    },
+    "S051-C06": {
+      "case_id": "S051-C06",
+      "title": "业务上下文和轻量状态变化",
+      "obligation_ids": [
+        "CR-15",
+        "QAC-07"
+      ],
+      "user_scenario": {
+        "given": "用户切换目标图表、字段目录、权限或receiver",
+        "when": "target A→B；tableId/type/render/customFilter深改；fieldsReady失败→成功、字段deType变；allow/deny/unknown；receiver增删、无关target通知；busy结算",
+        "then": "缓存显式依赖当前view及其深层修订、fieldsReady/fields版本、permissions、busy、receiver能力、session/token、clip状态；仅相关状态变动刷新轻量投影，不复用前目标payload"
+      },
+      "system_behavior": "缓存显式依赖当前view及其深层修订、fieldsReady/fields版本、permissions、busy、receiver能力、session/token、clip状态；仅相关状态变动刷新轻量投影，不复用前目标payload",
+      "task_id": "DE-EXEC-S051",
+      "scenario_id": "SC-S051-C06",
+      "behavior_id": "BH-S051-C06",
+      "connection_ids": [
+        "CN-S051-C06"
+      ],
+      "connection": "view/fields/permissions/receivers/cache",
+      "inputs_environment": "target A→B；tableId/type/render/customFilter深改；fieldsReady失败→成功、字段deType变；allow/deny/unknown；receiver增删、无关target通知；busy结算",
+      "oracle": "copyReason/pasteReason/诊断当前target一致；无关通知相同重型缓存命中；有关轻量变化不得重clone同一大response",
+      "critical_negative": "缓存仅changed计数、漏permission/fields/source深变、无关receiver每次重clone都失败",
+      "observation_layer": "真实hook/Vue watch/computed+public module",
+      "non_commitments": [
+        "不声明生产卡顿或提速比例",
+        "不替代独立Validation或Session/Goal验收",
+        "不改变24/11/7分母及19/24状态"
+      ],
+      "design_execution_status": "本案未运行；不改变真实权限范围"
+    },
+    "S051-C08": {
+      "case_id": "S051-C08",
+      "title": "DEV与故障边界",
+      "obligation_ids": [
+        "CR-15",
+        "QAC-07"
+      ],
+      "user_scenario": {
+        "given": "正式运行或未启validation的开发环境不采集诊断",
+        "when": "DEV/flag四组true-true,true-false,false-true,false-false；flag布尔true；clone/stringify/metadata读取异常",
+        "then": "保持dev && flag===true-string；production不启动新诊断timer或采集；diagnostic失败不改变query/发布/拒绝/结算结果"
+      },
+      "system_behavior": "保持dev && flag===true-string；production不启动新诊断timer或采集；diagnostic失败不改变query/发布/拒绝/结算结果",
+      "task_id": "DE-EXEC-S051",
+      "scenario_id": "SC-S051-C08",
+      "behavior_id": "BH-S051-C08",
+      "connection_ids": [
+        "CN-S051-C08"
+      ],
+      "connection": "DEV-enable/diagnostic-isolation",
+      "inputs_environment": "DEV/flag四组true-true,true-false,false-true,false-false；flag布尔true；clone/stringify/metadata读取异常",
+      "oracle": "非严格启用时observation=null且无重型输出；业务结果与基线一致；失败不泄敏感凭据",
+      "critical_negative": "为缓存无条件采集生产response、异常冒泡改变业务都失败",
+      "observation_layer": "真实模块define组合+hook/生产wrapper回归",
+      "non_commitments": [
+        "不声明生产卡顿或提速比例",
+        "不替代独立Validation或Session/Goal验收",
+        "不改变24/11/7分母及19/24状态"
+      ],
+      "design_execution_status": "本案未运行；不是生产性能基准"
+    },
+    "S051-C10": {
+      "case_id": "S051-C10",
+      "title": "来源、装载与计数正负控",
+      "obligation_ids": [
+        "CR-15",
+        "QAC-07"
+      ],
+      "user_scenario": {
+        "given": "测试维护者需要识别真失败与harness故障",
+        "when": "UNKNOWN_IMPORT=test:s051_unknown；failAt=load；删计数器控制；正常C01/C07重复恢复",
+        "then": "计数覆盖真实hook/原模板；已知public getter调用验证计数接线；未知import/load失败分类execution_failure并finally清理；恢复后成功"
+      },
+      "system_behavior": "计数覆盖真实hook/原模板；已知public getter调用验证计数接线；未知import/load失败分类execution_failure并finally清理；恢复后成功",
+      "task_id": "DE-EXEC-S051",
+      "scenario_id": "SC-S051-C10",
+      "behavior_id": "BH-S051-C10",
+      "connection_ids": [
+        "CN-S051-C10"
+      ],
+      "connection": "probe-loader/instrumentation/cleanup",
+      "inputs_environment": "UNKNOWN_IMPORT=test:s051_unknown；failAt=load；删计数器控制；正常C01/C07重复恢复",
+      "oracle": "execution_ok只对全部装载/挂载成功；C01红指纹固定；缺锚点/import错不是业务RED；计数失接线必须失败",
+      "critical_negative": "只循环getter伪称折叠面板成本、吞未知import、依赖错误当RED均禁止",
+      "observation_layer": "真实S049 harness和custom renderer；非完整editor SFC",
+      "non_commitments": [
+        "不声明生产卡顿或提速比例",
+        "不替代独立Validation或Session/Goal验收",
+        "不改变24/11/7分母及19/24状态"
+      ],
+      "design_execution_status": "r002最小探针C07含2次getter计数正控；controls入口另列"
+    }
+  },
+  "clarification_authority_ref": "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/root-pre-review-disposition-r001.json",
+  "cache_contract": {
+    "context": [
+      "hook_instance",
+      "identityEpoch",
+      "editSessionId",
+      "target_id"
+    ],
+    "epoch_rule": "mount启动新epoch；target/session变化、metadata不可信或卸载终止旧epoch并丢弃大缓存；同上下文普通关闭重开不终止；不使用跨target Map。",
+    "public_observation_rule": "getMvpPasteObservation(currentTargetId)匹配则显示，失配则null；清hook缓存不清全局observation，不附加session可用性/permission/outcome过滤。",
+    "counter_domains": {
+      "observation_read_clone": "公共getMvpPasteObservation匹配目标的完整防御快照；capture clone另计。",
+      "diagnostic_serialize": "任何实际遍历完整observation/responseData的JSON序列化；原probe全对象JSON.stringify属于本类，不能改名或改注入点隐藏遍历。",
+      "light_projection_serialize": "只含权限/source摘要/理由/session标量等的小投影序列化；不含完整observation或responseData引用。",
+      "full_output_compose": "将缓存的大JSON片段与本次小投影组合为合法JSON；不重新遍历大payload。JSON.parse结果等于直接公共getter构建后JSON.stringify/parse的投影。",
+      "response_capture_clone": "producer成功接纳response时防御拷贝；不纳入诊断读取节省。",
+      "clipboard_read_clone": "保留原独立计数，不能用大observation缓存规则推断其所有调用均为0。"
+    },
+    "trajectories": [
+      {
+        "id": "S051-C02-T01",
+        "initial": "A的observation=v，稳定hook/session/target=A，cache空，details closed",
+        "steps": [
+          {
+            "event": "open A并drain",
+            "heavy_read_delta": 1,
+            "heavy_serialize_delta": 1,
+            "visible": "当前A/v"
+          },
+          {
+            "event": "1000ms无修订+duplicate无关通知",
+            "heavy_read_delta": 0,
+            "heavy_serialize_delta": 0,
+            "visible": "同A/v"
+          },
+          {
+            "event": "close→open A，仍同epoch/v",
+            "heavy_read_delta": 0,
+            "heavy_serialize_delta": 0,
+            "visible": "同A/v"
+          }
+        ]
+      },
+      {
+        "id": "S051-C02-T02",
+        "initial": "模块只保留A/v；A已展开且缓存",
+        "steps": [
+          {
+            "event": "target A→B",
+            "cache_epoch": "旧A终止，B新epoch",
+            "heavy_read_delta": 0,
+            "heavy_serialize_delta": 0,
+            "visible": "queryObservation=null（public getter目标失配）",
+            "module_observation": "仍A/v"
+          },
+          {
+            "event": "target B→A，原observation未变",
+            "cache_epoch": "B终止，A再开新epoch",
+            "heavy_read_delta": 1,
+            "heavy_serialize_delta": 1,
+            "visible": "A/v仍显示，不能因切换人为清模块观测"
+          }
+        ]
+      },
+      {
+        "id": "S051-C06-T01",
+        "initial": "稳定A/session、A/v已缓存并展开",
+        "steps": [
+          {
+            "event": "permission allow→deny→unknown→allow，逐步drain",
+            "heavy_read_delta_each": 0,
+            "heavy_serialize_delta_each": 0,
+            "light_output": "每步权限与实际copy/pasteReason新鲜；queryObservation仍按getter可见"
+          },
+          {
+            "event": "同A fieldsReady/目录变更、busy true→false，逐步drain",
+            "heavy_read_delta_each": 0,
+            "heavy_serialize_delta_each": 0,
+            "light_output": "当前状态和理由新鲜；不得反向改变业务"
+          },
+          {
+            "event": "无关target receiver通知，小投影不变",
+            "heavy_read_delta": 0,
+            "heavy_serialize_delta": 0,
+            "light_serialize_delta": 0
+          }
+        ]
+      },
+      {
+        "id": "S051-C05-T01",
+        "initial": "稳定A/session、A/v已缓存",
+        "steps": [
+          {
+            "event": "closed时response B赋值成功，version=v+1",
+            "heavy_read_delta": 0,
+            "heavy_serialize_delta": 0,
+            "cache": "失效"
+          },
+          {
+            "event": "reopen A并drain",
+            "heavy_read_delta": 1,
+            "heavy_serialize_delta": 1,
+            "visible": "response B/当前version"
+          }
+        ]
+      }
+    ]
+  },
+  "identity_contract": {
+    "required_default_cache_and_store": {
+      "uid": "user-a",
+      "oid": "org-a",
+      "token": "synthetic-session",
+      "time": 1
+    },
+    "normalization": [
+      "Boolean(proxyInfo?.proxy)",
+      "proxyInfo?.proxyOid ?? null",
+      "proxyInfo?.proxySecret ?? null"
+    ],
+    "raw_encoding": "proxy_present=false表示整个值undefined；未列字段表示missing；own_undefined_keys指定存在但值undefined的键；null为实际null。全部凭据均合成。",
+    "default_initial": "除行内initial_tuple外，已建立与本行相等有效规范化tuple及clip/observation；拒绝行从false/null/null有效旧会话开始。",
+    "cases": [
+      {
+        "id": "S051-C04-I01",
+        "cache_proxy_present": true,
+        "cache_proxy": {
+          "proxy": false,
+          "proxyOid": null,
+          "proxySecret": null
+        },
+        "store_proxy_present": false,
+        "normalized_cache": [
+          false,
+          null,
+          null
+        ],
+        "normalized_store": [
+          false,
+          null,
+          null
+        ],
+        "expected": "allow_preserve_existing_session_clip_observation_token"
+      },
+      {
+        "id": "S051-C04-I02",
+        "cache_proxy_present": true,
+        "cache_proxy": {},
+        "store_proxy_present": true,
+        "store_proxy": {
+          "proxy": false
+        },
+        "store_own_undefined_keys": [
+          "proxyOid",
+          "proxySecret"
+        ],
+        "normalized_cache": [
+          false,
+          null,
+          null
+        ],
+        "normalized_store": [
+          false,
+          null,
+          null
+        ],
+        "expected": "allow_preserve_existing_session_clip_observation_token"
+      },
+      {
+        "id": "S051-C04-I03",
+        "cache_proxy_present": false,
+        "store_proxy_present": true,
+        "store_proxy": {},
+        "normalized_cache": [
+          false,
+          null,
+          null
+        ],
+        "normalized_store": [
+          false,
+          null,
+          null
+        ],
+        "expected": "allow_preserve_existing_session_clip_observation_token"
+      },
+      {
+        "id": "S051-C04-I04",
+        "cache_proxy_present": true,
+        "cache_proxy": {
+          "proxy": false,
+          "proxyOid": "proxy-org-a",
+          "proxySecret": "synthetic-proxy-a"
+        },
+        "store_proxy_present": true,
+        "store_proxy": {
+          "proxy": false,
+          "proxyOid": "proxy-org-a",
+          "proxySecret": "synthetic-proxy-a"
+        },
+        "normalized_cache": [
+          false,
+          "proxy-org-a",
+          "synthetic-proxy-a"
+        ],
+        "normalized_store": [
+          false,
+          "proxy-org-a",
+          "synthetic-proxy-a"
+        ],
+        "initial_tuple": "同本行三元组已建立",
+        "expected": "allow_preserve_existing_session_clip_observation_token"
+      },
+      {
+        "id": "S051-C04-I05",
+        "cache_proxy_present": true,
+        "cache_proxy": {
+          "proxy": false,
+          "proxyOid": "proxy-org-a",
+          "proxySecret": "synthetic-proxy-a"
+        },
+        "store_proxy_present": true,
+        "store_proxy": {
+          "proxy": false,
+          "proxyOid": null,
+          "proxySecret": null
+        },
+        "normalized_cache": [
+          false,
+          "proxy-org-a",
+          "synthetic-proxy-a"
+        ],
+        "normalized_store": [
+          false,
+          null,
+          null
+        ],
+        "expected": "readIdentity_null_old_clip_observation_invalidated_token_changed"
+      },
+      {
+        "id": "S051-C04-I06",
+        "cache_proxy_present": true,
+        "cache_proxy": {
+          "proxy": true,
+          "proxyOid": "proxy-org-a",
+          "proxySecret": "synthetic-proxy-a"
+        },
+        "store_proxy_present": true,
+        "store_proxy": {
+          "proxy": true,
+          "proxyOid": "proxy-org-b",
+          "proxySecret": "synthetic-proxy-a"
+        },
+        "normalized_cache": [
+          true,
+          "proxy-org-a",
+          "synthetic-proxy-a"
+        ],
+        "normalized_store": [
+          true,
+          "proxy-org-b",
+          "synthetic-proxy-a"
+        ],
+        "expected": "readIdentity_null_old_clip_observation_invalidated_token_changed"
+      },
+      {
+        "id": "S051-C04-I07",
+        "cache_proxy_present": true,
+        "cache_proxy": {
+          "proxy": true,
+          "proxyOid": "proxy-org-a",
+          "proxySecret": "synthetic-proxy-b"
+        },
+        "store_proxy_present": true,
+        "store_proxy": {
+          "proxy": true,
+          "proxyOid": "proxy-org-a",
+          "proxySecret": "synthetic-proxy-a"
+        },
+        "normalized_cache": [
+          true,
+          "proxy-org-a",
+          "synthetic-proxy-b"
+        ],
+        "normalized_store": [
+          true,
+          "proxy-org-a",
+          "synthetic-proxy-a"
+        ],
+        "expected": "readIdentity_null_old_clip_observation_invalidated_token_changed"
+      },
+      {
+        "id": "S051-C04-I08",
+        "cache_proxy_present": true,
+        "cache_proxy": {
+          "proxy": true,
+          "proxyOid": "proxy-org-a",
+          "proxySecret": "synthetic-proxy-a"
+        },
+        "store_proxy_present": true,
+        "store_proxy": {
+          "proxy": true,
+          "proxyOid": "proxy-org-a",
+          "proxySecret": "synthetic-proxy-a"
+        },
+        "normalized_cache": [
+          true,
+          "proxy-org-a",
+          "synthetic-proxy-a"
+        ],
+        "normalized_store": [
+          true,
+          "proxy-org-a",
+          "synthetic-proxy-a"
+        ],
+        "initial_tuple": "false/null/null",
+        "expected": "readIdentity_valid_new_tuple_but_sync_invalidates_old_clip_observation_and_changes_token_then_establishes_new_session"
+      },
+      {
+        "id": "S051-C04-REQ-uid",
+        "cache_required": {
+          "oid": "org-a",
+          "token": "synthetic-session",
+          "time": 1
+        },
+        "store_required": {
+          "uid": "user-a",
+          "oid": "org-a",
+          "token": "synthetic-session",
+          "time": 1
+        },
+        "cache_proxy_present": false,
+        "store_proxy_present": false,
+        "expected": "readIdentity_null_old_clip_observation_invalidated_token_changed"
+      },
+      {
+        "id": "S051-C04-REQ-oid",
+        "cache_required": {
+          "uid": "user-a",
+          "token": "synthetic-session",
+          "time": 1
+        },
+        "store_required": {
+          "uid": "user-a",
+          "oid": "org-a",
+          "token": "synthetic-session",
+          "time": 1
+        },
+        "cache_proxy_present": false,
+        "store_proxy_present": false,
+        "expected": "readIdentity_null_old_clip_observation_invalidated_token_changed"
+      },
+      {
+        "id": "S051-C04-REQ-token",
+        "cache_required": {
+          "uid": "user-a",
+          "oid": "org-a",
+          "time": 1
+        },
+        "store_required": {
+          "uid": "user-a",
+          "oid": "org-a",
+          "token": "synthetic-session",
+          "time": 1
+        },
+        "cache_proxy_present": false,
+        "store_proxy_present": false,
+        "expected": "readIdentity_null_old_clip_observation_invalidated_token_changed"
+      },
+      {
+        "id": "S051-C04-REQ-time",
+        "cache_required": {
+          "uid": "user-a",
+          "oid": "org-a",
+          "token": "synthetic-session"
+        },
+        "store_required": {
+          "uid": "user-a",
+          "oid": "org-a",
+          "token": "synthetic-session",
+          "time": 1
+        },
+        "cache_proxy_present": false,
+        "store_proxy_present": false,
+        "expected": "readIdentity_null_old_clip_observation_invalidated_token_changed"
+      },
+      {
+        "id": "S051-C04-REQ-time-zero",
+        "cache_required": {
+          "uid": "user-a",
+          "oid": "org-a",
+          "token": "synthetic-session",
+          "time": 0
+        },
+        "store_required": {
+          "uid": "user-a",
+          "oid": "org-a",
+          "token": "synthetic-session",
+          "time": 0
+        },
+        "expected": "readIdentity_null_even_both_equal_because_required_truthy"
+      },
+      {
+        "id": "S051-C04-REQ-time-strict-type",
+        "cache_required": {
+          "uid": "user-a",
+          "oid": "org-a",
+          "token": "synthetic-session",
+          "time": "1"
+        },
+        "store_required": {
+          "uid": "user-a",
+          "oid": "org-a",
+          "token": "synthetic-session",
+          "time": 1
+        },
+        "expected": "readIdentity_null_strict_inequality"
+      }
+    ],
+    "trigger_observation": "cache单侧输入用下一<=250ms轮询；Store/资源/route/editMode用同步watch；copy/paste/isCurrent主动sync；等价输入的同步watch可以触发但不得改变session token。"
+  },
+  "observation_transition_contract": {
+    "version_domain": "模块内部非负整数、全生命周期单调；每次产生可读观测字段内容/对象引用变更的操作恰+1，不每字段+1；有效response clone每次新引用赋值算一次，无deepEqual。",
+    "ordering": [
+      "按原enabled/token/pending guard接纳或拒绝",
+      "沿原顺序写公开字段（query plan及计数在request投影前）",
+      "在成功或异常finally中根据实际已写变化决定version增量",
+      "有变化先提交version，再进行一次既有subscriber快照通知",
+      "通知listener读取到该次版本或同步重入后的更新版本；hook收到通知同步增加reactive invalidation signal",
+      "Vue nextTick与已有drain helper排空后，open读取最新合法投影；closed只标缓存失效，不读大getter/序列化"
+    ],
+    "reactivity": "metadata仅标量并不自动响应式；必须复用既有clipboard/observation订阅使hook reactive ref变化，不能等待clock或下一无关通知。拒绝/no-write无通知。hook cache实际key比较后无关通知不重算大内容。",
+    "rows": [
+      {
+        "id": "S051-C05-U01",
+        "initial": "无观测",
+        "event": "begin(A,1)",
+        "public_after": {
+          "targetId": "A",
+          "operationId": 1,
+          "logicalGetDataCalls": 0,
+          "queryPlan": "not-dispatched",
+          "request": null,
+          "responseData": null,
+          "outcome": "pending",
+          "reason": null
+        },
+        "version_delta": 1,
+        "notification_rounds": 1,
+        "token": "新token返回",
+        "open_after_drain": "新pending",
+        "closed": "仅失效"
+      },
+      {
+        "id": "S051-C05-U02",
+        "initial": "A/1 pending，token=t，version=v",
+        "event": "begin(A,1,true)",
+        "public_after": "逐字段不变",
+        "version_delta": 0,
+        "notification_rounds": 0,
+        "token": "原t",
+        "open_after_drain": "cache复用"
+      },
+      {
+        "id": "S051-C05-U03",
+        "initial": "A/1 pending，token=t",
+        "event": "begin(A,1,false)或目标不同/已settled后begin",
+        "public_after": "重置为新pending，计数0/request=null/response=null",
+        "version_delta": 1,
+        "notification_rounds": 1,
+        "token": "新token替换t"
+      },
+      {
+        "id": "S051-C05-U04",
+        "initial": "A/1 pending，count=0，request=null，plan=not-dispatched",
+        "event": "有效t observeQuery(queried,可读request)",
+        "public_after": "count=1/plan=queried/request为选定字段防御副本；其它不变",
+        "version_delta": 1,
+        "notification_rounds": 1,
+        "open_after_drain": "count1和当前request",
+        "closed": "仅失效"
+      },
+      {
+        "id": "S051-C05-U05",
+        "initial": "A/1 pending，count=0，request=null，plan=not-dispatched",
+        "event": "有效t observeQuery(queried,{get id(){throw Error}})",
+        "public_after": "count=1/plan=queried/request仍null/response仍null/outcome=pending/reason=null；不回滚count或plan",
+        "current_source_observed_notifications": 0,
+        "version_delta": 1,
+        "notification_rounds": 1,
+        "open_after_drain": "同次任务排空后count1/queried/request=null可见",
+        "closed": "仅失效，重开时显示该部分状态",
+        "caller": "不抛异常，不改变业务query/prepare/publish结果"
+      },
+      {
+        "id": "S051-C05-U06",
+        "initial": "A pending，已有response A，version=v",
+        "event": "有效t response clone在赋值前因嵌套getter抛错",
+        "public_after": "response仍A；count/plan/request/outcome/reason均不变",
+        "version_delta": 0,
+        "notification_rounds": 0,
+        "open_after_drain": "继续合法复用A/v；不是显示失败响应",
+        "closed": "既有A/v缓存仍可复用",
+        "caller": "不抛异常，不改变业务结果"
+      },
+      {
+        "id": "S051-C05-U07",
+        "initial": "A pending，response A",
+        "event": "有效t response B clone并赋值成功；同operationId",
+        "public_after": "response为独立B，其它不变",
+        "version_delta": 1,
+        "notification_rounds": 1,
+        "open_after_drain": "B；不得命中operationId旧A",
+        "closed": "仅失效"
+      },
+      {
+        "id": "S051-C05-U08",
+        "initial": "A pending；首订阅者抛错，后含hook和健康listener",
+        "event": "有效query/response/settle任一有写mutation",
+        "public_after": "保留该mutation全部已写字段",
+        "version_delta": 1,
+        "notification_rounds": 1,
+        "healthy_listener": "仍被调用且读到已推进version（同步重入时可更高）",
+        "open_after_drain": "当前字段新鲜，不等待下个250ms",
+        "caller": "不抛异常；reporter再抛也隔离"
+      },
+      {
+        "id": "S051-C05-U09",
+        "initial": "最新token=t、A pending",
+        "event": "旧token或null token observeQuery/response/settle",
+        "public_after": "逐字段不变",
+        "version_delta": 0,
+        "notification_rounds": 0,
+        "open_after_drain": "同cache可复用"
+      },
+      {
+        "id": "S051-C05-U10",
+        "initial": "最新token=t、outcome=success/failure/cancelled",
+        "event": "同t迟到query/response/settle",
+        "public_after": "逐字段不变",
+        "version_delta": 0,
+        "notification_rounds": 0
+      },
+      {
+        "id": "S051-C05-U11",
+        "initial": "A pending",
+        "event": "settle(t,{ok:false,reason:paste_cancelled})",
+        "public_after": "outcome=cancelled/reason=paste_cancelled；已有request/response/count/plan保留",
+        "version_delta": 1,
+        "notification_rounds": 1,
+        "open_after_drain": "当前cancelled/reason"
+      },
+      {
+        "id": "S051-C05-U12",
+        "initial": "A pending",
+        "event": "settle success 或 failure(reason=controlled)",
+        "public_after": "success/null 或 failure/controlled；已有request/response/count/plan保留",
+        "version_delta": 1,
+        "notification_rounds": 1
+      },
+      {
+        "id": "S051-C05-U13",
+        "initial": "任意现态",
+        "event": "实际调用invalidateMvpFilterSession",
+        "public_after": "observation=null，clip=null，token=null，identity/resource=null；identityEpoch/editSessionId按原各+1",
+        "version_delta": 1,
+        "notification_rounds": 1,
+        "notification_channel": "原clipboard notify",
+        "open_after_drain": "当前target公共getter为null；cache清空"
+      },
+      {
+        "id": "S051-C05-U14",
+        "initial": "无identity/resource/clip的已失效会话",
+        "event": "sync再次收到无效身份且未调用invalidate",
+        "public_after": "不变",
+        "version_delta": 0,
+        "notification_rounds": 0
+      }
+    ],
+    "no_write_definition": "guard拒绝/reusePending/失败response clone且赋值未发生=无写；query queried必先count+1，因此即使后续投影失败也有写。static-picture投影失败时只有plan实际变更才+1/notify；原plan已为static-picture且无其它写则0/0。"
+  },
+  "metadata_failure_policy": [
+    {
+      "id": "S051-C08-M01",
+      "metadata": "结构有效，observationTargetId=null（确知无记录）",
+      "cache": "终止旧heavy片段，缓存当前null投影",
+      "visible": "queryObservation=null；其余按当前真实状态",
+      "business": "不改业务或公共getter"
+    },
+    {
+      "id": "S051-C08-M02",
+      "metadata": "结构有效，observationTargetId与当前target不等",
+      "cache": "当前target不复用旧目标片段",
+      "visible": "queryObservation=null，与公共getter匹配规则一致；模块观测不删除"
+    },
+    {
+      "id": "S051-C08-M03",
+      "metadata": "结构有效但clipboard expired或sessionAvailable=false",
+      "cache": "按session/clip变化失效；不附加观测过滤",
+      "visible": "理由按原guard；若当前公共observation getter匹配则仍显示（可能是身份拒绝产生的failure观测）"
+    },
+    {
+      "id": "S051-C08-M04",
+      "metadata": "返回null/undefined、结构非法、version非法或读取抛错",
+      "cache": "立即丢heavy/light旧cache，不准复用上一成功版本；本次不可缓存",
+      "visible": "open或显式read用现有安全public getters重新构建无缓存当前JSON；公共getter自身返回null则如实null；重建/序列化再失败则返回空串而非旧JSON",
+      "signal": "不在computed内部自触发循环；下一真实notify/view/field/permission/toggle或显式retry再尝试",
+      "business": "异常不逃逸，不改变copy/paste/status/prepare/query/publish/settle结果"
+    },
+    {
+      "id": "S051-C08-M05",
+      "metadata": "读payload前后metadata或context不同（含通知同步重入）",
+      "cache": "丢弃候选，不缓存旧payload；允许最多一次重新采样，仍不稳定则空串且cache空",
+      "visible": "不提交已知版本失配的旧JSON",
+      "business": "不循环重试或延长业务链"
+    },
+    {
+      "id": "S051-C08-M06",
+      "metadata": "下一实际信号后读取恢复为稳定有效",
+      "cache": "按新epoch首次重建，之后正常复用",
+      "visible": "当前合法JSON；不保留之前失败或旧目标文本"
+    }
+  ],
+  "counter_control_plan": {
+    "owner": "后续维护Builder/独立Validation；本轮不实现完整未来GREEN",
+    "positive_controls": [
+      {
+        "counter": "observation_read_clone",
+        "input": "当前target匹配观测，独立显式public getter两次",
+        "expected": 2
+      },
+      {
+        "counter": "response_capture_clone",
+        "input": "一次可读响应被接纳且clone成功赋值",
+        "expected": 1
+      },
+      {
+        "counter": "diagnostic_serialize",
+        "input": "稳定空cache、显式读取已匹配大响应诊断一次（沿实际hook）",
+        "expected": 1
+      }
+    ],
+    "negative_controls": "分别仅断开一个counter的注入语句；对应独立正控必须失败，classification=execution_failure、execution_ok=false、不得有business_red。锚点丢失/import/平台缺方法同类。",
+    "fingerprint_requirement": "原源码业务RED必须逐字等于FOLDED_DIAGNOSTIC_RECLONED_AND_SERIALIZED_WITHOUT_REVISION；fingerprint=null或别值即execution_failure，即使exit1/expected_red_count=1也拒绝。GREEN要求相同C01输入有效执行且零oracle成立，不要求RED指纹出现。",
+    "input_preservation": "C01全部原字段逐值相等，4096x8/1000ms/fixed fixture SHA和计数分类不改；source adapter每一计数注入与JSON.stringify真实参数/调用路径要绑定。"
+  },
+  "safe_replay": {
+    "entry": "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/design-output-r002/safe-replay-r002.py",
+    "argv": [
+      "python3",
+      "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/design-output-r002/safe-replay-r002.py",
+      "--output",
+      "<新的子目录名>"
+    ],
+    "policy": "仅在design-output-r002新建目录，已有目录fail closed；旧脚本固定SHA只读；副本仅替换root路径定位一行，原source/fixture/计数语义保持；报告写新目录，禁止原地执行r001固定报告脚本。",
+    "observed_run": "baseline-replay-002",
+    "not_full_counter_controls": true
+  },
+  "delta_map": [
+    {
+      "finding": "S051-PR1-B01",
+      "case_ids": [
+        "S051-C02",
+        "S051-C06"
+      ],
+      "sections": [
+        "cache_contract"
+      ],
+      "disposition": "clarification_of_count_domain_and_existing_getter_semantics"
+    },
+    {
+      "finding": "S051-PR1-B02",
+      "case_ids": [
+        "S051-C04"
+      ],
+      "sections": [
+        "identity_contract"
+      ],
+      "disposition": "correct_blanket_proxy_missing_invalidation_without_changing_existing_policy"
+    },
+    {
+      "finding": "S051-PR1-B03",
+      "case_ids": [
+        "S051-C05",
+        "S051-C08"
+      ],
+      "sections": [
+        "observation_transition_contract",
+        "metadata_failure_policy"
+      ],
+      "disposition": "preserve_partial_writes_and_freeze_version_notify_reactivity"
+    },
+    {
+      "finding": "S051-PR1-N01",
+      "case_ids": [
+        "S051-C10"
+      ],
+      "sections": [
+        "safe_replay"
+      ],
+      "disposition": "safe_adapter_observed_without_overwriting_old_evidence"
+    },
+    {
+      "finding": "S051-PR1-N02",
+      "case_ids": [
+        "S051-C10"
+      ],
+      "sections": [
+        "counter_control_plan"
+      ],
+      "disposition": "frozen_maintenance_obligation_not_claimed_implemented"
+    }
+  ]
+}

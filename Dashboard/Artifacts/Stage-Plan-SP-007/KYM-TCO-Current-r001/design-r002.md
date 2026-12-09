@@ -1,0 +1,7 @@
+# 当前建模设计与变化
+
+继承原设计，补正Target来源：原用户source-request.md明确长期方向与持续价值，经独立来源复核支持1个候选Profile、2条原文价值要求。Profile只盘点本Goal贡献子集，不作为原Goal的完成分母。KYM r004与TCO r001为当前入口；其余r001/r002草稿和失败包仅作本次制作历史。原24CR/11QAC/7Sessions保持。
+
+最高Coverage为test_bound，是测试边界归集；历史9能力独立有界姿态与地图静态本地回归分别记录。5项design_only不表示旧产品能力全无，而是本轮问题修复或完整保存重开未获可用证明。无本次业务运行。before/after能力模型及Coverage完全相同，当前新增是历史证据归集而非修复。首次baseline要求全部retained，随后以真实来源投影20CR和5QAC的有界处置；日期都是本次观察日期，不重写历史执行时点。
+
+本地候选包/进度校验通过；external-run两次均因external disposition manifest missing被工具阻断，不能称外部可消费。浏览器file协议被平台拒绝，禁止绕过；保留HTML/Markdown供用户打开，未声称实际交互已验。

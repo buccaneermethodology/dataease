@@ -1,0 +1,174 @@
+{
+  "schema_version": "s049_independent_observer_delta_findings_v1",
+  "verdict": "partial",
+  "production_entry_readiness": "not_ready_for_full_scope",
+  "blocking": [
+    {
+      "id": "S049-OD-F01",
+      "priority": "P1",
+      "blocking": true,
+      "title": "后继代timer的before状态保留可变引用，真实停止仍可判未变化",
+      "source_locations": [
+        "resource-traces.mjs:25",
+        "resource-traces.mjs:70-74"
+      ],
+      "evidence": [
+        "timer-generation-control-r001.json",
+        "timer-generation-control.mjs"
+      ],
+      "confirmed_trace_id": "S049-RESOURCE-G2-OWNED/resize-timer/line/handle-then-unmount",
+      "actual_counterexample": {
+        "timer": "g2ResizeTimer",
+        "before_running": true,
+        "after_destroyed": true,
+        "identity_preserved": true,
+        "reported_unchanged": true,
+        "timer_running_check_emitted": false
+      },
+      "cause": "generationState保存原timer对象。clearTimeout后before对象的_destroyed同步变true，compareGeneration据此跳过running检查。",
+      "scope": "使用同一generationState/compareGeneration的renderer、Thin、wrapper和C2调用方需按实际已创建timer核适用性。当前反例证明指定真实SFC timer，不能把全部调用方均计为已复现。picture专属九项继续单独有效。",
+      "minimum_repair": "在capture时保存不可变running/cleared等原始状态，同时保留身份。增加同timer身份被真实停止的负控，不能仅覆盖整代dispose/replace。"
+    },
+    {
+      "id": "S049-OD-F02",
+      "priority": "P1",
+      "blocking": true,
+      "title": "infinite_recovery_promised的政策收集没有可达见证",
+      "source_locations": [
+        "observation-evidence.mjs:63-88",
+        "observation-evidence.mjs:195-224"
+      ],
+      "evidence": [
+        "helper-controls-r001.json",
+        "independent-controls.mjs",
+        "final-run-audit-r001.json"
+      ],
+      "affected_case_id": "S049-U02",
+      "affected_trace_count": 24,
+      "actual_counterexample": {
+        "control": "24条U02按原ID提供全部expected匹配及完整partial_unknown报告事实，然后调用真实applicability和coverage helper",
+        "result": "五个vendor条件证据均可满足时，infinite_recovery_promised仍被全部强制condition_not_triggered，整体coverage该项始终not_observed"
+      },
+      "cause": "该字段在全部U02被无条件撤去actual且置not_observed，收集器反过来仅接收observed_in_this_sequence且pass的同名见证。当前registry没有其他case提供该字段，因此即使未来生产报告完整也不会激活此项。",
+      "minimum_repair": "按原有限预算政策将该字段映射真实有界尝试/调度或相应有效政策见证，明确适用条件，补达成与违例两种机械控制。保留expected=false及原24身份，不能用固定false或删除整体义务。"
+    },
+    {
+      "id": "S049-OD-F03",
+      "priority": "P1",
+      "blocking": true,
+      "title": "部分实际观察与冻结谓词的字段、角色和入口层级尚未对齐",
+      "source_locations": [
+        "observation-evidence.mjs:252-269",
+        "wrapper-traces.mjs:992",
+        "wrapper-traces.mjs:2113",
+        "resource-traces.mjs:1433-1445",
+        "resource-traces.mjs:1506-1510"
+      ],
+      "evidence": [
+        "predicate-alias-controls-r001.json",
+        "gap-taxonomy-r001.json",
+        "wrapper-level-control-r001.json"
+      ],
+      "confirmed_alias_trace_ids": [
+        "S049-POSITIVE-G2/default",
+        "S049-POSITIVE-L7/default",
+        "S049-POSITIVE-L7PLOT/default",
+        "S049-POSITIVE-S2/default",
+        "S049-POSITIVE-INDICATOR/default",
+        "S049-POSITIVE-RICH-TEXT/default",
+        "S049-POSITIVE-PICTURE-GROUP-STATIC/default",
+        "S049-POSITIVE-PICTURE-GROUP-QUERIED/default",
+        "S049-POST-ADOPT-ERRORS/old-first",
+        "S049-POST-ADOPT-ERRORS/old-middle",
+        "S049-POST-ADOPT-ERRORS/old-last",
+        "S049-POST-ADOPT-ERRORS/chart-data-event",
+        "S049-POST-ADOPT-ERRORS/rich-fields-event",
+        "S049-POST-ADOPT-ERRORS/error-reporter"
+      ],
+      "confirmed_alias_trace_count": 14,
+      "wrapper_entry_scope_trace_ids": [
+        "S049-RESOURCE-WRAPPER/candidate-handle/wrapper-s2/handle-then-unmount",
+        "S049-RESOURCE-WRAPPER/candidate-handle/wrapper-s2/unmount-then-handle",
+        "S049-RESOURCE-WRAPPER/old-handle-first/wrapper-s2/handle-then-unmount",
+        "S049-RESOURCE-WRAPPER/old-handle-first/wrapper-s2/unmount-then-handle",
+        "S049-RESOURCE-WRAPPER/old-handle-middle/wrapper-s2/handle-then-unmount",
+        "S049-RESOURCE-WRAPPER/old-handle-middle/wrapper-s2/unmount-then-handle",
+        "S049-RESOURCE-WRAPPER/old-handle-last/wrapper-s2/handle-then-unmount",
+        "S049-RESOURCE-WRAPPER/old-handle-last/wrapper-s2/unmount-then-handle"
+      ],
+      "wrapper_entry_scope_trace_count": 8,
+      "actual_counterexamples": [
+        {
+          "trace": "S049-POSITIVE-G2/default",
+          "observed_check": "canonical_filter",
+          "original_predicate": "customFilter",
+          "observed_check_status": "pass",
+          "projected_status": "not_observed/test_observer_missing"
+        },
+        {
+          "trace": "S049-POST-ADOPT-ERRORS/old-first",
+          "observed_check": "cleanup_errors_reported_without_sensitive_data",
+          "original_predicate": "cleanup_errors",
+          "finding": "两者没有显式语义映射，其实际check仍在报告中"
+        },
+        {
+          "trace": "S049-RESOURCE-WRAPPER/candidate-handle/wrapper-s2/handle-then-unmount",
+          "observed_delegate_entries": 3,
+          "counted_success_bodies": 2,
+          "actual_original_sdk_destroy_count": 1,
+          "finding": "三次包装delegate进入包含原dispose幂等返回，不能直接当作本地item三次尝试及两次实际释放。真实unhandled rejection违例独立保留。"
+        }
+      ],
+      "mechanical_inventory": {
+        "test_observer_missing_predicates": 358,
+        "test_observer_missing_traces": 116,
+        "meaning": "原标签总量，含未来结构、原跨场景共享表和待完成观察，未等同为358个当前缺陷。完整分轴在gap-taxonomy。"
+      },
+      "minimum_repair": "给已执行check到原谓词建立明确映射。query-adapter、DEV permission和negative-controls的共享表按原variant/条件关联同源实际矩阵，避免把未创建分支标成缺生产功能。wrapper分列delegate entry、原body entry、同资源实际副作用和未来item预算，缺item入口时相应item谓词保持结构未知。未来恢复/type/private-owner义务继续待验。"
+    }
+  ],
+  "original_finding_dispositions": [
+    {
+      "original_id": "S049-FULL-F01",
+      "status": "partially_resolved",
+      "meaning": "固定completion/report/retry值已移除，三态及条件政策分列有效。剩余OD-F02/F03。"
+    },
+    {
+      "original_id": "S049-FULL-F02",
+      "status": "partially_resolved",
+      "meaning": "真实richtext整代dispose/replace负控已拒绝，picture九项保持。timer状态仍有OD-F01。"
+    },
+    {
+      "original_id": "S049-FULL-F03",
+      "status": "partially_resolved",
+      "meaning": "entry边界明确且不再虚称cleanup item未委派。部分计数字段仍混合delegate/item层级，见OD-F03。"
+    },
+    {
+      "original_id": "S049-FULL-F04",
+      "status": "partially_resolved",
+      "meaning": "8lifecycle已真实故障，22timeout精确边界及同源矩阵完整。U01恢复结构/TYPE legacy观察仍有界保留，原共享字段映射见OD-F03。"
+    },
+    {
+      "original_id": "S049-FULL-F05",
+      "status": "resolved_by_independent_delta",
+      "meaning": "旧C2桥原限额完整捕获9568346字节，无ENOBUFS，业务exit1。"
+    },
+    {
+      "original_id": "S049-FULL-N01",
+      "status": "resolved_by_independent_delta",
+      "meaning": "422条actual fingerprint均由真实violations独立重算匹配，与冻结标签分列。"
+    }
+  ],
+  "non_blocking": [
+    {
+      "id": "S049-OD-N01",
+      "title": "最终README仅文案overlay且执行代码完全一致",
+      "meaning": "单trace局部pass可exit0，整体policy仍unknown，声明边界已修。"
+    },
+    {
+      "id": "S049-OD-N02",
+      "title": "缺未来API与当前observer错误分轴",
+      "meaning": "4timer ownership、6阶段类型、恢复/item/report和vendor内部图继续保留原义务，缺席本身不循环阻断已证缺陷修复。TYPE legacy原子义务待真实模板观察，当前不冒充浏览器验证。"
+    }
+  ]
+}

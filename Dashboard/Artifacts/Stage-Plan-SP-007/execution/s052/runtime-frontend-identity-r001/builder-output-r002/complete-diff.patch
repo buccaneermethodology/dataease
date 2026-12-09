@@ -1,0 +1,147 @@
+--- a/core/core-frontend/tests/quality/s052-tooling/frontend-identity/prepare-owned-frontend.mjs
++++ b/core/core-frontend/tests/quality/s052-tooling/frontend-identity/prepare-owned-frontend.mjs
+@@ -4,10 +4,10 @@
+ import { fileURLToPath } from 'node:url'
+ 
+ export const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../../..')
+-const plan = join(repo, 'Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-frontend-identity-plan-r001')
+-const designPath = join(plan, 'resolved-r003/completion-contract.json')
+-const designSha = '83bdb82c7c242ea77b3c4fe610b7ede8b6ef5e1dae56bf9099f71abce8bbf1ff'
+-const manifestSha = '13fb1759864967dea766d0a5f0ed2f684361899f80ff4d6096eb1733cceba51d'
++const plan = join(repo, 'Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-frontend-recovery-plan-r002')
++const designPath = join(plan, 'resolved-r002/completion-contract.json')
++const designSha = 'b3d6898849e9e1b29b17f08f1404a0973d4eae8fadcd19bc51237c2267ec64a5'
++const manifestSha = '8538737517491904d503650ea201adcbf970d5871755fd04b4658224d3750742'
+ const recoveryPath = join(repo, 'Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-private-recovery-r002/completion-contract.json')
+ const recoverySha = '2f1ab2f23a528ce2e9867d4ec8693f8ad8524cb44955f7f51e45af1ae202f924'
+ const sha = bytes => createHash('sha256').update(bytes).digest('hex')
+@@ -39,11 +39,23 @@
+   if (sha(bytes) !== ref.sha256 || (ref.bytes !== undefined && bytes.length !== ref.bytes)) fail('SOURCE_OR_TOOL_DRIFT')
+ }
+ 
++// 冻结common.ts原8项；仍由原Vite mergeConfig追加139项，不在此解析依赖。
++export function expectedOptimizerIncludes(contract) {
++  const optimizer = contract.vite_configuration.generated_wrapper.config.optimizeDeps
++  if (optimizer?.noDiscovery !== true || !Array.isArray(optimizer.include) || optimizer.include.length !== 139 || optimizer.include.some(item => typeof item !== 'string' || !item)) fail('OPTIMIZER_POLICY_INVALID')
++  return ['vue', 'vue-router', 'vue-types', 'element-plus-secondary/es/components/**/style/css', 'element-plus-secondary/es/locale/lang/zh-cn', 'element-plus-secondary/es/locale/lang/en', '@vueuse/core', 'axios', ...optimizer.include]
++}
++
+ export function loadDesign() {
+   const contract = hashedJson(designPath, designSha)
+   const manifestPath = refPath(contract.input_manifest_ref)
+   if (contract.input_manifest_ref.sha256 !== manifestSha) fail('MANIFEST_BINDING_INVALID')
+   const manifest = hashedJson(manifestPath, manifestSha)
++  const recovery = manifest.optimizer_recovery
++  const includes = expectedOptimizerIncludes(contract)
++  if (recovery?.count !== 139 || !Array.isArray(recovery.observed_ids) || new Set(recovery.observed_ids).size !== 139 || canonical(includes.slice(8)) !== canonical(recovery.observed_ids)) fail('OPTIMIZER_MANIFEST_MISMATCH')
++  const metadata = hashedJson(refPath(recovery.metadata_ref), recovery.metadata_ref.sha256)
++  if (!metadata.optimized || typeof metadata.optimized !== 'object' || Array.isArray(metadata.optimized) || canonical(Object.keys(metadata.optimized).sort()) !== canonical(recovery.observed_ids)) fail('OPTIMIZER_METADATA_MISMATCH')
+   return { contract, manifest, manifestPath }
+ }
+ 
+--- a/core/core-frontend/tests/quality/s052-tooling/frontend-identity/identity.spec.mjs
++++ b/core/core-frontend/tests/quality/s052-tooling/frontend-identity/identity.spec.mjs
+@@ -2,10 +2,19 @@
+ import { randomBytes } from 'node:crypto'
+ import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
+ import { join } from 'node:path'
+-import { loadRuntime, verifyInputs, verifyPrepared, verifyRuntimeEnvironment, writePrivateOnce } from './prepare-owned-frontend.mjs'
++import { loadRuntime, verifyInputs, verifyPrepared, verifyRuntimeEnvironment, writePrivateOnce, expectedOptimizerIncludes } from './prepare-owned-frontend.mjs'
+ 
+ const safeError = fingerprint => new Error(`S052_FI_${fingerprint}`)
+ const requireTrue = (value, fingerprint) => { if (value !== true) throw safeError(fingerprint) }
++
++// 仅分类公开Playwright前缀/已知name；不输出原文、动态name或其它异常字段。
++function classifyPrimaryFailure(error) {
++  const message = typeof error === 'string' ? error : typeof error?.message === 'string' ? error.message : ''
++  if (['page.evaluate: Execution context was destroyed', 'Execution context was destroyed'].some(prefix => message.startsWith(prefix))) return 'execution_context_replaced'
++  if (['page.evaluate: Target page, context or browser has been closed', 'page.goto: Target page, context or browser has been closed', 'browserContext.newPage: Target page, context or browser has been closed', 'Target page, context or browser has been closed'].some(prefix => message.startsWith(prefix))) return 'page_or_context_closed'
++  if (error?.name === 'TimeoutError') return 'playwright_timeout'
++  return 'unclassified'
++}
+ 
+ function privateRegular(path) {
+   const stat = lstatSync(path)
+@@ -75,7 +84,9 @@
+   requireTrue(actual.server.host === '127.0.0.1' && actual.server.port === 18348 && actual.server.strictPort === true, 'RESOLVED_SERVER_BINDING')
+   const backend = `http://127.0.0.1:${contract.vite_configuration.ports.backend}`
+   for (const prefix of ['/api', '/api/f']) requireTrue(actual.server.proxy?.[prefix]?.target === backend, 'RESOLVED_PROXY_TARGET')
+-  return { root: actual.root, cacheDir: actual.cacheDir, envDir: actual.envDir, mode: actual.mode, fs: { strict: true, allow: actualAllowed, defaultDenyPreserved: true }, port: actual.server.port, bothProxyTargetsOwned: true }
++  const expectedIncludes = expectedOptimizerIncludes(contract)
++  requireTrue(actual.optimizeDeps?.noDiscovery === true && JSON.stringify(actual.optimizeDeps.include) === JSON.stringify(expectedIncludes), 'RESOLVED_OPTIMIZER_POLICY')
++  return { root: actual.root, cacheDir: actual.cacheDir, envDir: actual.envDir, mode: actual.mode, fs: { strict: true, allow: actualAllowed, defaultDenyPreserved: true }, port: actual.server.port, bothProxyTargetsOwned: true, optimizeDeps: { noDiscovery: true, includeCount: actual.optimizeDeps.include.length, uniqueIncludeCount: new Set(actual.optimizeDeps.include).size, reviewedOverlayCount: 139, matchesReviewedMerge: true } }
+ }
+ 
+ const test = base.extend({
+@@ -269,7 +280,7 @@
+   let primaryError = null
+   const cleanupErrors = []
+   let stage = 'new_context'
+-  const result = { schema_version: 's052_frontend_identity_case_observation_v1', caseId, sourceScope: 'identity API setup only; no CSV/chart/business save implemented', actualResult: 'not_ready', primaryFailureStage: null, cleanupFailureCount: 0, JavaRawExit: 'Unknown', identityIsRealPermissionsProof: false }
++  const result = { schema_version: 's052_frontend_identity_case_observation_v1', caseId, sourceScope: 'identity API setup only; no CSV/chart/business save implemented', actualResult: 'not_ready', primaryFailureStage: null, primaryFailureKind: null, cleanupFailureCount: 0, JavaRawExit: 'Unknown', identityIsRealPermissionsProof: false }
+   try {
+     const first = await guardedContext(browser, contract, network)
+     contexts.push(first.context)
+@@ -311,8 +322,9 @@
+     stage = 'network_boundary'
+     assertNetwork(network)
+     result.actualResult = 'observed_pass_bounded_case_candidate'
+-  } catch {
++  } catch (error) {
+     result.primaryFailureStage = stage
++    result.primaryFailureKind = classifyPrimaryFailure(error)
+     primaryError = safeError(`${caseId}_FAILED_AT_${stage.toUpperCase()}`)
+   } finally {
+     for (const context of contexts.reverse()) {
+--- a/core/core-frontend/tests/quality/s052-tooling/frontend-identity/README.md
++++ b/core/core-frontend/tests/quality/s052-tooling/frontend-identity/README.md
+@@ -1,18 +1,20 @@
+ # 当前源码私有前端与真实身份 setup
+ 
+-本目录是 S052 的四源码候选。当前只完成静态自核；私有树准备、链接、Java/Vite/Chrome、FI01/FI02、storageState 消费与实际清理都 **not_run**。原 24CR/11QAC/7Sessions、20/24、三个业务 oracle 和所有延期保持；本片不创建 CSV、数据集、图表或画布，不关闭 CR22/S052/Goal。
++本目录是 S052 当前 R2 的四源码候选。R2 当前只完成 source-only 修改和静态自核；新 run-r002 私有树准备、链接、Java/Vite/Chrome、FI01/FI02、storageState 消费与实际清理均 **not_run**。原 24CR/11QAC/7Sessions、20/24、三个业务 oracle 和所有延期保持；本片不创建 CSV、数据集、图表或画布，不关闭 CR22/S052/Goal。
+ 
+-固定输入是 `runtime-frontend-identity-plan-r001/resolved-r003` 四件与原 Reviewer 第2轮独立报告。代码中的路径/SHA 是已审输入绑定，不是任意命令、来源或用户配置接口。实际执行前由 root 冻结当前四源、每一步输入/输出、端口与对应 execution request/admission。本轮 source-only 准入不允许以下准备或运行。
++固定输入是 `runtime-frontend-recovery-plan-r002/resolved-r002` 的当前已审 contract/manifest（SHA 分别以 b3d689、853873 开头）及其独立第2轮预审。所有活动 dependency/cache/envDir 路径均指新 R2；旧 R1 metadata 只作冻结候选输入。代码中的路径/SHA 是已审输入绑定，不是任意命令、来源或用户配置接口。实际执行前由 root 冻结当前四源、每一步输入/输出、端口与对应 execution request/admission。本轮 source-only 准入不允许以下准备或运行。
++
++R1 已真实执行并获独立 partial 证据验收：后端三 API 与 Vite 公开生命周期前置成立，FI01 在 real_module_login 失败（登录 POST0），FI02 skipped。esbuild optional extensions glob 扫描错误及四次 reload 已观察；原浏览器异常已丢失，不能断言它的具体类别或直接因果。旧 run-r001、源码快照、raw、DB 和 cache 全保留，详见[原独立实际报告](../../../../../../Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-frontend-identity-r001/runtime-validation-r001/review.md)。本轮不改写 R1 原因或将其升级为身份通过。
+ 
+ ## 显式入口与未来顺序
+ 
+-`prepare-owned-frontend.mjs` 普通 import 无动作；`--check-inputs` 只读核2411源、137直接metadata、1127包入口/46scope、关键工具与已审来源，不创建 phase。`--prepare` 是有副作用的独立入口，未来必须先验相应准入；它拒绝已有 phase，不自动重试或清旧目录。
++`prepare-owned-frontend.mjs` 普通 import 无动作；`--check-inputs` 只读核2411源、137直接metadata、1127包入口/46scope、关键工具与已审来源，以及 optimizer139 与冻结 R1 metadata、manifest、typed overlay 的精确关系，不创建 phase。`--prepare` 是有副作用的独立入口，未来必须先验相应准入；它拒绝已有 phase，不自动重试或清旧目录。
+ 
+ 未来一次准备只会：
+ 
+ 1. 按冻结普通文件白名单复制当前前端到任务 frontend，保留 dev 原件和精确2target＋1port差异/派生摘要；不复制真实env、用户rc、旧日志或根generated d.ts。
+ 2. 创建真实私有 node_modules/scope 目录，逐1127包链接既有依赖；不链接整个根/scope或共享隐藏cache/.bin，不复制全依赖、不安装。私有 .vite-temp/.cache 为真实目录。
+-3. 生成 `.mts` 薄 wrapper，复用 common/dev/pages、默认bundle及成熟插件；精确替换唯一 stylelint 的 cacheLocation/fix:false，保留 AutoImport 默认cache=false。d.ts、optimizer/lint缓存定向私有。
++3. 生成 `.mts` 薄 wrapper，复用 common/dev/pages、默认bundle及成熟插件；精确替换唯一 stylelint 的 cacheLocation/fix:false，保留 AutoImport 默认cache=false。私有 typed overlay 加 `optimizeDeps.noDiscovery=true` 和139个已观察候选ID，Vite 原生 mergeConfig 保留 common8 并追加，实际 resolved config 必须精确147项/140个不同字面项。原 G2 optimizer 插件保留，不新建 resolver、loader 或空 extensions。d.ts、optimizer/lint缓存定向私有。
+ 4. 生成非秘密 backend policy/binding 和 frontend binding；仅 reroot 当前路径字段，不改历史证据引用。**不创建 backend 根、配置、数据库或凭据**。输出仅这些非秘密 binding 的路径/SHA。
+ 
+ 随后 root 应另行按 backend binding 的实际路径/SHA 调用现有 `private-runtime/prepare-owned-config.mjs`，仍须匹配准入。该维护模块负责新空 backend 的随机凭据与双配置，不能复制旧 cold run 或重启旧实例。
+@@ -23,7 +25,7 @@
+ 
+ ## 实际观察与秘密边界
+ 
+-fixture 先重新观察新后端 model/userinfo/engine，并扫描当前完整启动日志窗口，再起 Vite。listen 只是TCP就绪，还需真实模块/bootstrap/auth断言。resolved config 仅记录必要root/cache/envDir/fs/ports布尔，不转储环境或请求。
++fixture 先重新观察新后端 model/userinfo/engine，并扫描当前完整启动日志窗口，再起 Vite。listen 只是TCP就绪，还需真实模块/bootstrap/auth断言。resolved config 仅记录必要root/cache/envDir/fs/ports布尔及 noDiscovery/include 数量与一致性，不转储环境、完整配置或请求。139只是失败 R1 观察到的候选，不能证明覆盖两条身份路径全部 CJS/懒加载闭包；R2 仍可能 not_ready。
+ 
+ FI01 在正常 `/#/401` 技术页面执行真实bootstrap；通过实际 encryption/login/useCache 模块做 API setup，使用新任务凭据在浏览器内存中加密/登录，仅写正常 token/exp/time cache。标准 storageState 存任务0600私有文件，关闭首context；新context正常bootstrap后只读核真实uid/oid和cache/Store token/time/exp一致，exp=0合法。不写Pinia伪身份、不手造JWT/AES/RSA/cache格式。
+ 
+@@ -33,11 +35,13 @@
+ 
+ 源码范围声明与实际计数字段分开。启动日志ERROR Gate是在任何auth负例前的完整当前窗口；真实错误口令的DEException本来会记ERROR，不能用“全程ERROR0”否定合法负例。最终完整stdout/log EOF和所有初始化指纹仍须由运行collector/独立Validation核，当前fixture不冒充最终EOF验收。
+ 
+-主错误和cleanup错误分别保留，双错使用AggregateError固定fingerprint。Vite.close内部allSettled可能吸收子关闭错误；close返回和公开自有httpServer.listening=false只支持有限观察，不证明全部资源/子孙/进程组/全IO。createServer未返回handle就失败时无handle可close；标准worker终止仅是有限保底，Unknown保留。1 worker、0 retry、repeat1、maxFailures1，不在失败后用另一个worker复用同一根续跑。
++主错误和cleanup错误分别保留，双错使用AggregateError固定fingerprint。case 的新增 `primaryFailureKind` 仅取 `execution_context_replaced`、`page_or_context_closed`、`playwright_timeout`、`unclassified` 或无主错误时的 null；分类只用固定公开 Playwright 前缀或已知 TimeoutError name，不保存原异常文本、动态name或秘密。分类不改原catch失败和所有auth/cache/HTTP/零网络失败判据，也不能补写 R1 未记录的异常。
++
++Vite.close内部allSettled可能吸收子关闭错误；close返回和公开自有httpServer.listening=false只支持有限观察，不证明全部资源/子孙/进程组/全IO。createServer未返回handle就失败时无handle可close；标准worker终止仅是有限保底，Unknown保留。1 worker、0 retry、repeat1、maxFailures1，不在失败后用另一个worker复用同一根续跑。
+ 
+ ## Java 薄见证的最小接线点
+ 
+-当前源码直接使用已审的单Java `webServer.command`，**Java raw exit/code/signal 为Unknown**。没有占位import、mock reporter或假Gate通过。另一lane的真实observer/reporter/config尚须完成其独立源码/运行交付。
++当前源码直接使用已审的单Java `webServer.command`，**本FI caller的Java raw exit/code/signal仍为Unknown**。没有占位import、mock reporter或假Gate通过。另一lane已完成独立单Java caller四条真实轨迹的有界验证；它不自动证明本FI接线兼容或替代本运行的raw证据。
+ 
+ 后续若接线，root应绑定那份实际接口/源SHA、同run collector与每case合同/准入，仅在本配置的唯一 `webServer.command` 和 reporter顺序处接入已审Java observer/Gate；保持API/环境Gate、Vite worker、FI01/FI02和秘密边界。不能按未来文件名猜import或把single owner当终态已验，不能开放任意helper/argv来绕开固定输入。该集成必须另有实际完整diff和独立验证，本source候选不代签。
+ 

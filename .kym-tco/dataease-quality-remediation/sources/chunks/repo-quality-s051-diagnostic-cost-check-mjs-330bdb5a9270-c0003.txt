@@ -1,0 +1,126 @@
+      assert.equal(row.behavior_verdict, 'pass', trace.id + ':' + JSON.stringify(row.violations))
+    }
+    report.s049_affected_results = actual
+    record('S051-C11', {
+      selected: actual.length,
+      original_denominator: 733,
+      trace_ids: actual.map(row => row.id),
+      scope: '通知全族/8种positive路径/生命周期/prepare-query/发布后错误；非完整733'
+    })
+    const inventory = JSON.parse(
+      await readFile(path.join(root, 'core/core-frontend/tests/quality/inventory-r001.json'))
+    )
+    const old = selectCurrentEntries(inventory, 's050-v1'),
+      now = selectCurrentEntries(inventory, 's051-v1')
+    assert.equal(old.length, 57)
+    assert.equal(now.length, 58)
+    assert.deepEqual(now.slice(0, -1), old)
+    assert.throws(() => validateInventory(inventory, { version: 'unknown' }))
+    record('S051-C12-selection', { old_entries: 57, new_entries: 58, old_prefix_unchanged: true })
+    const original = JSON.parse(
+      await readFile(path.join(frozen, 'validation-r001/independent-focused-r001.json'))
+    )
+    assert.equal(report.results.length, 203, 'ORIGINAL_203_RECORDS')
+    assert.equal(new Set(report.results.map(row => row.id)).size, 202, 'ORIGINAL_202_DISTINCT_IDS')
+    assert.deepEqual(
+      report.results.map(row => row.id),
+      original.results.map(row => row.id),
+      'ORIGINAL_RECORD_ID_SEQUENCE'
+    )
+    assert.deepEqual(
+      report.s049_affected_results.map(row => [row.id, row.fixture_sha256]),
+      original.s049_affected_results.map(row => [row.id, row.fixture_sha256]),
+      'ORIGINAL_48_TRACE_IDENTITIES'
+    )
+    await withHarness(h => pictureTrajectory(h), { caller: 'picture' })
+    const callers = [...new Map(report.caller_bindings.map(row => [row.path, row])).values()]
+    assert.equal(callers.length, 2, 'ACTUAL_TWO_CALLERS')
+    const sourceCallerScan = spawnSync(
+      'rg',
+      ['-l', 'useChartFilterCopyMvp\\(', 'src', '--glob', '*.vue'],
+      { encoding: 'utf8', cwd: path.join(root, 'core/core-frontend') }
+    )
+    assert.equal(sourceCallerScan.status, 0)
+    assert.deepEqual(
+      sourceCallerScan.stdout.trim().split('\n').sort(),
+      callers.map(row => row.path.replace('core/core-frontend/', '')).sort(),
+      'ACTUAL_CALLER_SCAN'
+    )
+    for (const control of ['picture-gate', 'picture-toggle']) {
+      const child = spawnSync(
+        process.execPath,
+        [fileURLToPath(import.meta.url), '--control=' + control],
+        {
+          encoding: 'utf8',
+          cwd: path.join(root, 'core/core-frontend'),
+          timeout: 120000,
+          maxBuffer: 16 * 1024 * 1024
+        }
+      )
+      assert.equal(child.status, 1, 'PICTURE_NEGATIVE_EXIT')
+      const result = JSON.parse(child.stdout.trim().split('\n').at(-1))
+      assert.equal(result.classification, 'bounded_negative_control_assertion')
+      assert.equal(result.execution_ok, true)
+      assert.ok(
+        result.cleanups.every(
+          row => row.descriptors_restored && row.temp_removed && !row.cleanup_errors.length
+        )
+      )
+      report.repair_controls.push({
+        id: control,
+        argv: [process.execPath, fileURLToPath(import.meta.url), '--control=' + control],
+        exit: child.status,
+        classification: result.classification,
+        error: result.error,
+        cleanup: result.cleanups
+      })
+    }
+    report.repair_results.push({
+      id: 'S051-TWO-CALLERS-ACTUAL-BINDINGS',
+      verdict: 'pass',
+      callers,
+      controls: report.repair_controls.map(row => row.id)
+    })
+    assert.deepEqual(
+      report.repair_results.map(row => row.id),
+      repairSpec.cases.map(row => row.id),
+      'REPAIR_FOUR_CASE_IDENTITY'
+    )
+  }
+  report.execution_ok = true
+  report.classification = 'green'
+} catch (error) {
+  report.error = { message: error.message, stack: error.stack }
+  const expectedPictureFailure =
+    (ctrl === 'picture-gate' || ctrl === 'picture-toggle') &&
+    error instanceof assert.AssertionError &&
+    /PICTURE_CLOSED_RESPONSE_READ|OBSERVATION_READ_COUNT/.test(error.message)
+  report.classification = expectedPictureFailure
+    ? 'bounded_negative_control_assertion'
+    : 'execution_failure'
+  report.execution_ok = expectedPictureFailure
+  process.exitCode = expectedPictureFailure ? 1 : 2
+}
+report.source_refs = [...new Map(report.source_refs.map(x => [x.path, x])).values()]
+report.anchors = [...new Map(report.anchors.map(x => [x.path + ':' + x.anchor, x])).values()]
+const output = process.argv.find(x => x.startsWith('--report='))?.slice(9)
+if (output) await writeFile(output, JSON.stringify(report, null, 2) + '\n')
+console.log(
+  JSON.stringify({
+    execution_ok: report.execution_ok,
+    classification: report.classification,
+    passed: report.results.length,
+    repair_passed: report.repair_results.length,
+    repair_controls: report.repair_controls.length,
+    error: report.error?.message,
+    cleanups: report.cleanups.map(x => ({
+      descriptors_restored: x.descriptors_restored,
+      temp_removed: x.temp_removed,
+      cleanup_errors: x.cleanup_errors,
+      remaining_pinia_store_ids: x.remaining_pinia_store_ids,
+      module_cache_removed: x.module_cache_removed,
+      vue_setters_restored: x.vue_setters_restored
+    })),
+    results: ctrl ? report.results : undefined
+  })
+)

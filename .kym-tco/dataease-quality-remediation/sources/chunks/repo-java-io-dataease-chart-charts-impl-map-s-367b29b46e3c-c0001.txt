@@ -1,0 +1,203 @@
+# Repo evidence: core/core-backend/src/test/java/io/dataease/chart/charts/impl/map/SymbolicMapFilterRegression.java
+package io.dataease.chart.charts.impl.map;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.dataease.api.dataset.union.DatasetGroupInfoDTO;
+import io.dataease.chart.manage.ChartViewManege;
+import io.dataease.dataset.manage.DatasetDataManage;
+import io.dataease.engine.trans.Table2SQLObj;
+import io.dataease.extensions.datasource.api.PluginManageApi;
+import io.dataease.extensions.datasource.constant.SqlPlaceholderConstants;
+import io.dataease.extensions.datasource.dto.DatasourceRequest;
+import io.dataease.extensions.datasource.dto.DatasourceSchemaDTO;
+import io.dataease.extensions.datasource.model.SQLMeta;
+import io.dataease.extensions.datasource.provider.Provider;
+import io.dataease.extensions.view.dto.*;
+import java.io.File;
+import java.lang.reflect.Field;
+import java.math.BigDecimal;
+import java.sql.*;
+import java.util.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+/** 合成内存库中的真实Handler查询回归，不启动Spring，不连接开发/生产库。 */
+public class SymbolicMapFilterRegression {
+    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final String SOURCE = "select * from fixture order by f_id";
+
+    public static void main(String[] args) throws Exception {
+        JsonNode contract = JSON.readTree(new File(args[0]));
+        int passed = 0, failed = 0, executionErrors = 0;
+        List<Object> records = new ArrayList<>();
+        for (JsonNode testCase : contract.get("cases")) {
+            try {
+                Map<String, Object> record = run(testCase, contract.get("rows"));
+                Map<String, Boolean> checks = (Map<String, Boolean>) record.get("checks");
+                if (checks.values().stream().allMatch(Boolean::booleanValue)) passed++;
+                else failed++;
+                records.add(record);
+            } catch (Throwable error) {
+                executionErrors++;
+                records.add(Map.of("case", testCase.get("id").asText(), "execution_error", error.toString()));
+                error.printStackTrace(System.err);
+            }
+        }
+        System.out.println(JSON.writeValueAsString(Map.of("pass", passed, "semantic_failures", failed,
+                "execution_errors", executionErrors, "records", records)));
+        if (failed != 0 || executionErrors != 0) System.exit(1);
+    }
+
+    private static Map<String, Object> run(JsonNode testCase, JsonNode rows) throws Exception {
+        String caseId = testCase.get("id").asText();
+        try (Connection connection = DriverManager.getConnection("jdbc:h2:mem:" + caseId
+                + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=0")) {
+            try (Statement statement = connection.createStatement()) {
+                statement.execute("create table fixture (f_id integer, f_lon integer, f_lat integer, "
+                        + "f_amount integer, f_shop varchar(40), f_org varchar(10))");
+            }
+            try (PreparedStatement insert = connection.prepareStatement("insert into fixture values(?,?,?,?,?,?)")) {
+                for (JsonNode row : rows) {
+                    insert.setInt(1, row.get("id").asInt()); insert.setInt(2, row.get("lon").asInt());
+                    insert.setInt(3, row.get("lat").asInt()); insert.setInt(4, row.get("amount").asInt());
+                    insert.setString(5, row.get("shop").asText()); insert.setString(6, row.get("org").asText());
+                    insert.executeUpdate();
+                }
+            }
+            SymbolicMapHandler handler = new SymbolicMapHandler();
+            ChartViewManege manager = mock(ChartViewManege.class);
+            when(manager.createCountField(anyLong())).thenCallRealMethod();
+            when(manager.transFieldDTO(anyList())).thenAnswer(invocation -> {
+                ChartViewFieldDTO count = field(-1L, "*", 2, "q"); count.setSummary("count"); count.setExtField(1); return List.of(count);
+            });
+            inject(handler, "chartViewManege", manager);
+            inject(handler, "datasetDataManage", mock(DatasetDataManage.class));
+            handler.pluginManage = mock(PluginManageApi.class);
+            ChartViewFieldDTO lon = field(1L, "f_lon", 5, "d");
+            ChartViewFieldDTO lat = field(2L, "f_lat", 5, "d");
+            ChartViewFieldDTO id = field(3L, "f_id", 2, "q");
+            ChartViewFieldDTO amount = field(4L, "f_amount", 2, "q");
+            ChartViewFieldDTO shop = field(5L, "f_shop", 0, "d");
+            ChartViewFieldDTO org = field(6L, "f_org", 0, "d");
+            List<ChartViewFieldDTO> allFields = List.of(lon, lat, id, amount, shop, org);
+            Map<ChartAxis, List<ChartViewFieldDTO>> axes = new HashMap<>();
+            axes.put(ChartAxis.xAxis, List.of(lon, lat)); axes.put(ChartAxis.extBubble, List.of(amount));
+            axes.put(ChartAxis.yAxis, Collections.emptyList());
+            DatasetGroupInfoDTO dataset = new DatasetGroupInfoDTO();
+            boolean cross = testCase.get("cross_source_generation").asBoolean();
+            dataset.setIsCross(cross);
+            Map<String, Object> context = new HashMap<>(); context.put("dataset", dataset);
+            AxisFormatResult format = new AxisFormatResult(axes, context);
+            CustomFilterResult filters = new CustomFilterResult(Collections.emptyList(), new HashMap<>());
+            filters.getContext().put("allFields", allFields);
+            DatasourceSchemaDTO ds = new DatasourceSchemaDTO(); ds.setType("mysql");
+            ds.setConfiguration("{\"schema\":\"s02_fixture\"}");
+            Map<Long, DatasourceSchemaDTO> dsMap = new LinkedHashMap<>(); dsMap.put(1L, ds);
+            if (cross) dsMap.put(2L, ds);
+            Map<String, Object> sqlMap = new HashMap<>(); sqlMap.put("dsMap", dsMap); sqlMap.put("sql", SOURCE);
+            ChartViewDTO view = new ChartViewDTO(); view.setId(100L); view.setTableId(200L);
+            view.setType("symbolic-map"); view.setResultMode("all"); view.setIsExcelExport(false);
+            view.setCalParams(Collections.emptyList()); view.setSortPriority(Collections.emptyList());
+            SQLMeta input = new SQLMeta(); Table2SQLObj.table2sqlobj(input, null, "(" + SOURCE + ")", cross);
+            boolean dialect = testCase.get("dialect_placeholders").asBoolean();
+            String customExpression = "t_a_0.`f_amount` > " + testCase.get("threshold").asInt();
+            String externalExpression = "t_a_0.`f_shop` = 'included'";
+            String rowExpression = "t_a_0.`f_org` = 'A'";
+            String customKey = String.format(SqlPlaceholderConstants.CALC_FIELD_PLACEHOLDER, 901L);
+            String externalKey = String.format(SqlPlaceholderConstants.CALC_FIELD_PLACEHOLDER, 902L);
+            String rowKey = String.format(SqlPlaceholderConstants.CALC_FIELD_PLACEHOLDER, 903L);
+            if (testCase.get("custom").asBoolean()) {
+                input.setCustomWheres(dialect ? placeholder(customKey) : customExpression);
+                input.setCustomWheresDialect(dialect ? new HashMap<>(Map.of(customKey, customExpression)) : new HashMap<>());
+            }
+            if (testCase.get("external").asBoolean()) {
+                input.setExtWheres(dialect ? placeholder(externalKey) : externalExpression);
+                input.setExtWheresDialect(dialect ? new HashMap<>(Map.of(externalKey, externalExpression)) : new HashMap<>());
+            }
+            if (testCase.get("row_fragment").asBoolean()) {
+                input.setWhereTrees(dialect ? placeholder(rowKey) : rowExpression);
+                input.setWhereTreesDialect(dialect ? new HashMap<>(Map.of(rowKey, rowExpression)) : new HashMap<>());
+            }
+            List<Object> beforeFilters = filterProjection(input);
+            Provider provider = mock(Provider.class, CALLS_REAL_METHODS);
+            List<String> generatedQueries = new ArrayList<>();
+            List<List<Object>> metadata = new ArrayList<>();
+            List<List<String[]>> queryRows = new ArrayList<>();
+            doAnswer(invocation -> {
+                String sql = invocation.getArgument(0); SQLMeta meta = invocation.getArgument(1);
+                metadata.add(filterProjection(meta));
+                // 只在外部方言/连接边界用seam，真实helper仍替换table及三组filter占位。
+                if (cross) return sql;
+                sql = provider.replaceTablePlaceHolder(sql, meta.getTableDialect());
+                return provider.replaceCalcFieldPlaceHolder(sql, meta);
+            }).when(provider).rebuildSQL(anyString(), any(SQLMeta.class), anyBoolean(), anyMap());
+            doAnswer(invocation -> {
+                DatasourceRequest request = invocation.getArgument(0);
+                generatedQueries.add(request.getQuery());
+                List<String[]> data = new ArrayList<>();
+                try (Statement statement = connection.createStatement(); ResultSet result = statement.executeQuery(request.getQuery())) {
+                    int columns = result.getMetaData().getColumnCount();
+                    while (result.next()) { String[] item = new String[columns];
+                        for (int i = 0; i < columns; i++) item[i] = result.getString(i + 1); data.add(item); }
+                }
+                queryRows.add(data);
+                return Map.of("data", data);
+            }).when(provider).fetchResultField(any(DatasourceRequest.class));
+            ChartCalcDataResult result = handler.calcChartResult(view, format, filters, sqlMap, input, provider);
+            List<Integer> expectedIds = new ArrayList<>(); for (JsonNode n : testCase.get("expected_ids")) expectedIds.add(n.asInt());
+            List<Integer> actualIds = queryRows.get(1).stream().map(row -> Integer.parseInt(row[2])).sorted().toList();
+            Map<String, BigDecimal> expectedGroups = new TreeMap<>();
+            for (JsonNode group : testCase.get("expected_aggregate")) expectedGroups.put(group.get("lon").asText() + "," + group.get("lat").asText(), group.get("amount").decimalValue());
+            List<Map<String, Object>> table = (List<Map<String, Object>>) result.getData().get("tableRow");
+            Map<String, BigDecimal> actualGroups = new TreeMap<>(); boolean representativeValid = true;
+            for (Map<String, Object> group : table) {
+                String key = group.get("f_lon") + "," + group.get("f_lat");
+                BigDecimal sum = new BigDecimal(group.get("f_amount").toString()); actualGroups.put(key, sum.stripTrailingZeros());
+                List<Map<String, Object>> details = (List<Map<String, Object>>) group.get("details");
+                representativeValid &= details.size() == 1;
+                if (details.size() == 1) {
+                    int representativeId = Integer.parseInt(details.get(0).get("f_id").toString());
+                    representativeValid &= expectedIds.contains(representativeId);
+                    JsonNode originalRow = null; for (JsonNode sourceRow : rows) if (sourceRow.get("id").asInt() == representativeId) originalRow = sourceRow;
+                    representativeValid &= originalRow != null && key.equals(originalRow.get("lon").asText() + "," + originalRow.get("lat").asText());
+                    representativeValid &= new BigDecimal(details.get(0).get("f_amount").toString()).compareTo(sum) == 0;
+                }
+            }
+            expectedGroups.replaceAll((key, value) -> value.stripTrailingZeros());
+            Map<String, Boolean> checks = new LinkedHashMap<>();
+            checks.put("aggregate_oracle", actualGroups.equals(expectedGroups));
+            checks.put("detail_ids_oracle", actualIds.equals(expectedIds));
+            checks.put("representative_exact_one_and_aggregate_amount", representativeValid);
+            checks.put("detail_filters_and_dialect_inherited", metadata.size() == 2 && metadata.get(1).equals(beforeFilters));
+            checks.put("input_filters_unchanged", filterProjection(input).equals(beforeFilters));
+            checks.put("two_queries", generatedQueries.size() == 2);
+            Map<String, Object> record = new LinkedHashMap<>(); record.put("case", caseId); record.put("checks", checks);
+            record.put("expected_ids", expectedIds); record.put("actual_detail_ids", actualIds);
+            record.put("queries", generatedQueries); record.put("aggregate", actualGroups);
+            return record;
+        }
+    }
+    private static ChartViewFieldDTO field(Long id, String name, int deType, String groupType) {
+        ChartViewFieldDTO field = new ChartViewFieldDTO(); field.setId(id); field.setName(name);
+        field.setOriginName(name); field.setDataeaseName(name); field.setType(deType == 0 ? "VARCHAR" : "INT");
+        field.setDeType(deType); field.setDeExtractType(deType); field.setGroupType(groupType);
+        field.setSummary(deType == 0 ? "count" : "sum"); field.setExtField(0); field.setSort("none");
+        field.setFilter(Collections.emptyList()); field.setParams(Collections.emptyList()); return field;
+    }
+    private static String placeholder(String key) {
+        return "`" + key + "`";
+    }
+    private static List<Object> filterProjection(SQLMeta meta) {
+        return Arrays.asList(meta.getCustomWheres(), copy(meta.getCustomWheresDialect()), meta.getExtWheres(),
+                copy(meta.getExtWheresDialect()), meta.getWhereTrees(), copy(meta.getWhereTreesDialect()));
+    }
+    private static Map<String, String> copy(Map<String, String> source) { return source == null ? null : new HashMap<>(source); }
+    private static void inject(Object object, String name, Object value) throws Exception {
+        for (Class<?> type = object.getClass(); type != null; type = type.getSuperclass()) {
+            try { Field field = type.getDeclaredField(name); field.setAccessible(true); field.set(object, value); return; }
+            catch (NoSuchFieldException ignored) { }
+        }
+        throw new NoSuchFieldException(name);
+    }
+}

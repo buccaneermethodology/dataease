@@ -1,0 +1,112 @@
+{
+  "schema_version": "de_quality_s050_independent_validation_findings_v1",
+  "session_id": "DE-EXEC-S050",
+  "reviewer": "/root/s050_validator",
+  "round": "首次完整实现Validation",
+  "at": "2026-11-19T02:27:38.474710+00:00",
+  "verdict": "fail",
+  "verdict_zh": "完整回归存在一个执行版本绑定阻断，当前候选不能收尾",
+  "blocking": [
+    {
+      "id": "S050-V-B01",
+      "severity": "blocking",
+      "title": "一行隔离依赖适配没有进入嵌套S049的精确S048源版本演进绑定",
+      "current_contract_violation": "当前完整57及S049733必须可执行并可靠传播失败；实际56/57、732/733，唯一trace无法完成行为判断",
+      "source": {
+        "path": "core/core-frontend/tests/quality/s049-paste-reliability/check.mjs",
+        "line": 141
+      },
+      "trace_id": "S049-REGRESSION-S048/default",
+      "observed_execution": "error",
+      "observed_behavior": "not_observed",
+      "fingerprint": "S048_SOURCE_DRIFT",
+      "expected_source_sha256": "77f257b4767f11beef33c1918aa5e77c9095902c9c8e74a346751cca47757c09",
+      "actual_source_sha256": "e153448473e1be73efc0f5ed4a54f979f6ee88f8fdc5b2dc849cfd9b6e35dacc",
+      "evidence": [
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/normal-default57-r002/root-readback-r001.json",
+          "sha256": "aa82232d483fd25a37accb7d2df9c24a72ec6f3b5e28a7bce957d731b523eb18",
+          "serialization": "raw_bytes",
+          "bytes": 2267
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/normal-default57-r002/s049-failure-summary.json",
+          "sha256": "3844f21bc9f432847f9620d1c3b18e1d86157df085012e22ace0e75bc991eb24",
+          "serialization": "raw_bytes",
+          "bytes": 2554
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/validation-implementation-r001/probes/second-run-audit.json",
+          "sha256": "a4aca15a58c73ac0a28c5277ecbd8c26b0dc06ac4c4d4aa01b11b2455619ddbe",
+          "serialization": "raw_bytes",
+          "bytes": 2979
+        }
+      ],
+      "root_cause": "S048自身39案已执行通过，只有旧S049回归固定SHA保护拒绝了获准适配后的版本。不是业务RED，也不是运行期间源漂移。",
+      "required_repair": "设计并独立审查精确old/new依赖演进协议，绑定原件、新件、唯一差异及适用scope，保留旧registry/fixture/expected和历史RED；未知、错old/new、额外字节及越scope漂移必须非零拒绝。匹配新准入后修复维护绑定，再定向复核与完整57/733验收。禁止直接替换旧expected SHA、删除source guard或放宽为接受任意当前字节。",
+      "owner": "root协调独立Design/预审及Builder；Validation后续只复核",
+      "admission_effect": "阻断S050关闭、五CR/QAC实际处置及进入S051；不否定已独立通过的290局部身份"
+    }
+  ],
+  "non_blocking": [
+    {
+      "id": "S050-V-N01",
+      "severity": "non_blocking",
+      "title": "三个原候选重建器仍接受重复关联ID加额外Map键",
+      "classification": "修复前已有的同类验证域缺口；后续Scope Delta候选，未加入冻结290身份或原24分母",
+      "original_contract_refs": [
+        {
+          "path": "Dashboard/Artifacts/DT_DM-478391 【2026年8月】仪表盘-功能优化合集/S02-F01/QueryProductAdapterFixtures-r003.json",
+          "pointer": "/support_constraints/ids"
+        },
+        {
+          "path": "Dashboard/Artifacts/DT_DM-478391 【2026年8月】仪表盘-功能优化合集/S02-F01/QuerySingleSelectRebuildFixtures-r001.json",
+          "pointer": "/baseline_contract"
+        },
+        {
+          "path": "Dashboard/Artifacts/DT_DM-478391 【2026年8月】仪表盘-功能优化合集/S02-F01/QuerySingleSelectDefaultRebuildFixtures-r003.json",
+          "pointer": "/explicit_variable_constraints/checkedFields"
+        }
+      ],
+      "contract_text": "checkedFields非空唯一且Map恰对应键；single继承ordinary该限制，default再次明文规定",
+      "source": {
+        "path": "core/core-frontend/src/custom-component/filter-copy/query-select-rebuild.ts",
+        "line": 369
+      },
+      "trigger": "checkedFields=[同一合法ID,同一合法ID]，checkedFieldsMap含该ID及另一未引用键，plan含两条相同目标ref",
+      "actual": "ordinary/single/default在冻结before与当前均返回相同ok结果；完整输入及完整两份输出保存在独立probe",
+      "impact": "不在原支持域内的输入可能被接受并在重绑时去重，弱化失败显式性与后续维护判断；未观察到当前合法支持输入回归，也未据此认定安全漏洞",
+      "evidence": [
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/validation-implementation-r001/probes/independent-domain.mjs",
+          "sha256": "e82fabf8fce29e215df45cb558198b949ec37d58d85a1ce7c3128a473eadf2fc",
+          "serialization": "raw_bytes",
+          "bytes": 2162
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/validation-implementation-r001/probes/independent-domain.json",
+          "sha256": "67454e326ac0197a3d74d0dce82bafbc7f0cdfeb65f4e128f0a68df290f2cdf5",
+          "serialization": "raw_bytes",
+          "bytes": 42021
+        }
+      ],
+      "nonblocking_basis": "独立before/current相等证明非本次引入或加重；原CR08针对空引用及TypeError，CR12要求共同流程与既有差异/拒绝兼容。当前冻结合同不含完整唯一性强化；保留发现并独立告知root，不扩冻结分母求关闭。",
+      "recommendation": "root在后续候选中评估唯一性和Map精确键集校验、固定拒绝阶段、最小回归及真实调用影响，单独冻结后再实施",
+      "owner": "root登记并路由后续候选；当前保持未修复",
+      "forbidden_claim": "不得宣称完整支持域没有其它缺陷或原唯一性合同已被全面实现"
+    }
+  ],
+  "open_questions": [],
+  "required_builder_repair": [
+    "设计并独立审查精确old/new依赖演进协议，绑定原件、新件、唯一差异及适用scope，保留旧registry/fixture/expected和历史RED；未知、错old/new、额外字节及越scope漂移必须非零拒绝。匹配新准入后修复维护绑定，再定向复核与完整57/733验收。禁止直接替换旧expected SHA、删除source guard或放宽为接受任意当前字节。"
+  ],
+  "checked_after_first_blocker": true,
+  "original_denominators": {
+    "CR": 24,
+    "QAC": 11,
+    "Sessions": 7
+  },
+  "local_stable_id_count": 290,
+  "original_scope_changed": false,
+  "final_state_binding_pending": true
+}

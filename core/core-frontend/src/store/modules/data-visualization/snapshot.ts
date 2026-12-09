@@ -1,3 +1,4 @@
+import { filterPasteSnapshotQueue } from '@/custom-component/filter-copy/mvp-filter-paste-coordinator'
 import { defineStore, storeToRefs } from 'pinia'
 import { store } from '../../index'
 import { dvMainStoreWithOut } from './dvMain'
@@ -84,11 +85,16 @@ export const snapshotStore = defineStore('snapshot', {
       dvMainStore.setLastHiddenComponent()
       this.recordSnapshotCache(type, viewId)
     },
-    recordSnapshotCache(type?, viewId = 'all') {
+    recordSnapshotCache(type?, viewId = 'all', ownEditToken?: object) {
       if (dataPrepareState.value) {
-        dvMainStore.markQuerySingleSelectDocumentEdited()
+        dvMainStore.markQuerySingleSelectDocumentEdited(ownEditToken)
         if (type === 'calcData') {
-          this.cacheViewIdInfo.snapshotCacheViewCalc.push(viewId)
+          if (ownEditToken)
+            this.cacheViewIdInfo.snapshotCacheViewCalc = filterPasteSnapshotQueue(ownEditToken) || [
+              ...this.cacheViewIdInfo.snapshotCacheViewCalc,
+              viewId
+            ]
+          else this.cacheViewIdInfo.snapshotCacheViewCalc.push(viewId)
         } else if (type === 'renderChart') {
           this.cacheViewIdInfo.snapshotCacheViewRender.push(viewId)
         }

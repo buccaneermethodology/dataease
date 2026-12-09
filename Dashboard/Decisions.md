@@ -1,3 +1,7 @@
+## 质量修复Goal已恢复，详细TCO首稿已交付供审阅
+
+原生Goal现场为active，先完成本次TCO交付；累计20/24项有界处置和原24CR/11QAC/7Sessions保持。当前阅读入口见[详细TCO与恢复说明](Artifacts/Stage-Plan-SP-007/TCO-Delivery-Continuation-r001/README.md)。下文SP-007及阅读稿中的“当前暂停”“等待启动”属于生成时历史快照，由本段说明最新状态；旧证据不回写。真实外部浏览器与完整CLI候选包仍未通过，后续S052两项合同阻断和S053继续保留。
+
 ## 当前MVP独立验收与最终收尾结果
 
 当前22项（10治理＋12基本产品）已独立有界通过；当前DEV49内建指定基本配置已接纳。完整diff遗漏C22V001已独立闭合，本收尾累计2/3轮。原16项批准延期仍未验不计通过；真实权限BLOCKED/NOT_RUN、installed总数unknown；不声明原全量或生产就绪。
@@ -141,3 +145,237 @@ Select.vue 当前异步枚举切片的 PA-001..009 组件runner、纯模型9/9�
 ## S040收尾结果与P2入口（2026-10-30）
 
 P1里程碑收尾独立首轮1/3有界通过，blocking0。按报告预声明槽位补根Sessions旧22/非前置历史标签，原文和受审快照不改。P1 12满足、P2原26待完成；S046开始原生动态日期源事实设计，未准入产品Builder。真实权限仍BLOCKED/NOT_RUN、插件unknown，完整Goal继续。[对账](<Artifacts/DT_DM-478391 【2026年8月】仪表盘-功能优化合集/S02-F01/MVP-20261027/reviews/P1MilestoneReconciliation-r001.md>)。
+
+## SP-007：质量修复规划登记与启动边界（2026-11-10）
+
+| ID | 决策 | 状态 | 依据 / 影响 |
+|---|---|---|---|
+| DE-EXEC-D010 | 仅登记DE-QUALITY-001、DE-QUALITY-BI01、SP-007和S047–S053；全部todo，后续须明确启动；保持SP-006历史验收及S041–S046延期责任 | done | 用户明确授权本轮落盘且暂不执行修复；本决策已记录不代表修复完成。[原始请求](Artifacts/Stage-Plan-SP-007/source-request.md)、[边界与完成条件](Artifacts/Stage-Plan-SP-007/goal.md) |
+
+## DE-QUALITY-001启动（2026-11-10）
+
+| ID | 决策 | 状态 | 依据 / 影响 |
+|---|---|---|---|
+| DE-EXEC-D011 | 用户明确启动DE-QUALITY-001，取代D010的暂不执行时点限制；保留24项、11QAC与既有范围/延期边界；按S047–S053推进，无Git发布授权 | done | [启动原意与解析](Artifacts/Stage-Plan-SP-007/execution/authority.md)、[执行Goal](Artifacts/Stage-Plan-SP-007/execution/goal-r001.md)；决策已记录不代表修复完成 |
+
+## S048首轮独立验收与输入更正（2026-11-13 UTC）
+
+| Decision | 内容 | Status | 依据与边界 |
+| --- | --- | --- | --- |
+| DE-EXEC-D012 | 首轮独立验收需要修复，三个阻断由原Builder在原39案例及24路径内处理，再独立复验；普通多选/多条件额外字段没有一律拒绝依据，撤回root intake/BDD的过宽投影，不改变原产品支持范围 | done | [独立报告及N02](Artifacts/Stage-Plan-SP-007/execution/s048/validation/review-r001.md)、[修复输入](Artifacts/Stage-Plan-SP-007/execution/s048/repair-intake-r001.md)、[结果](Artifacts/Stage-Plan-SP-007/execution/s048/result-r001.json)；仅决策已记录，Goal仍4/24，不关闭S048或进入S049 |
+
+## S048有界通过后的状态登记（2026-11-13 UTC）
+
+| Decision | 内容 | Status | 依据与边界 |
+| --- | --- | --- | --- |
+| DE-EXEC-D013 | 按r002独立支持登记S048六CR及QAC02，累计10/24；QAC03/06整项及其他Session不关闭。S048状态记录交付和行为验证完成，最终状态仍交同一独立lane回读，绑定前不派S049 | done | [独立复验](Artifacts/Stage-Plan-SP-007/execution/s048/validation/review-r002.md)、[实际结果](Artifacts/Stage-Plan-SP-007/execution/s048/result-r002.json)、[实际收尾](Artifacts/Stage-Plan-SP-007/execution/s048/closeout-r003.md)；决策记录不代最终状态绑定或完整Goal完成 |
+
+## S049完整独立核对与测试证据更正（2026-11-16 UTC）
+
+| Decision | 内容 | Status | 依据与边界 |
+| --- | --- | --- | --- |
+| DE-EXEC-D014 | 完整54/733已运行且独立核对为部分有效。撤回旧53入口全0的推断，按实测保留C2桥ENOBUFS；588为驱动分类，139行目前缺少其他可信失败见证。按集中五组问题修正测试，计划API缺席逐谓词待验，真实反例继续支持后续修复 | done | [独立报告](Artifacts/Stage-Plan-SP-007/execution/s049/validation-full-red-r001/review-r001.md)、[修正入口](Artifacts/Stage-Plan-SP-007/execution/s049/test-observer-repair-intake-r001.md)、[继续回执](Artifacts/Stage-Plan-SP-007/execution/receipt-r032.json)。本行为事实更正及执行安排，原24/11与10/24关闭集合保持，未批准缩围或S049生产准入 |
+
+## S049第二候选独立Delta与观测器修正（2026-11-16 UTC）
+
+| Decision | 内容 | Status | 依据与边界 |
+| --- | --- | --- | --- |
+| DE-EXEC-D015 | 按原r002条件澄清修正扁平expected的当前结果/整体策略映射，保留所有原输入和义务；第二候选完整54/733独立Delta仍partial，按OD-F01–03集中修正timer不可变前态、策略可达性及check/入口层级。422/358均不当作确认缺陷数 | done | [独立Delta](Artifacts/Stage-Plan-SP-007/execution/s049/validation-observer-delta-r001/review-r001.md)、[条件澄清](Artifacts/Stage-Plan-SP-007/execution/s049/test-predicate-applicability-r001.md)、[修正入口](Artifacts/Stage-Plan-SP-007/execution/s049/test-observer-repair-intake-r002.md)。原10/24与QAC02保持，生产准入未授；旧桥及指纹修正已独立有界支持，当前状态不代S049完成 |
+
+## S049 源码形式代理更正与非扩范围责任（2026-11-16 UTC）
+
+| Decision | 内容 | Status | 依据与边界 |
+| --- | --- | --- | --- |
+| DE-EXEC-D016 | 接受原OD三组有效修正，六条源码形式代理按真实最小反例修正；deferred_modules_wired原false及非扩范围义务完整保留为独立source/diff/接线约束，旧SHA不作生产不可改条件，运行门按明确运行范围声明 | done | [独立Delta](Artifacts/Stage-Plan-SP-007/execution/s049/validation-observer-delta-r002/review-r001.md)、[角色澄清](Artifacts/Stage-Plan-SP-007/execution/s049/source-constraint-role-clarification-r001.md)、[修正入口](Artifacts/Stage-Plan-SP-007/execution/s049/source-form-repair-intake-r001.md)。无删减或延期原义务，无新增API/审批框架，10/24/QAC02未变、生产准入未授 |
+
+## S049生产入口与最新证据版本（2026-11-16 UTC）
+
+| 决策ID | 决策 | 状态 | 依据与边界 |
+|---|---|---|---|
+| DE-EXEC-D017 | 原源码形式阻断经独立窄Delta解决，按原r002/r003设计登记S049生产匹配准入并派原Builder；冻结测试和原证据，生产28路径仅为候选上界 | done | [独立报告](Artifacts/Stage-Plan-SP-007/execution/s049/validation-source-form-r001/review-r001.md)、[生产核查](Artifacts/Stage-Plan-SP-007/execution/s049/production-intake-r001.md)、[准入](Artifacts/Stage-Plan-SP-007/execution/s049/production-builder-r001-admission.json)。当前10/24及QAC02关闭集合保持，生产与产品验收待后续证据 |
+
+## S049核心矩阵与创建ACK解释纠正（2026-11-17 UTC）
+
+| 决策ID | 决策 | 状态 | 依据与边界 |
+|---|---|---|---|
+| DE-EXEC-D018 | 187条核心诊断按真实来源分辨，一项style外部编辑额外mark进入三路径窄修复；原S049文稿对创建ACK的application=none表述不准确，按S048既有identity_only及文档应用轴显式纠正观测解释 | done | [矩阵索引](Artifacts/Stage-Plan-SP-007/execution/s049/production-core-matrix-r001/diagnosis-index-r001.json)、[窄修复](Artifacts/Stage-Plan-SP-007/execution/s049/production-repair-r001-intake.md)、[ACK澄清](Artifacts/Stage-Plan-SP-007/execution/s049/ack-document-application-clarification-r001.md)。保留原expected/API真实值，独立验收核解释，54驱动fail不等于54生产缺陷，10/24/QAC02保持 |
+
+## S049真实厂商方法与测试替身边界核查（2026-11-17 UTC）
+
+| 决策ID | 决策 | 状态 | 依据与边界 |
+|---|---|---|---|
+| DE-EXEC-D019 | 保留Tiny原失败与全API计数，区分owned scope、内部递归和框架卸载。独立真实方法控制支持先收敛第一方Manager公共入口，再用真实registry/phase验证；原SDK表遗漏save前缀追加勘误。G2提取函数遗漏真实import交observer集中修复 | done | [独立核查](Artifacts/Stage-Plan-SP-007/execution/s049/validation-vendor-boundary-r001/review-r001.md)、[源码勘误](Artifacts/Stage-Plan-SP-007/execution/s049/vendor-remove-source-correction-r001.md)、[单Rich修复](Artifacts/Stage-Plan-SP-007/execution/s049/production-vendor-repair-r001-intake.md)、[观测器修复](Artifacts/Stage-Plan-SP-007/execution/s049/observer-repair-r001-intake.md)。原expected不改，api_returned/去登记不升级内部全部释放，当前10/24/QAC02保持 |
+
+## S049冻结r003定向与残余核查
+
+| ID | Decision | Status | Evidence / Boundary |
+|---|---|---|---|
+| DE-EXEC-D020 | 接收完整r003冻结来源并逐2334源核对；原86轨迹为83通过/3失败。保留session-ABA两条及W16补偿故障后的其它槽位失败，另将picture timer强引用列入独立核查；资源测试旧getter与调用提取问题按observer根因处理 | done | [原86定向](Artifacts/Stage-Plan-SP-007/execution/s049/production-contract-focused-r003/README.md)、[主任务读回](Artifacts/Stage-Plan-SP-007/execution/s049/production-contract-focused-r003/root-readback-r001.json)、[独立入口](Artifacts/Stage-Plan-SP-007/execution/s049/renderer-residual-package-r001/prompt.md)。记录现态不关闭CR/QAC/Session，10/24及QAC02保持，原expected/全部旧失败保持 |
+
+## S049独立残余核定及集中修复
+
+| ID | Decision | Status | Evidence / Boundary |
+|---|---|---|---|
+| DE-EXEC-D021 | 原四个反例经独立重跑有效，核定两项renderer生产首因与picture句柄残余，另纠正undefined相等的附加观测误判；按原G-WRITE/F03派发六路径上界集中修复，补齐同handle有限退役入口 | done | [独立核查](Artifacts/Stage-Plan-SP-007/execution/s049/validation-renderer-residual-r001/review-r001.md)、[实现入口](Artifacts/Stage-Plan-SP-007/execution/s049/production-residual-repair-package-r002/prompt.md)、[准入引用修正](Artifacts/Stage-Plan-SP-007/execution/s049/production-residual-repair-r001-admission-correction.json)。原expected与全部旧失败保持，浏览器内存及SDK内部释放无升级，10/24/QAC02不变 |
+
+## S049同类活动字段补充
+
+| ID | Decision | Status | Evidence / Boundary |
+|---|---|---|---|
+| DE-EXEC-D022 | 按原CR07/F03的同类资源义务，将S2及Rich有据活动字段detach加入当前集中修复，六路径上界补为八路径；同一Builder保留当前自有工作，按新准入消费后实施，统一交生产r004 | done | [逐资源见证](Artifacts/Stage-Plan-SP-007/execution/s049/observer-repair-output-r001/retained-owner-fields-r001.json)、[补充范围](Artifacts/Stage-Plan-SP-007/execution/s049/production-residual-repair-r001-field-addendum.md)、[活动入口](Artifacts/Stage-Plan-SP-007/execution/s049/production-residual-repair-package-r003/prompt.md)。字段残余与浏览器内存影响分开，SDK入口/未知/预算保持，原24/11及10/24/QAC02不变 |
+
+## S049完整r004/r009运行及生命周期同根修复
+
+| ID | Decision | Status | Evidence / Boundary |
+|---|---|---|---|
+| DE-EXEC-D023 | 恢复active后核完整生产r004/测试r009与最终输出，启动固定733；旧86行为通过，新receiver/Thin/G2-map残余独立复核与五路径修复、五测试观察适配并行。原注销函数registered/off完成顺序为同根必要依赖 | done | [主任务读回](Artifacts/Stage-Plan-SP-007/execution/s049/production-r004-root-readback-r001.json)、[完整运行输入](Artifacts/Stage-Plan-SP-007/execution/s049/production-full-r004-r001/input.json)、[当前修复](Artifacts/Stage-Plan-SP-007/execution/s049/production-lifecycle-repair-package-r002/prompt.md)。局部U01政策缺证及147跨版本历史边界保持，原24/11和10/24/QAC02未变 |
+
+## S049完整回归归因与r006兼容修复
+
+| ID | Decision | Status | Evidence / Boundary |
+|---|---|---|---|
+| DE-EXEC-D024 | 保留r004完整733与原53实测失败；真实地图refresh遗漏、scope.instance与Error[]兼容回归在r006有据修复。资源/C2接线与旧六入口分域维护，G2八条历史事件差异先形成政策拟稿并独立核，原断言文件暂只读 | done | [r006读回](Artifacts/Stage-Plan-SP-007/execution/s049/production-r006-root-readback-r001.json)、[完整733](Artifacts/Stage-Plan-SP-007/execution/s049/production-full-r004-r001/diagnosis-index-r001.json)、[旧入口维护](Artifacts/Stage-Plan-SP-007/execution/s049/legacy-regression-package-r001/prompt.md)。原24/11及10/24/QAC02保持，50fail与10入口失败均不等于独立缺陷数 |
+
+
+## S049最终资源同源完整运行与旧oracle核定
+
+| ID | Decision | Status | Evidence / Boundary |
+|---|---|---|---|
+| DE-EXEC-D025 | 固定r006/最终资源r009完整733行为及44政策通过，147槽逐原ID同源齐；八条历史oracle先按独立推导封闭返回/通知与phase，再正式适配。六旧入口与原断言保护继续 | done | [完整读回](Artifacts/Stage-Plan-SP-007/execution/s049/production-full-r006-r001/root-readback-r001.json)、[独立预审](Artifacts/Stage-Plan-SP-007/execution/s049/validation-legacy-policy-r001/review-r001.md)。旧失败按原版本保留，733通过不关闭source约束或替代独立验收，原10/24与QAC02保持 |
+
+
+## S049旧metadata失活兼容与原句柄身份
+
+| ID | Decision | Status | Evidence / Boundary |
+|---|---|---|---|
+| DE-EXEC-D026 | 旧maps14原断言失败经独立复现，清理detach后metadata跳过本handle资格，后继全局状态还可复活旧handle；同作者按单文件新准入修本地资格，保留合法active已settled读取。八条oracle r002另冻后第二轮短Delta | done | [独立核查](Artifacts/Stage-Plan-SP-007/execution/s049/validation-metadata-invalidation-r001/review-r001.md)、[修复入口](Artifacts/Stage-Plan-SP-007/execution/s049/production-metadata-repair-package-r001/prompt.md)、[oracle Delta](Artifacts/Stage-Plan-SP-007/execution/s049/legacy-policy-pre-review-package-r002/prompt.md)。14失败属原兼容同根，原24/11及10/24/QAC02不变；r006完整733按原版本保留 |
+
+
+## S049 r007与component计数事实更正
+
+| ID | Decision | Status | Evidence / Boundary |
+|---|---|---|---|
+| DE-EXEC-D027 | r007完成单getter资格修复，旧六入口及maps317通过，启动新版本完整733。八条oracle独立第二轮语义支持，确定性更正生成器硬编码component18，建立版本化具名inventory并准入两旧runner正式适配；完整22生产差异独立审查同步进行 | done | [r007读回](Artifacts/Stage-Plan-SP-007/execution/s049/production-r007-root-readback-r001.json)、[计数更正](Artifacts/Stage-Plan-SP-007/execution/s049/legacy-policy-metadata-correction-r001.json)、[实现审查入口](Artifacts/Stage-Plan-SP-007/execution/s049/implementation-review-package-r001/prompt.md)。全部case/补充/子情境保留，原24CR/11QAC/七Session及10/24/QAC02不变；r006结果不代r007完整运行 |
+
+
+## S049 r007完整运行归档
+
+| ID | Decision | Status | Evidence / Boundary |
+|---|---|---|---|
+| DE-EXEC-D028 | 收取固定r007/最终资源r009/旧六入口r001完整733，逐原ID与147槽同源齐，44runtime政策通过；进入正式旧oracle及完整入口对账/独立收尾阶段 | done | [完整读回](Artifacts/Stage-Plan-SP-007/execution/s049/production-full-r007-r001/root-readback-r001.json)、[147槽](Artifacts/Stage-Plan-SP-007/execution/s049/production-full-r007-r001/slot-readback-r001.json)。runtime通过与5source约束、真实浏览器/SDK内部/持久化证据分列，原10/24与QAC02保持 |
+
+
+## S049完整独立审查F01集中修复
+
+| ID | Decision | Status | Evidence / Boundary |
+|---|---|---|---|
+| DE-EXEC-D029 | 完整独立审查确认普通地图刷新排队/晚到/后继先完成三个窗口同一F01，原生产作者按新两路径准入集中修复并补35分列回归。五source约束在r007获独立支持，r008后按delta重绑。formal两runner继续固定r007隔离维护 | done | [完整审查](Artifacts/Stage-Plan-SP-007/execution/s049/validation-implementation-r001/review-r001.md)、[有据处置](Artifacts/Stage-Plan-SP-007/execution/s049/implementation-review-root-disposition-r001.json)、[修复入口](Artifacts/Stage-Plan-SP-007/execution/s049/production-map-refresh-repair-package-r001/prompt.md)。不把733通过升级成覆盖新增窗口，原317/89/733/147和24CR/11QAC保持，10/24/QAC02不变 |
+
+
+## S049正常入口失败归因与C2测试适配
+
+| ID | Decision | Status | Evidence / Boundary |
+|---|---|---|---|
+| DE-EXEC-D030 | r008及正式oracle候选五件已冻，正常54首轮52通过，C2两入口因新map SDK入口/role/owner观察未对应而失败；授权原资源测试作者仅三测试适配，保原expected与源版本；helper15计数误记按23=4+19纠正 | done | [正常结果](Artifacts/Stage-Plan-SP-007/execution/s049/normal-default54-r008-r001/results.json)、[逐ID诊断](Artifacts/Stage-Plan-SP-007/execution/s049/normal-default54-r008-r001/diagnosis-index-r001.json)、[适配入口](Artifacts/Stage-Plan-SP-007/execution/s049/test-c2-r008-adapter-package-r001/prompt.md)、[计数更正](Artifacts/Stage-Plan-SP-007/execution/s049/legacy-helper-count-correction-r001.json)。不把57条未通过当57缺陷，生产/正式oracle/地图测试只读，原24/11及10/24/QAC02保持 |
+
+## DE-QUALITY-001 的 S049 有界收尾与继续
+
+依据S049独立r003和修后正常54/733终态，登记CR05/07/11/13及QAC04处置，累计14/24和QAC02/04。实际S049收尾、Dashboard/BDD和台账落盘后，独立final-state核验接续。Goal与SP/BI保持active/doing，S050–S053沿原固定顺序，QAC03/06/08及原产品、权限与延期责任保持。[S049实际收尾](Artifacts/Stage-Plan-SP-007/execution/s049/closeout-r001.md)
+
+本次第四轮安排为实际最终状态核验层，复用已完成的原完整实现与两次不同根因修复审查。审查原合同、实际状态和最终对象，按既有预算记录，具体问题沿当前合同处理。
+
+
+## S050 实现通过后的实际收尾登记
+
+记录时间为 2026-11-19T05:10:26.594748+00:00。S047–S050累计19/24及QAC02/04/05/06有界处置已登记。S050完整57/57与733/733及独立实现通过，当前实际收尾与最终状态待独立绑定；绑定通过后进入S051。原24/11/7、N01后续候选、保存重开、DEV49和延期责任保持。
+
+以[当前独立实现报告](Artifacts/Stage-Plan-SP-007/execution/s050/validation-implementation-r002/review-r002.md)支持五CR及QAC05/06有界处置，完整源绑定维护保持父身份和实际源码身份分别可追溯，原失败保留。生命周期done与最终证据绑定分别记录，后继执行等待独立final-state。N01按[明确后续](Artifacts/Stage-Plan-SP-007/execution/s050/follow-on-N01-r001.json)保持未修复，最终用户披露。未实施原延期功能。
+
+
+## S050最终状态通过与S051依序进入
+
+记录时间为 2026-11-19T06:10:09.954550+00:00。S047–S050累计19/24及QAC02/04/05/06完成有界独立处置，S050实际最终状态已独立绑定。当前S051 doing，先核CR-15诊断成本与真实调用并冻结设计/反例；S052–S053依序待执行。原24/11/7、N01后续、保存重开、DEV49和延期责任保持。
+
+[S050最终绑定](Artifacts/Stage-Plan-SP-007/execution/s050/result-r002.json)吸收独立四文档差异复核。历史文案和原失败均保全，当前导航刷新为S051。此入口先核当前DEV诊断与身份/TTL责任，生产和测试实现继续由匹配准入Builder承担。
+
+
+## S051第1轮预审后的设计更正
+
+记录时间为 2026-11-19T08:32:59.227811+00:00。三项[独立发现](Artifacts/Stage-Plan-SP-007/execution/s051/pre-review-findings-r001.json)分别对应缓存计数的上下文、现有代理Boolean/空值等价以及采集部分更新的版本/通知新鲜性。root已核原设计、源码及实际见证，接受这些原合同澄清。普通API命名和合法输入的常规取值仍由实现选择，不新增权限政策或当前预审需未来GREEN的前置。累计19/24和原24/11/7保持，旧设计/失败保全，第2轮集中Delta后才可准入。
+
+
+## S051成功通知兼容性更正与实现候选
+
+记录时间为2026-11-19T11:45:44.792687+00:00。第2轮[独立发现](Artifacts/Stage-Plan-SP-007/execution/s051/pre-review-findings-r002.json)核实成功接收相同null等合法unknown响应仍有一次既有通知。原no-write总规则已撤回，r003采用成功update统一内部version加1、通知一次，拒绝/复用/赋值前异常0/0，部分query写入异常加1/1。[第3轮独立预审](Artifacts/Stage-Plan-SP-007/execution/s051/pre-review-r003.md)双PASS后签发匹配准入。14文件候选及自验已交齐，原19/24保持，后续完整回归与独立Validation负责实际裁决。
+
+
+## S051首轮独立验证后的实际caller补齐
+
+记录时间为2026-11-19T12:16:08.585755+00:00。独立B01与root全src核对确认hook真实调用方为editor和图片组Attr；14文件候选仅接前者。接受其为原CR15/QAC07覆盖阻断，保留原58/733通过与首轮FAIL，不以全绿关闭发现。补充修复沿现有同一求值策略，不改原权限/产品政策或frozen expected，不增加CR25，也不重开第四轮设计语义预审；独立实现Delta负责核结果。
+
+
+## S051诊断成本有界处置与后续责任
+
+记录时间为2026-11-20T00:57:06.588334+00:00。[第2轮独立实现Delta](Artifacts/Stage-Plan-SP-007/execution/s051/validation-r002/review-r002.md)确认图片组B01闭合，原203记录/202不同id与48轨迹保持，补4案/2负控通过。57入口本次执行与单项原733的102源同字节复用分别登记。CR15/QAC07按原定义登记处置，累计20/24，实际最终状态另绑定后进入S052。字段预索引按当次未观测到热点的评估结论处理；真实权限/数据库与DEV49等仍沿原分工。
+
+
+## 恢复Goal并按序进入S052
+
+记录时间为2026-11-20T06:43:27.997197+00:00。用户恢复原生Goal为active。恢复后37个S051实际对象与最终独立快照一致，S051结果索引补齐。S051-FS-N01按r002已核现态比较所有非S051行/其余23CR与既有QAC，相对旧S050快照的既有绑定吸收另列；原批外自检空数组的范围不扩述。当前20/24保持，S052进入CR21–24事实核实与独立设计；108JS包含历史材料，维护范围按内容和真实引用核定。
+
+
+## S052独立首轮预审后集中更正设计
+
+记录时间为2026-11-21T02:53:50.554126+00:00。root核读[五项阻断](Artifacts/Stage-Plan-SP-007/execution/s052/pre-review-findings-r001.json)及真实原件/独立探针，接受B01–B05和N01为原CR21–24/QAC09合同更正，不增加第25项，也不开放新保存或真实权限。旧r001设计/失败保留，原设计者交r002，第二轮Delta前不派Builder。传输恢复沿同一第1/3轮，未重置预算。card工具摘要采用canonical JSON（c3e934…），报告另列7c73a3…为raw bytes，两个摘要类型不可混同，原包check通过。
+
+
+## S052依用户指令改为优先成熟工具复用
+
+记录时间为2026-11-21T03:35:53.402082+00:00。[用户原文](Artifacts/Stage-Plan-SP-007/execution/s052/tooling-steering-source-r001.md)授权重新规划技术路线：Playwright Test负责浏览器控制/等待/fixture/隔离/报告，项目只保留DataEase业务步骤、数据与判断；PNG优先成熟库，webServer先核能力，只补身份/私密配置/特殊退出等必要约束。r001/r002与首轮失败保全；不把299派生工程用例当原24分母，按新路线逐项映射/取代/退役并保留理由。原24/11/7与业务场景/预期不减；风险登记不等于原must-have已满足。未安装、未准入Builder、不启动服务或Git交付。
+
+
+## S052成熟工具六件进入独立第二轮与候选依赖事实更新
+
+记录时间为2026-11-23T01:09:34.146778+00:00。新方案[六件索引](Artifacts/Stage-Plan-SP-007/execution/s052/design-output-r003/handoff-index-r003.json)已核摘要；原299逐项迁移，13自研派生退役、25进程记录等待标准webServer覆盖验证，原24/56业务不减。root补取官方registry的@playwright/test1.65.1、playwright1.65.1、playwright-core1.65.1和pngjs7.0.0元数据；报告许可Apache-2.0/MIT及Node engines，声明解包合计19714218 bytes、不含Chromium。没有安装/下载归档或浏览器。v1.65.1源码静态确认env合并，退出/同组终态仍需spike。r003的Unknown为当时快照，当前补充单列；不回写冻结设计。预审第2/3轮按新路线影响面完整核查，不重置预算。
+
+
+## 质量修复Goal的KYM重建与暂停边界
+
+2026-11-23本轮按用户原文重建候选KYM，采用26个独立单功能M及其TSP、6个实施切片候选，并保留原长期总览。分支未知原位标为待确认，解释与未来建议标为推断；[本轮入口](Artifacts/Stage-Plan-SP-007/KYM-Rebuild-r001/README.md)关联JSON、Markdown、思维导图、历史分类和审查。原Goal现场paused（暂停），原24CR/11QAC/7Sessions及20项有界处置不变；S052第二轮FAIL/WEAK与两个业务合同阻断按原报告显示，S053未启动。原生命周期doing不被替换为复合枚举。本轮不恢复修复、不运行产品、不改旧TCO。CLI默认布局告警和完整包阻断保留，人工阅读候选不冒充完整候选包或产品验收。
+
+
+## 基于最新KYM制作TP下详细TCO的候选阅读稿
+
+2026-11-23用户授权基于最新KYM草稿r007制作详细TCO，按7个Profile保留25条来源要求、26个独立M，Scope中的流程图与IPO Process从同一份步骤表生成。旧15能力与新26M的拆分/保留关系显式记录，模型表达变化不计产品修复进度。新增[详细树形阅读入口](Artifacts/Stage-Plan-SP-007/TCO-Rebuild-r001/README.md)，原24CR/11QAC/7Sessions和20/24有界处置保持。CLI0.4.6模型/Coverage验证和官方预览报缺正式kym-r007.json；package尝试另先触发PACKAGE_PROTECTED_READ_FORBIDDEN，拒绝读取Dashboard位置的projection-ledger.json作为bound list ref，两种实际原因分别保留，均未获完整CLI通过；不复制草稿到revisions、不回退旧KYM冒充最新、不批准Coverage。来源HTML采用离线UTF8包装及稳定深链，真实浏览器仍未观察。原Goal暂停，本轮不恢复修复、不安装、不启动产品，不改旧TCO/历史证据。
+
+## S052只按已验证层级更新进展，先完成独立离线图片切片
+
+2026-11-26T01:31:01.865270+00:00。S052第三轮合同与Python离线实现已取得各自有界独立结论，成熟依赖已标准安装/锁/许可读回。PNG离线逻辑不依赖浏览器或webServer，先处理该小切片；原webServer、业务入口和QAC10受影响链路验证义务全部保持，不新增默认全量UI测试要求。成熟库若不满足冻结预期，保留失败和缺口，不为绿测放宽语义或补写parser。原20/24不变；Dashboard现态更新不修改冻结KYM/TCO和历史失败，不关闭CR21–24/S052/Goal。
+
+## S052纠正Agent派生PNG格式要求，原保障和失败历史保持
+
+2026-11-26T01:53:28.859710+00:00。依据[图片第2轮独立来源裁定](Artifacts/Stage-Plan-SP-007/execution/s052/image-comparison-r001/contract-review-r002/review.md)，root应用[完整有效合同](Artifacts/Stage-Plan-SP-007/execution/s052/image-comparison-r001/effective-r002/completion-contract.json)。两scanline强拒绝源自Agent自研parser，按已有用户成熟工具重规划和风险知会授权显式退役为观察，非原user父Scope削减。27继承断言+3边界保持，2观察不计已拒绝；旧两失败及原合同/完整源码保留。库宽容是已知风险，不承诺通用PNG格式校验；不是以库测试失败为普遍退役理由。当前30作者通过仍需独立实现/实际状态绑定，不关闭CR23/S052/Goal。
+
+## S052恢复原Goal的独立Builder职责，不追认root原型来源
+
+2026-11-26T03:08:57.282130+00:00。原执行Goal要求root Design协调/Closure、生产/测试Builder独立。本轮S052原型由root实现，现无适用例外；该偏离成立，不能以已有行为绿测或用户必要操作总授权取代角色条款。root保全23文件原型及历史证据、停止实现修改，交新的独立Builder先行只读设计，待完整合同/预审/准入后实际候选接续及独立验证。可保留有证据的正确代码，保留最初作者来源与新采用/改动记录；不改历史为已合规，不通过缩原范围或索取无必要豁免解决。当前20/24和未完责任保持。
+
+
+### DE-QUALITY-001 / S052：继续独立Builder与最小隔离运行设计
+
+记录时间：2026-11-26T04:07:36.446035+00:00。独立Builder退出见证已通过设计/预审/匹配准入进入实施，角色偏离原记录保留，尚不关闭B01。后续优先复用系统Chrome与项目H2/JCache，先证明任务环境隔离和当前运行源码来源，再跑一条原关键业务链；不借用既有用户服务、不修全局MySQL，不把56映射变成全新全跑要求。环境评估存在一次配置模板常量脱敏遗漏，见[原报告](Artifacts/Stage-Plan-SP-007/execution/s052/runtime-readiness-r001/review/readiness.md)，不扩成新CR。原分母和正式20/24保持。
+
+
+### DE-QUALITY-001 / S052：真实退出结果与成熟fixture的有界运行
+
+记录时间：2026-11-26T06:27:52.401252+00:00。独立Builder实际退出候选及23记录反控/10固定运行已交，root仅协调标准命令执行，独立Validator核验中。Chrome首片改标准fixtures，撤回额外profile管理承诺；2技术用例实际通过，不启动DataEase/数据库，不等同产品验收。原seed已定位且静态计算与6761/5093一致，后续仍需当前源码隔离构建及私有fixture。详见[唯一进展源](Artifacts/Stage-Plan-SP-007/Progress.md)，原分母/20关闭数不变。
+
+
+### DE-QUALITY-001 / S052：接收两份独立有界结论，原目标继续
+
+记录时间：2026-11-26T06:39:52.021051+00:00。退出实际27包与Chrome两技术用例分别取得独立支持；角色B01仅当前27包接续范围可处置，历史不追认。Chrome保护清单应称3786记录/3785不同路径，不回写冻结证据。接收结果不关闭CR21–24/S052或父Goal；继续当前源码隔离构建/私有H2/真实业务及BDD/最终完整对账，详见[唯一进展](Artifacts/Stage-Plan-SP-007/Progress.md)。
+
+
+### DE-QUALITY-001 / S052：按标准离线失败有限补缓存
+
+记录时间：2026-11-26T07:19:53.036302+00:00。当前源码构建采用已审标准Maven和私有source/m2/settings/env；初始父模型缺项用标准日志定位，仅补本机明确存在的36、随后6文件并逐次新准入，不改POM/版本、不造resolver、不联网。两次模型失败不作产品RED/构建成功，编译/后端尚未证明；继续而非把普通可恢复缺项当暂停。私有H2/身份/CSV设计并行独立审，当前尚未运行。详见[Progress](Artifacts/Stage-Plan-SP-007/Progress.md)。

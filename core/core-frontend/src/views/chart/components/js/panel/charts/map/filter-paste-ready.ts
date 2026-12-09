@@ -1,3 +1,9 @@
+import {
+  createFilterPasteCleanupScope,
+  mergeFilterPasteCleanupReports,
+  retainFilterPasteCleanupReport,
+  type CleanupCallback
+} from '@/custom-component/filter-copy/mvp-filter-paste-cleanup'
 import { useMapStoreWithOut } from '@/store/modules/map'
 
 interface MapEvents {
@@ -13,7 +19,10 @@ export class FilterPasteMapReady {
   private pending = 1
   private closed = false
   private settled = false
-  private cleanups: Array<() => void> = []
+  private cleanupScope = createFilterPasteCleanupScope()
+  private timerCleanup = createFilterPasteCleanupScope()
+  private childReports: Array<() => ReturnType<CleanupCallback>> = []
+  private cleanupSequence = 0
   private timer: ReturnType<typeof setTimeout>
 
   constructor(readonly isCurrent: () => boolean) {
@@ -24,6 +33,8 @@ export class FilterPasteMapReady {
     // drawChart 自身还在 await SDK/资产时也消费拒绝，避免未处理拒绝。
     this.ready.catch(() => undefined)
     this.timer = setTimeout(() => this.fail(new Error('paste_map_timeout')), 30000)
+    const timer = this.timer
+    this.timerCleanup.add('map:ready-timeout', () => clearTimeout(timer))
   }
 
   check() {
@@ -48,7 +59,9 @@ export class FilterPasteMapReady {
   listen(target: MapEvents, event: string, callback: (...args: unknown[]) => void) {
     if (!this.check()) return
     target.on(event, callback)
-    this.cleanups.push(() => target.off(event, callback))
+    this.cleanupScope.add(`map:listener:${event}:${++this.cleanupSequence}`, () =>
+      target.off(event, callback)
+    )
   }
 
   errors(target: MapEvents) {
@@ -74,7 +87,7 @@ export class FilterPasteMapReady {
   private done() {
     if (--this.pending === 0 && this.check() && !this.settled) {
       this.settled = true
-      clearTimeout(this.timer)
+      this.timerCleanup.dispose()
       this.resolve()
     }
   }
@@ -86,36 +99,42 @@ export class FilterPasteMapReady {
   fail(error: unknown) {
     if (!this.settled) {
       this.settled = true
-      clearTimeout(this.timer)
+      this.timerCleanup.dispose()
       this.reject(error)
     }
     this.closed = true
     this.release()
   }
 
-  addCleanup(cleanup: () => void) {
-    if (this.closed) {
-      try {
+  addCleanup(cleanup: (() => void) | CleanupCallback) {
+    const child = 'cleanupReport' in cleanup ? (cleanup as CleanupCallback) : null
+    if (child) this.childReports.push(retainFilterPasteCleanupReport(() => child.cleanupReport()))
+    this.cleanupScope.add(
+      `map:resource:${++this.cleanupSequence}`,
+      invocation => {
+        if (!child) invocation.enterVendor()
         cleanup()
-      } catch {
-        /* 晚到的已知资源仍须释放。 */
-      }
-    } else this.cleanups.push(cleanup)
+      },
+      !child
+    )
+    if (this.closed) this.release()
+  }
+
+  cleanupReport() {
+    return mergeFilterPasteCleanupReports([
+      this.cleanupScope.report(),
+      this.timerCleanup.report(),
+      ...this.childReports.map(read => read())
+    ])
   }
 
   private release() {
-    const cleanups = this.cleanups.splice(0)
-    for (const cleanup of cleanups) {
-      try {
-        cleanup()
-      } catch {
-        /* 失败不阻止其余局部监听解绑。 */
-      }
-    }
+    this.cleanupScope.dispose()
   }
 
   dispose() {
     this.fail(new Error('paste_map_cancelled'))
+    return this.cleanupReport()
   }
 }
 

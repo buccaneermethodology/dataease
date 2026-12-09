@@ -1,0 +1,201 @@
+{
+  "schema_version": "de_quality_s052_semantic_pre_review_findings_v2",
+  "session_id": "DE-EXEC-S052",
+  "task_id": "SP007-S052-PRE-REVIEW-r002",
+  "reviewer": "/root/s052_pre_review",
+  "round": 2,
+  "round_budget": 3,
+  "mode": "full_baseline_new_tooling_impact_and_original_business_delta",
+  "at": "2026-11-23T01:22:22.114882+00:00",
+  "canonical_card_digest": "a9f32f6b39478f60ae9b25cc00de3e73d4ee3656553c201efb52334ebc7e6539",
+  "raw_card_sha256": "8c1b700b713b856d2f919107a6344bf169d0f22d646c2c0ea6335e73a2844f1b",
+  "design_freeze_validity": "FAIL",
+  "implementation_entry_readiness": "WEAK",
+  "overall_verdict": "BLOCKED_FOR_WHOLE_BUSINESS_PACKAGE",
+  "verdict_meaning_zh": "成熟工具路线成立，完整业务冻结仍有两处实质缺口；仅依赖布置+标准webServer capability spike可在另行匹配准入后安全实施，不准入全量S052。WEAK不是模糊conditional pass。",
+  "blocking_count": 2,
+  "nonblocking_count": 1,
+  "findings": [
+    {
+      "id": "S052-PR2-B01",
+      "blocking": true,
+      "priority": "P1",
+      "taxonomy": [
+        "S2",
+        "S4",
+        "S5",
+        "L2",
+        "L5"
+      ],
+      "title": "新wire schema与实际DataEase载荷之间缺少冻结的标准化合同",
+      "source_refs": [
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/design-r003.md",
+          "line": 117
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/design-output-r003/reusable-fixtures-r003.json",
+          "pointer": "/fixtures/[case_id=S052-EVIDENCE/symbolic-csv/valid/normal]/files/events.json"
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/design-output-r002/validate_design_inputs.py",
+          "line_start": 49,
+          "line_end": 55
+        }
+      ],
+      "observation": "新valid事件要求顶层schema_version/resource_id/save_load_pairs、wire.request_id、query.request.resourceId和marks.resource_id。历史真实SymbolicFreshUi及RuntimeMapStable事件保留HTTP/code/request/body，但没有上述顶层/关联字段，真实query也没有resourceId。r002构造自检直接将这些新字段当正确性依据，r003保留原字节而未定义原始wire→标准业务输入的来源/映射/错误政策。",
+      "impact": "Builder只能拒绝实际好证据，或自行设计normalizer并合成身份/配对，偏离先冻结oracle的要求。标准Playwright不会自动生成这些DataEase字段；换框架不能解决输入边界。",
+      "required_repair": "在Design冻结最小业务标准化边界，或让小checker直接消费真实原shape；明确原始wire/request对象sequence、resource归属、save/load配对及marks的来源，不把事后构造的request_id/resourceId当网络原字段。给一份实际shape正控和错资源/错顺序/缺响应等反控的稳定输入/预期及SHA。可用纯数据函数，不造通用schema平台，也不放松HTTP/code/聚合/树/配对要求。",
+      "new_in_round2_reason": "r001未含r002标准化fixture；这批shape和r003复用职责在首轮后新生成，首轮不可能核到当前边界。",
+      "scope_impact": "阻断CSV业务实现及接线/全量业务验收；不阻断不读取业务wire的依赖/标准框架能力spike。",
+      "confirmation_refs": [
+        "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/pre-review-output-r002/wire-shape-delta-r002.json"
+      ],
+      "original_obligations_closed": false
+    },
+    {
+      "id": "S052-PR2-B02",
+      "blocking": true,
+      "priority": "P1",
+      "taxonomy": [
+        "S1",
+        "S2",
+        "S4",
+        "L1",
+        "L2",
+        "L5"
+      ],
+      "title": "纯业务表仍混入未获原场景支持的clipboard前置和互相冲突的重开值",
+      "source_refs": [
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/design-output-r003/business-scenarios-r003.json",
+          "pointer": "/scenarios/[scenario_id=OBS-ROLE-PERMISSION-CONTROLS]/expected/role_cases"
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/design-output-r003/build_replan_artifacts.py",
+          "line_start": 11,
+          "line_end": 44
+        }
+      ],
+      "observation": {
+        "role_controls": "6个role_cases固定clipboard_tree=500和target_tree=200。原observe-role-permission-controls-r001.js从reload/初始unknown直接切aggregate/单角色，整个入口没有copy/paste；原保护是reason、按钮、角色隔离、deny优先和0 query。当前未声明任何建立500剪贴板的新前置或原意依据。这个原controls合同不能由inflight场景的预复制500前置替代。",
+        "reopen_conflicts": [
+          "OBS-EMPTY-TARGET-NETWORK",
+          "OBS-FIELD-COMPATIBILITY",
+          "OBS-PASTE-HISTORY",
+          "OBS-REPEATED-PASTE",
+          "OBS-ROLE-INFLIGHT-PERMISSION"
+        ],
+        "reopen_detail": "上述5个非保存场景顶层reopened_threshold=500，同时expected.restore(d)_threshold=200；角色/空目标/field/history/repeated均仍可被一个读取全表的Builder解释成相反恢复目标。r003没有声明顶层字段仅为非规范provenance；该文件被定义为runtime业务fixture。"
+      },
+      "impact": "Builder需要自行决定是否新增复制动作和哪个恢复值为oracle；虽然41方向已纠正，这些剩余字段仍可让框架稳定执行错误预期。",
+      "required_repair": "剔除或明确标为非规范provenance的通用字段，给每案唯一动作前置/复制/保存/恢复语义；controls保留原无复制路线及相应clipboard未声明/实际baseline政策，若确需新增前置须独立说明来源与影响，不借用inflight合同。技术ID映射可替换，业务200/500和原角色判断不可自行变化。",
+      "new_in_round2_reason": "有争议字段在首轮后r002首次生成，r003将其从adapter环境提升为产品业务表；属于新输入Delta，并非首轮遗漏既有读域。",
+      "scope_impact": "阻断受影响产品spec/helper业务oracle实施及全量业务准入；不影响标准依赖/webServer toy spike。",
+      "confirmation_refs": [
+        "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/pre-review-output-r002/replan-audit-r002.json"
+      ],
+      "original_obligations_closed": false
+    },
+    {
+      "id": "S052-PR2-N01",
+      "blocking": false,
+      "priority": "P2",
+      "taxonomy": [
+        "S3",
+        "S4",
+        "L0",
+        "L2"
+      ],
+      "title": "旁置元数据与env源码已补足部分Unknown，后续现态引用应吸收但不得改写旧快照",
+      "source_refs": [
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/root-dependency-addendum-r001.json"
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/residual-risks-r001.json",
+          "pointer": "/risks/[risk_id=R-DEPENDENCIES or R-ENV-MERGE]"
+        }
+      ],
+      "observation": "旧选型/风险产出时精确release与env merge Unknown成立；当前registry明确候选@playwright/test1.65.1→playwright/core1.65.1、pngjs7.0.0，元数据license/engines/integrity/unpackedSize已可读。固定v1.65.1 webServer源码明确合并process.env与options.env，所以白名单对象不能删除父变量。",
+      "required_repair": "后续执行包和当前风险说明引用addendum，选择固定候选并将env合并列为已知行为；继续保留安装、release归档LICENSE/NOTICE、Chromium/平台和本地capability验证未完成。不得回写r003冻结历史或把静态确认当实测。",
+      "new_in_round2_reason": "用户换路线后的新增只读元数据与锁版源码旁置证据，首轮不存在。",
+      "scope_impact": "非阻断现态吸收；元数据不是安装授权，env最小化原must-have不因此关闭。",
+      "original_obligations_closed": false
+    }
+  ],
+  "safe_next_slice_ref": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/pre-review-output-r002/safe-next-slice-r002.json",
+  "first_round_disposition": [
+    {
+      "id": "S052-PR1-B01",
+      "status": "design_corrected",
+      "basis": "41原源方向与r003均吻合，20/21准确；未来GREEN未实施不据此重开设计问题"
+    },
+    {
+      "id": "S052-PR1-B02",
+      "status": "design_corrected",
+      "basis": "region probe-only，copy/paste/save/candidate均0，实际采样不固定合成三标签"
+    },
+    {
+      "id": "S052-PR1-B03",
+      "status": "design_corrected",
+      "basis": "CSV缺输入/坏JSON/schema2、证据拒绝1；39对normal/-O输入bytes一致"
+    },
+    {
+      "id": "S052-PR1-B04",
+      "status": "route_rebased_partially_resolved_remaining_business_deltas",
+      "basis": "自研adapter/parser/manager派生退役有来源；具体输入/业务边界剩余见PR2-B01/B02，非要求未来GREEN已存在"
+    },
+    {
+      "id": "S052-PR1-B05",
+      "status": "original_must_have_open_framework_spike_next",
+      "basis": "已明确group/自然exit/env未闭合且有安全spike；不把未实测等同规划失败或关闭原CR"
+    },
+    {
+      "id": "S052-PR1-N01",
+      "status": "design_corrected",
+      "basis": "49当前counterpart/9历史未知明示"
+    }
+  ],
+  "checked_without_new_blocker": [
+    "用户成熟工具优先authority与最小职责分工；无改原24/11/7/DEV49/延期分母",
+    "299迁移不重不漏且顺序一致，13派生退役、25进程待覆盖合理，259计划不等于原259分母",
+    "Playwright真实Page/Locator/fixture/route/timeouts/reporter复用；不造通用observer/adapter/clock/scheduler/schema平台",
+    "三种业务证据层分开，56产品正链、86真实浏览器合成helper、78CSV离线、29PNG、10framework spike未冒充实际通过",
+    "private包+标准shrinkwrap适配当前ignore，mjs和两个直接测试依赖合理，不动生产依赖/旧58，不重复直接装pixelmatch",
+    "pngjs+Buffer strict与字节/视觉分离；alpha0/128-129/opaqueRGB/单级变化/尺寸/字节异像素同有明确反控；完整语法派生退役符合用户新指令",
+    "relative descriptor/session/operation规则去除100/1/1-2及假canvas常量；stock首次正确一批/合法置换最多两批、日期/顺序保留；field九案abort、numeric6761/5093、S2/picture/history/date等有来源",
+    "12风险2依赖/5must-have/5非阻断划分合理；登记不等于延期审批，S050范围外产品N01仍独立保留"
+  ],
+  "not_checked": [
+    {
+      "scope": "实际包安装、归档完整性/NOTICE、Chromium/本地npm ci",
+      "reason": "本lane禁止安装/执行外部包；当前registry和锁版公开源码仅只读证据",
+      "effect": "作为safe slice前置/交付验证，不伪称已就绪"
+    },
+    {
+      "scope": "Playwright/pngjs新UUT或webServer toy进程实际运行",
+      "reason": "尚未实施且本lane禁止启动服务；未来GREEN不是本预审前提",
+      "effect": "capability/strict/原CR仍open，可按唯一safe slice匹配准入推进"
+    },
+    {
+      "scope": "真实DataEase56场景/DEV49/业务库/权限",
+      "reason": "当前环境归属、数据隔离、fixture恢复均未知；监听7070/8100/8110不授予使用权",
+      "effect": "产品层保持未运行，B01/B02修正与环境门满足前不能全量准入"
+    },
+    {
+      "scope": "所有外部历史消费者及逐行复验180历史原件",
+      "reason": "旧180与既有独立观察按有效SHA复用；本轮完整核新路线影响与业务Delta，不重复无变化长矩阵",
+      "effect": "不新增所有外部消费者或历史全面等价声明"
+    }
+  ],
+  "same_class_residuals": [
+    "15特殊家族所有通用metadata须按实际动作/恢复状态逐项消歧，不只改五个reopened字段",
+    "离线fixture自检须对齐真实API shape，不能只自证新构造schema",
+    "helper反控不替代产品负例/持久化，所有错误传播在实际新UUT验证",
+    "after-ready应用exit、group与env原must-have保持待实证；必要补充只按spike缺口设计"
+  ],
+  "repair_prediction": "业务作者集中修PR2-B01/B02，在同工件第3/3轮仅核这两项与必要影响，不重置预算；并行的标准依赖/capability spike在独立准入后可先提供真实成熟框架证据，但不关闭CR22。",
+  "scope_delta": "按用户新路线退役未通过的自研派生合同，不减少原业务分母；本review不批准新业务预期/延期/安装或发布",
+  "session_or_goal_closed": false
+}

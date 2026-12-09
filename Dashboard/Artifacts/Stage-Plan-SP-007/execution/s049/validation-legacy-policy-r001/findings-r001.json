@@ -1,0 +1,97 @@
+{
+  "schema_version": "s049_legacy_policy_pre_review_findings_v1",
+  "task_id": "SP007-S049-LEGACY-POLICY-PRE-REVIEW-r001",
+  "candidate_sha256": "31b7d8eed3a3e58f30d3296ab36546643f0f0f8d6d59de8e67fb4b608cc0dc12",
+  "design_freeze_validity": {
+    "verdict": "NEEDS_REVISION",
+    "explanation": "原目标/F03边界有效，当前候选oracle尚有未封闭通道与phase映射，不能正式冻结为可执行预期"
+  },
+  "implementation_entry_readiness": {
+    "verdict": "NOT_READY_FOR_FORMAL_ORACLE_ADAPTER",
+    "explanation": "支持一轮集中修订当前候选并进行短Delta核验。精确closed/late通道、identity映射和原断言均固定后，可授权原两测试入口的有界oracle适配。"
+  },
+  "review_round": {
+    "identity": "new eight-case oracle candidate",
+    "round": 1,
+    "max_rounds": 3,
+    "original_architecture_budget_reset": false
+  },
+  "findings": [
+    {
+      "id": "S049-LP-F01",
+      "severity": "blocking",
+      "title": "HV003 closed返回与晚到通知仍为描述性字符串，不能无歧义执行",
+      "affected": [
+        "HV001-003"
+      ],
+      "support": "old1两次各创建inner，inner每次创建deep，F03预算给old2/inner4/deep8。原同步两次dispose后再drain时，open nested三个返回[]，closed deep2/inner2/deep3/deep4依次返回[deep]/[inner]/[deep]/[deep]；raw notify总5批，依次[old,inner,deep]、[deep]、[inner]、[deep]、[deep]。",
+      "minimum_revision": "冻结全部API调用/返回完成顺序与原Error对象symbol绑定、通知phase/registration归属和精确批次数。不得按actual生成这些值，不得合并同Error对象的不同登记通知。"
+    },
+    {
+      "id": "S049-LP-F02",
+      "severity": "blocking_shared_oracle_definition",
+      "title": "registration/attempt/phase投影与观测边界尚未形成明确可执行判据",
+      "affected": [
+        "G2OWN-020",
+        "G2OWN-021",
+        "G2OWN-022",
+        "G2OWN-023",
+        "HV001-002",
+        "HV001-003",
+        "HV001-008",
+        "HV001-010"
+      ],
+      "support": "候选保留first_attempt_event_projection与ordering描述，但原events仅字符串，缺实际registration/attempt映射。HV003的closed分支依赖保持原无await的initial assertions→两次dispose边界，终态还需drain深层新登记。",
+      "minimum_revision": "标记每次replace创建的真实registration、父registration/父attempt与每次调用。保留原首轮确切顺序，显式排除的是该registration attempt2事件。保留原两次dispose步骤及其返回断言，随后有界drain至已登记集合终态。允许的等价因果偏序须预先写出，不交给actual决定。"
+    },
+    {
+      "id": "S049-LP-F03",
+      "severity": "required_concentrated_revision",
+      "title": "其余HV的无晚到分支及八case完整通道仍需显式封闭",
+      "affected": [
+        "HV001-002",
+        "HV001-008",
+        "HV001-010",
+        "G2OWN-020",
+        "G2OWN-021",
+        "G2OWN-022",
+        "G2OWN-023"
+      ],
+      "support": "002/008/010只有inner1持续失败，无closed新registration，late通知与closed nested新增返回均应为空。022另有new1成功一次。023 reporter sentinel只能附加到返回通道，raw notify仅setup。010在setup阶段的结果cleanupErrors为[inner]，其余HV ready结果为[]。",
+      "minimum_revision": "将原返回/通知/正常资源次数/终态channel逐项绑定。原primary/cause/实例/状态/assertion保持原函数检查。每次retry实际throw必须仍是fixture sentinel，不能只验证firstError而放过后续ASSERTION或替代Error。"
+    },
+    {
+      "id": "S049-LP-N01",
+      "severity": "non_blocking_boundary_note",
+      "title": "scope_delta字段仅作已批准F03演进追溯",
+      "affected": [
+        "G2OWN-020",
+        "G2OWN-021",
+        "G2OWN-022",
+        "G2OWN-023",
+        "HV001-002",
+        "HV001-003",
+        "HV001-008",
+        "HV001-010"
+      ],
+      "support": "当前八条的两轮政策有原F03来源，case/fixture/callback图与分母可保持。候选文字不自动引入新的用户审批前置或缩围。",
+      "minimum_revision": "把政策演进来源、原expected保全、当前新oracle identity分列；真正新增/删除义务才另列实际Scope Delta。"
+    }
+  ],
+  "controls": {
+    "derivation_frozen_before_runtime_sha256": "09a70ab2c9debe8aeeb505d47e252cf139a73321784b9f00f74bb714d7d94cbc",
+    "helper_cases": 4,
+    "HV_cases": 4,
+    "all_controls_match": true,
+    "accepted_transcript_baselines": 8,
+    "rejected_transcript_mutations": 63,
+    "formal_test_files_changed": false
+  },
+  "same_root_residuals": "晚到返回/通知描述性字符串在四个HV条目共用；按首次错误或callback字符串聚合也会影响全部八条的有限预算与Error通道。",
+  "unknown": [
+    "未来正式oracle适配的真实插桩/比较代码尚未交付",
+    "完整原23/10/18入口的新oracle运行结果",
+    "完整S049独立最终验收"
+  ],
+  "no_closure": true
+}

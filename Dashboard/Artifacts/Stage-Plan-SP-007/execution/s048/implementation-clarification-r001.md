@@ -1,0 +1,11 @@
+# S048 旧导航测试的同轨迹语义映射
+
+此补充由root控制lane解释已批准r002设计与pre-review-r003，不改冻结39case/设计/完成合同，也不减少24项分母。不是新产品范围授权或实现验收。
+
+旧query-single-select-session.test.ts的navigationSave轨迹（写前版本735–750）：markSent→invalidate→收到该特定请求明确success。旧断言要求INVALID_TOKEN、outcomeUnknown=[3]及随后beginSession OUTCOME_UNKNOWN_PRESERVED，是同一旧导航语义链。r002已明确：失活撤销当前应用资格，原token仍可定位，确定ACK退役并归档旧资源事实，不应用新画布。不能在仅失活时先将仍在途且结果尚未到达的请求强行变成已终结unknown。
+
+因此，已允许的“invalidate后冲突断言旧新语义映射”覆盖这同一navigationSave轨迹的三处相互依赖断言：用success/application=none替代INVALID_TOKEN；用pending为空、unknown为空、原ACK归档替代[3]；在没有其他unknown时不再断言OUTCOME_UNKNOWN_PRESERVED，验证合法begin可继续。dirty保持，新页业务状态和原callback不受旧ACK改变，必须补对应观察。
+
+这不是允许删除真正unknown保护。unknownCreateOwner（约617–620）、unknownUpdateOwner（约669）及其他真实transport unknown、缺ID、未知迟到ACK、BUSY_CREATE、重叠/乱序断言保持；真正已经迁移unknown的请求，后到普通ACK仍不能洗掉该记录。新正式INFLIGHT-UNMOUNT/UNKNOWN-LATE-ACK/UNKNOWN-SCOPE各案须分别证明这两类轨迹，不能混为一种。
+
+原测试完整字节在baseline-extra-r001中保留。只改同文件同navigationSave轨迹的矛盾断言及必要说明，不改其他历史报告/fixture，不扩大23个路径。Validator按原r002+本说明核对，若实现/测试偏离仍为阻断。

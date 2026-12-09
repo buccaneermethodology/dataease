@@ -1,0 +1,124 @@
+{
+  "schema_version": "s052_image_pre_review_findings_v1",
+  "reviewer": "/root/s052_pre_review_r003",
+  "image_review_round": 1,
+  "maximum_image_review_rounds": 3,
+  "original_design_round": 3,
+  "python_implementation_round": 3,
+  "prior_round_histories_not_reset": true,
+  "at": "2026-11-26T01:36:49.962002+00:00",
+  "card_canonical_sha256": "fcbbc67bd4bc3532f05b946f5133c422bc6f6610d9985f882480af6e7320f89c",
+  "dependency_verdict": "OBSERVED_INSTALLED_SRI_LICENSE_AND_PROTECTED_BYTES_MATCH",
+  "overall_29_readiness": "NOT_READY_OPEN_MUST_REJECT_GAP",
+  "partial_builder_readiness": "READY_FOR_PARTIAL_CANDIDATE_ONLY",
+  "design_freeze_validity": "PARTIAL_IMPLEMENTATION_BOUNDARY_VALID_FULL_29_CAPABILITY_UNPROVEN",
+  "blocking_count": 1,
+  "nonblocking_count": 0,
+  "failed_frozen_case_count": 2,
+  "findings": [
+    {
+      "id": "S052-IMAGE-PR1-B01",
+      "blocking_full_29": true,
+      "priority": "P2",
+      "title": "pngjs公开同步解码接受两份冻结scanline损坏输入",
+      "case_ids": [
+        "S052-PNG-LIB-ERROR/short_scanline",
+        "S052-PNG-LIB-ERROR/trailing_scanline_bytes"
+      ],
+      "expected": {
+        "read_or_decode_must_reject": true,
+        "cannot_report_equal": true
+      },
+      "actual": "PNG.sync.read均成功返回2x3/24RGBA，无异常；基本形态守卫无法识别",
+      "evidence_ref": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/image-comparison-r001/pre-review/pngjs-capability.json",
+      "async_alternative_ref": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/image-comparison-r001/pre-review/pngjs-async-length.json",
+      "async_result": "short进程内部未捕获error退出1；trailing仍成功；不是已证替代",
+      "required_disposition": "保留两must-reject及原29分母；不能自造parser/改oracle/skip。后续成熟解码能力评估或有据Scope Delta由root处理，本review不批准降级。",
+      "relation_to_original_CR23": "原CR23是尺寸差输出different_pixels0的含混；两项是r003/r004保留派生损坏拒绝要求，不是同一触发，仍阻断当前全29合同。",
+      "current_obligation_level": "frozen_29_case_specific_requirement_not_proven_original_user_named_must_have"
+    }
+  ],
+  "library_probe_summary": {
+    "total": 29,
+    "valid_comparisons": 13,
+    "valid_comparisons_match": 13,
+    "error_inputs": 10,
+    "error_inputs_rejected": 8,
+    "semantic_constant_cases": 6,
+    "semantic_constant_cases_match": 6,
+    "not_new_UUT_green": true,
+    "runtime": "Node24.21.0/pngjs7.0.0/Darwin-arm64",
+    "source_ref": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/image-comparison-r001/pre-review/pngjs-capability.json"
+  },
+  "dependency_summary": {
+    "exact_packages": 4,
+    "all_tar_SRI_and_installed_files_match": true,
+    "all_protected_14_files_match": true,
+    "license_NOTICE_snapshots_exact": true,
+    "no_framework_or_product_validation": true
+  },
+  "original_RED": {
+    "ref": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/image-comparison-r001/pre-review/legacy-dimension-red.json",
+    "observed_sizes": [
+      [
+        2,
+        3
+      ],
+      [
+        3,
+        3
+      ]
+    ],
+    "observed_different_pixels": 0,
+    "source_exact_copy": true,
+    "qualified_as": "旧含混尺寸输出RED；非消费者已误判或产品失败证明"
+  },
+  "criteria": {
+    "I01": "design_and_library_capability_bounded_observed",
+    "I02": "29_cases_and_23_fixtures_exactly_preserved",
+    "I03": "full_29_not_met_2_open_failures",
+    "I04": "mature_decoder_boundary_preserved_no_parser",
+    "I05": "legacy_dimension_RED_qualified_new_UUT_not_run",
+    "I06": "partial_candidate_entry_only_not_CR_closeout"
+  },
+  "partial_admission_constraints": [
+    "全部29仍运行，2条原断言必须实际失败而非skip/todo/放宽，test非零结果保留",
+    "只实现小函数/标准node:test/文档，实际结果报告19有效语义+8拒绝及2未完成，不预签通过数",
+    "不接默认58/历史消费方/产品，不能当坏PNG通用验证器",
+    "不造PNG parser、不重编码输入消除损坏、不引入视觉容差/alpha归一化",
+    "business/依赖锁/冻结原件保护，后续独立验证仍单列整体未完成"
+  ],
+  "scope_delta_approved": false,
+  "original_denominators_preserved": {
+    "CR": 24,
+    "QAC": 11,
+    "sessions": 7,
+    "image_cases": 29
+  },
+  "not_checked": [
+    "新UUT/左右错误对称/多通道像素计数/最终包与入口接线",
+    "框架浏览器/截图/服务/JAR/进程env/数据库权限/56-DEV49/S053",
+    "所有候选解码器/任意PNG语法/性能与跨平台穷尽"
+  ],
+  "safe_next_action": "签明确partial-candidate matching admission后实现候选并如实全跑29；或后续成熟解码能力/有据Scope Delta评估；不得签全29完成",
+  "bindings_ref": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/image-comparison-r001/pre-review/bindings.json",
+  "review_ref": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/image-comparison-r001/pre-review/review.md",
+  "CR23_closed": false,
+  "S052_closed": false,
+  "session_or_goal_closed": false,
+  "requirement_provenance": {
+    "original_CR23": "尺寸差/同尺寸相同不同/错误图片；无两具体scanline点名",
+    "parent_QAC09_and_stage_plan": "PNG尺寸不等及Python-O固定反例；无两具体scanline点名",
+    "derived_case_origin": {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/design-output-r001/freeze_contract.py",
+      "lines": "62-64",
+      "role": "Agent自研PNG错误矩阵派生；r002物化、r003/r004保留"
+    },
+    "mature_reuse_design_ref": {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/design-r003.md",
+      "line": 99,
+      "boundary": "完整语法执法派生退役；代表性签名/CRC/截断/zlib保留，非典型宽容列风险"
+    },
+    "current_status": "两例仍为冻结29案must-reject；并无原用户/父QAC对两具体例点名的证据。root可提出显式Contract Patch，本review不作删除/降级/预批。"
+  }
+}

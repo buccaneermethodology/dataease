@@ -1,0 +1,56 @@
+{
+  "schema_version": "s052_private_cold_start_independent_validation_findings.v1",
+  "at_utc": "2026-11-26T11:08:45.120742+00:00",
+  "reviewer": "/root/s052_webserver_api_pre_review",
+  "mode": "full_baseline",
+  "evidence_package_verdict": "PASS_BOUNDED_PARTIAL_OBSERVATIONS",
+  "runtime_acceptance": "PARTIAL_REQUEST_PASS_ENGINE_INIT_ERROR_JAVA_EXIT_UNKNOWN",
+  "full_environment_ready": false,
+  "blocking_count": 1,
+  "nonblocking_count": 0,
+  "findings": [
+    {
+      "id": "S052-PRIVATE-COLD-START-VAL1-B01",
+      "kind": "task_configuration_runtime_compatibility",
+      "blocking": true,
+      "blocking_scope": "完整私有引擎初始化ready与后续业务环境声明，不否定本轮request1/1或证据包一致性",
+      "status": "observed_failure_preserved",
+      "title": "engine JDBC的file:形式在既有序列化guard处被拒绝",
+      "evidence": [
+        {
+          "stream": "playwright.stdout.txt",
+          "line": 430,
+          "fingerprint": "JsonUtil Illegal parameter: file: through H2[jdbc]"
+        },
+        {
+          "stream": "playwright.stdout.txt",
+          "line": 482,
+          "fingerprint": "JsonUtil.toJSONString returned null -> Listener caught NPE"
+        }
+      ],
+      "causal_chain": "EngineManage.initSimpleEngine:161/165 -> H2.getJdbc:22 -> JdbcUrlSecurityPolicy.common file: guard -> JsonUtil serialization exception returns null -> Listener catches NPE",
+      "recommended_next": "另开受控config-only revision，将dataease.path.engine改用jdbc:h2:/绝对私有路径，参数保持既有允许集合；保留当前失败根，冻结新根/配置/验收/准入后再观察。不改安全policy或生产源码，不新增CR25。",
+      "static_limit": "EngineManage当前默认值本就采用jdbc:h2:/opt/...形式；只支持该适配方向静态合理，不保证新启动完整成功。"
+    }
+  ],
+  "required_not_observed": [
+    {
+      "id": "REAL-JAVA-STOP",
+      "raw_exit_code": null,
+      "raw_signal": null,
+      "verdict": "Unknown; standard stop/graceful shutdown and finite post-run samples do not close expected-stop policy"
+    },
+    {
+      "id": "DURING-RUN-LISTENER-OWNER",
+      "verdict": "not_observed; old filename corrected, actual lsof samples are post-run only"
+    }
+  ],
+  "config_only_follow_on": "READY_FOR_NEW_CONFIG_ADAPTATION_DESIGN_AND_MATCHING_ADMISSION; no implementation performed",
+  "not_product_defect_25": true,
+  "original_counts": {
+    "CR": 24,
+    "QAC": 11,
+    "Sessions": 7,
+    "closed_CR": 20
+  }
+}

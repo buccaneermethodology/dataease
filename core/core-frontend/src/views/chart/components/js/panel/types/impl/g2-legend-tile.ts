@@ -1,3 +1,7 @@
+import {
+  createFilterPasteCleanupScope,
+  filterPasteCleanupCallback
+} from '@/custom-component/filter-copy/mvp-filter-paste-cleanup'
 import type { Chart as G2Chart, G2Spec } from '@antv/g2'
 import { toLinearGradient } from '../../common/common_antv'
 
@@ -414,13 +418,28 @@ export const installG2TiledLegendStateAdapter = (chart: G2Chart) => {
   chart.on('legend:filter', filter)
   chart.on('legend:focus', focus)
   chart.on('legend:reset', reset)
-  return () => {
-    chart.off('afterrender', syncSvgLayout)
-    resizeObserver.disconnect()
-    svgLegends.clear()
-    restoreLegendPlots()
-    chart.off('legend:filter', filter)
-    chart.off('legend:focus', focus)
-    chart.off('legend:reset', reset)
-  }
+  const cleanup = createFilterPasteCleanupScope()
+  cleanup.add('tiled:afterrender-off', () => chart.off('afterrender', syncSvgLayout))
+  cleanup.add('tiled:observer', () => resizeObserver.disconnect())
+  cleanup.add('tiled:svg-references', () => svgLegends.clear())
+  cleanup.add('tiled:filter-off', () => chart.off('legend:filter', filter))
+  cleanup.add('tiled:focus-off', () => chart.off('legend:focus', focus))
+  cleanup.add('tiled:reset-off', () => chart.off('legend:reset', reset))
+  let captured = false
+  return Object.assign(
+    () => {
+      if (!captured) {
+        captured = true
+        let index = 0
+        legendPlots.forEach((previous, plot) => {
+          cleanup.add(`tiled:plot-style:${++index}`, () => {
+            if (plot.style.pointerEvents === 'none') plot.style.pointerEvents = previous
+          })
+        })
+        legendPlots.clear()
+      }
+      return cleanup.dispose()
+    },
+    { cleanupReport: () => cleanup.report() }
+  )
 }

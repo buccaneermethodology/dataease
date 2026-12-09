@@ -38,7 +38,7 @@ import CommonGroup from '@/custom-component/component-group/CommonGroup.vue'
 import DeResourceGroupOpt from '@/views/common/DeResourceGroupOpt.vue'
 import {
   canvasSave,
-  canvasSaveWithParams,
+  canvasSaveWithCompletion,
   checkCanvasChangePre,
   findAllViewsId,
   initCanvasData
@@ -190,47 +190,68 @@ const saveCanvasWithCheck = (withPublish = false, status?) => {
   })
 }
 
+const saveToolbarState = { active: true }
+onBeforeUnmount(() => {
+  saveToolbarState.active = false
+})
+
 const saveResource = (checkParams?) => {
   if (styleChangeTimes.value > 0 || checkParams.withPublish) {
     eventBus.emit('hideArea-canvas-main')
     const loadingKey = permissionStore.getCurrentPath
     // 保存 + 发布合并为一次 loading：先占一个引用，保证两次请求之间计数不归零
-    if (checkParams.withPublish) {
-      tryShowLoading(loadingKey)
+    let released = false
+    const releaseOnce = () => {
+      if (released) return
+      released = true
+      if (checkParams.withPublish) tryHideLoading(loadingKey)
     }
+    if (checkParams.withPublish) tryShowLoading(loadingKey)
     nextTick(() => {
-      canvasSaveWithParams(checkParams, async () => {
-        snapshotStore.resetStyleChangeTimes()
-        wsCache.delete('DE-DV-CATCH-' + dvInfo.value.id)
-        if (!embeddedStore.baseUrl) {
-          // 改用 router.replace 保留原位替换语义并同步路由状态，确保数据集编辑后返回当前大屏
-          try {
-            await router.replace({
-              name: 'dvCanvas',
-              query: { dvId: String(dvInfo.value.id) }
-            })
-          } catch (e) {
-            console.error(e)
+      if (!saveToolbarState.active) {
+        releaseOnce()
+        return
+      }
+      try {
+        const execution = canvasSaveWithCompletion(checkParams, async () => {
+          wsCache.delete('DE-DV-CATCH-' + dvInfo.value.id)
+          if (!embeddedStore.baseUrl) {
+            // 改用 router.replace 保留原位替换语义并同步路由状态，确保数据集编辑后返回当前大屏
+            try {
+              await router.replace({
+                name: 'dvCanvas',
+                query: { dvId: String(dvInfo.value.id) }
+              })
+            } catch (e) {
+              console.error(e)
+            }
           }
-        }
-        if (appData.value) {
-          initCanvasData(dvInfo.value.id, { busiFlag: 'dataV', resourceTable: 'snapshot' }, () => {
-            useEmitt().emitter.emit('refresh-dataset-selector')
-            resourceAppOpt.value.close()
-            dvMainStore.setAppDataInfo(null)
-            useEmitt().emitter.emit('calcData-all')
-            snapshotStore.resetSnapshot()
-          })
-        }
-        if (checkParams.withPublish) {
-          publishStatusChange(checkParams.status).finally(() => {
-            tryHideLoading(loadingKey)
-          })
-        } else {
-          ElMessage.success(t('commons.save_success'))
-        }
-      })
-    })
+          if (appData.value) {
+            initCanvasData(
+              dvInfo.value.id,
+              { busiFlag: 'dataV', resourceTable: 'snapshot' },
+              () => {
+                useEmitt().emitter.emit('refresh-dataset-selector')
+                resourceAppOpt.value.close()
+                dvMainStore.setAppDataInfo(null)
+                useEmitt().emitter.emit('calcData-all')
+                snapshotStore.resetSnapshot()
+              }
+            )
+          }
+          if (checkParams.withPublish) {
+            await publishStatusChange(checkParams.status)
+          } else {
+            ElMessage.success(t('commons.save_success'))
+          }
+        })
+        execution.publicCompletion.catch(() => undefined)
+        void execution.terminal.then(releaseOnce)
+      } catch {
+        console.error('canvas_save_start_failed')
+        releaseOnce()
+      }
+    }).catch(() => releaseOnce())
   }
 }
 

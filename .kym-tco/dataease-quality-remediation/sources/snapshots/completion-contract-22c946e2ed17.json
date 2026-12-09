@@ -1,0 +1,282 @@
+{
+  "schema_version": "de_quality_completion_contract_v1",
+  "goal_id": "DE-QUALITY-001",
+  "raw_authority_ref": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/authority.md",
+  "original_base_ref": "Dashboard/Artifacts/Stage-Plan-SP-007/goal.md",
+  "must_have_ids": [
+    "CR-01",
+    "CR-02",
+    "CR-03",
+    "CR-04",
+    "CR-05",
+    "CR-06",
+    "CR-07",
+    "CR-08",
+    "CR-09",
+    "CR-10",
+    "CR-11",
+    "CR-12",
+    "CR-13",
+    "CR-14",
+    "CR-15",
+    "CR-16",
+    "CR-17",
+    "CR-18",
+    "CR-19",
+    "CR-20",
+    "CR-21",
+    "CR-22",
+    "CR-23",
+    "CR-24",
+    "QAC-01",
+    "QAC-02",
+    "QAC-03",
+    "QAC-04",
+    "QAC-05",
+    "QAC-06",
+    "QAC-07",
+    "QAC-08",
+    "QAC-09",
+    "QAC-10",
+    "QAC-11"
+  ],
+  "findings": [
+    {
+      "id": "CR-01",
+      "owner_session": "DE-EXEC-S048",
+      "observable_predicate": "统一快照身份及所有登记/读取契约；与CR-02联合修复。",
+      "verification": [
+        "真实Pinia记录、撤销、重做；验证manifest命中与生命周期仍有效"
+      ],
+      "closed": false
+    },
+    {
+      "id": "CR-02",
+      "owner_session": "DE-EXEC-S048",
+      "observable_predicate": "恢复以同一份发布根建立生命周期，明确对象所有权。",
+      "verification": [
+        "恢复后对实际Store组件调用allowsQuery/readDesign并进行查询、重做"
+      ],
+      "closed": false
+    },
+    {
+      "id": "CR-03",
+      "owner_session": "DE-EXEC-S048",
+      "observable_predicate": "先判形态再接管；受管失败明确反馈，不静默降级掩盖失败。",
+      "verification": [
+        "普通日期/多选/多条件一次确认；支持单选成功与失败提示；DEV启用边界"
+      ],
+      "closed": false
+    },
+    {
+      "id": "CR-04",
+      "owner_session": "DE-EXEC-S048",
+      "observable_predicate": "分开请求结算/退役与响应应用到当前画布的资格。",
+      "verification": [
+        "保存中确认/undo/redo；未发送、失败、迟到成功、create/update及重试；pending清零但不覆盖新状态"
+      ],
+      "closed": false
+    },
+    {
+      "id": "CR-05",
+      "owner_session": "DE-EXEC-S049",
+      "observable_predicate": "先准备提交包；定义发布事务/恢复；提交后清理错误单独分类。",
+      "verification": [
+        "每个发布步骤注入异常，核对Store、查询、画面、快照与资源；提交后cleanup失败验证"
+      ],
+      "closed": false
+    },
+    {
+      "id": "CR-06",
+      "owner_session": "DE-EXEC-S048",
+      "observable_predicate": "显式区分settle完成和persist成功，按outcome处理回调及dirty。",
+      "verification": [
+        "缺ID、成功、失败、未知及迟到响应；成功回调只在已确认保存时执行"
+      ],
+      "closed": false
+    },
+    {
+      "id": "CR-07",
+      "owner_session": "DE-EXEC-S049",
+      "observable_predicate": "按项隔离异常并追踪清理完成状态，重复调用安全。",
+      "verification": [
+        "逐项destroy/remove/disconnect抛错；后续清理仍执行；重复卸载与失败重试"
+      ],
+      "closed": false
+    },
+    {
+      "id": "CR-08",
+      "owner_session": "DE-EXEC-S050",
+      "observable_predicate": "先核对各模块原合同：支持空映射则安全返回空结果；规定非空则结构化拒绝；未定义的政策在设计冻结后准入，不先验缩小支持范围。",
+      "verification": [
+        "三模块空refs/空map/空fields组合均不抛TypeError；原合同支持空映射时断言合法空结果，规定禁止时断言明确错误结构；未定义政策先冻结"
+      ],
+      "closed": false
+    },
+    {
+      "id": "CR-09",
+      "owner_session": "DE-EXEC-S050",
+      "observable_predicate": "使用结构相等：对象键无序、数组有序，保留合法形态限制。",
+      "verification": [
+        "对象键顺序变化、数组换序、真实值差异及非法类型反例"
+      ],
+      "closed": false
+    },
+    {
+      "id": "CR-10",
+      "owner_session": "DE-EXEC-S050",
+      "observable_predicate": "保留合法自有数据键与预期原型，统一clone工具。",
+      "verification": [
+        "合法自有__proto__键、嵌套副本不共享、原型不变及输入不变"
+      ],
+      "closed": false
+    },
+    {
+      "id": "CR-11",
+      "owner_session": "DE-EXEC-S049",
+      "observable_predicate": "逐订阅者隔离并明确错误报告，身份失效先完成。",
+      "verification": [
+        "首/中listener抛错仍通知其余；登出/身份切换清理完整且不复用旧clipboard"
+      ],
+      "closed": false
+    },
+    {
+      "id": "CR-12",
+      "owner_session": "DE-EXEC-S050",
+      "observable_predicate": "小型共享数据工具和共同重建流程，保留合同差异；不新造DSL。",
+      "verification": [
+        "同组合法/非法输入覆盖各模块；拒绝顺序、错误码和输出独立性保持；真实调用使用共享实现"
+      ],
+      "closed": false
+    },
+    {
+      "id": "CR-13",
+      "owner_session": "DE-EXEC-S049",
+      "observable_predicate": "评估并提取局部协调职责；集中重复的同一能力规则，保留renderer分派、metadata协议和类型定义的合理职责，类型化准备/采用/失败阶段。",
+      "verification": [
+        "能力声明到实际renderer映射一致；准备、取消、采用、回滚时序保持"
+      ],
+      "closed": false
+    },
+    {
+      "id": "CR-14",
+      "owner_session": "DE-EXEC-S048",
+      "observable_predicate": "先修CR-04/06，再抽共同保存编排，分离远端结果和本地收尾。",
+      "verification": [
+        "两入口create/update成功/失败/本地callback抛错；Promise、dirty与兼容行为明确"
+      ],
+      "closed": false
+    },
+    {
+      "id": "CR-15",
+      "owner_session": "DE-EXEC-S051",
+      "observable_predicate": "TTL按deadline通知、revision缓存、展开重型详情时生成；字段树预索引按实际热点处理。",
+      "verification": [
+        "关闭/展开复制与序列化计数；TTL边界、更新新鲜度、卸载timer；只报告实测"
+      ],
+      "closed": false
+    },
+    {
+      "id": "CR-16",
+      "owner_session": "DE-EXEC-S050",
+      "observable_predicate": "按实际职责共享最小状态转移；若纯模型为独立oracle或域不同，保留其独立性并用同事件轨迹的生产组件差异测试约束漂移，说明理由并独立复核。",
+      "verification": [
+        "相同事件轨迹验证模型与组件一致；乱序、取消、重复刷新、关闭、卸载"
+      ],
+      "closed": false
+    },
+    {
+      "id": "CR-17",
+      "owner_session": "DE-EXEC-S047",
+      "observable_predicate": "保留fixture检查但与行为测试分开，使用禁止依赖或实际计数。",
+      "verification": [
+        "注入意外请求/Store/snapshot写入时测试必须失败；正常路径实际观测为0"
+      ],
+      "closed": false
+    },
+    {
+      "id": "CR-18",
+      "owner_session": "DE-EXEC-S047",
+      "observable_predicate": "独立类型入口；除目标brand约束外完全合法的反例，加合法正例。",
+      "verification": [
+        "入口确实编译该文件；移除目标约束时反例失效并导致检查失败；无关类型错不可遮掩"
+      ],
+      "closed": false
+    },
+    {
+      "id": "CR-19",
+      "owner_session": "DE-EXEC-S047",
+      "observable_predicate": "明确当前回归、types、browser、历史RED；固定依赖/环境/fixture和非零退出，冻结旧driver。",
+      "verification": [
+        "干净检出按文档执行；当前检查全部到达；缺依赖、子检查失败、顺序错误可靠非零",
+        "核对现有SymbolicMap Java/runner/cases和既有jar/support-classes的跟踪/来源/重建路径；干净检出不得依赖未交付的本地文件。"
+      ],
+      "closed": false
+    },
+    {
+      "id": "CR-20",
+      "owner_session": "DE-EXEC-S047",
+      "observable_predicate": "独立tmpdir，finally统一恢复卸载和清理，未知mock import fail-fast。",
+      "verification": [
+        "并发两run、加载/断言抛错、前后全局快照、临时资源清理及未知import"
+      ],
+      "closed": false
+    },
+    {
+      "id": "CR-21",
+      "owner_session": "DE-EXEC-S052",
+      "observable_predicate": "新增参数化公共driver与显式上下文/fixture；逐独有场景建立旧新映射，不改写冻结历史。",
+      "verification": [
+        "每个独有场景有维护或历史归档结论；干净fixture可独立运行，缺上下文明确失败"
+      ],
+      "closed": false
+    },
+    {
+      "id": "CR-22",
+      "owner_session": "DE-EXEC-S052",
+      "observable_predicate": "先核对调用方对外层退出码的契约；新维护入口显式区分清理结果、应用自然非零、预期stop/TERM/租约结束与管理器失败。自然非零不得被解释为应用成功；预期停止按声明策略处理。历史脚本不改写。",
+      "verification": [
+        "正常退出、非零、信号、超时、父错误，检查输出与退出码、child回收"
+      ],
+      "closed": false
+    },
+    {
+      "id": "CR-23",
+      "owner_session": "DE-EXEC-S052",
+      "observable_predicate": "明确same_dimensions/equal/不可比较，尺寸不等必不相等；维护版本与旧证据分离。",
+      "verification": [
+        "尺寸不同且局部像素相同、同尺寸相同/不同及错误图片输入"
+      ],
+      "closed": false
+    },
+    {
+      "id": "CR-24",
+      "owner_session": "DE-EXEC-S052",
+      "observable_predicate": "维护入口用显式异常和非空预期样本数；历史冻结不覆写。",
+      "verification": [
+        "普通与python -O下正确、错误、空数据，失败均非零且不输出成功"
+      ],
+      "closed": false
+    }
+  ],
+  "session_order": [
+    "DE-EXEC-S047",
+    "DE-EXEC-S048",
+    "DE-EXEC-S049",
+    "DE-EXEC-S050",
+    "DE-EXEC-S051",
+    "DE-EXEC-S052",
+    "DE-EXEC-S053"
+  ],
+  "invariants": [
+    "24项分母保留，误报以反证和独立复核处置",
+    "不以纯函数或stub替代真实Pinia/组件/保存/浏览器层要求",
+    "保留原合同与公共接口；不对空引用先验统一拒绝",
+    "不改历史冻结快照/RED/报告/旧预算",
+    "未验/阻塞/延期不关闭；范围变化须用户明确批准",
+    "不可自行伪造authority、独立review或可信RED",
+    "无Git发布授权"
+  ],
+  "completion": "全部24项有证据与独立裁决，全部QAC和Sessions满足，完整diff/最终状态/独立review及最新有效Stop Gate绑定允许完成",
+  "scope_delta": []
+}

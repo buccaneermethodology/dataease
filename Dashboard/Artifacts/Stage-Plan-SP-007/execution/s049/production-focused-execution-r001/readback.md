@@ -1,0 +1,15 @@
+# 首个核心过程切片的wrapper定向诊断
+
+## 实际来源和执行
+
+基于原003bba冻结归档，覆盖production-slice-r002记录的11生产源和eb0b6baa测试过程快照14路径。在独立临时树执行六个原case/trace身份的正式CLI，逐项argv、run/source指纹、stdout/stderr与输入均保留。本轮原件没有生产或测试源码改写。全部2548源起止一致，临时树已删除，工具handle62883已结束。
+
+## 分层结果
+
+PREP-QUERY为execution ok、运行pass。正常INDICATOR为execution ok但paste_failed，真实只完成W01后进入W01补偿。W01 before/after为execution ok但部分恢复谓词失败，主要nodes引用；after另外出现owner代次不一致。W18 before/after均未到注入点，明确为INJECTION_NOT_REACHED/execution_error，无法作为这两条的业务失败见证。
+
+当前不将全部失败归为生产缺陷。after-W01观察到前向故障在补偿再次触发，hit2且补偿错误仍为CONTROLLED_S049_FAULT:W01，须先核observer的前向/补偿故障分域。真正补偿故障仍由原U01场景承担。正常采用早退原因需要真实coordinator返回的failureStage/errors/aborted及owner结果，测试Builder已接定位；生产Builder同步核投影和nodes根身份。
+
+## 后续
+
+继续原生产Builder及分离observer适配，保留原expected/fixture/argv。下一定向绑定新的稳定生产/测试过程快照，修可恢复失败并继续原回归。当前14项核心模块/Pinia/保存自验不代原wrapper整体接线，六条诊断也不代733完整GREEN、独立Validation或S049完成。原10/24及唯一QAC02关闭集合保持。

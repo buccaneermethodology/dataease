@@ -1,0 +1,80 @@
+{
+  "schema_version": "s049_vendor_boundary_findings_v1",
+  "task_id": "SP007-S049-VENDOR-BOUNDARY-r001",
+  "verdict": "triaged_with_findings",
+  "verdict_zh": "已完成本轮有界核查并保留发现，U02当前正式失败继续有效",
+  "findings": [
+    {
+      "id": "S049-VB-F01",
+      "severity": "blocking_for_unqualified_U02_pass",
+      "category": "predicate_owner_boundary",
+      "title": "全API进入计数与同一owned item重试具有不同分母",
+      "evidence": [
+        "design-r002.md:59-78",
+        "cases-r005.json:8634-8656",
+        "observer r004 resource-traces.mjs:1791-1792",
+        "r004-target.stdout.json",
+        "method-controls-result-r001.json"
+      ],
+      "support": "rich:sdk attempts=1/callEntered=true/partial_unknown，真实scope重复dispose跳过未知项。r004全API为2。真实正常direct路径也可经Manager发生depth2的Editor递归入口。",
+      "counterevidence": "API总2无法单独证明同一owned item被重试。按冻结r004的全API映射，expected0/actual1确实仍失败。",
+      "required_disposition": "保留冻结失败。新增同对象、scope/item、调用phase、Editor/Manager depth、入口/guard/body/返回/异常计数。若纠正原句为owned item预算，必须显式记录设计解释与谓词映射演进。若维持全生命周期上限，则修复first-party公共Manager入口后重跑原预期。不得只改实际值求绿。"
+    },
+    {
+      "id": "S049-VB-F02",
+      "severity": "blocking_for_claim_framework_cannot_reenter",
+      "category": "real_vendor_lifecycle",
+      "title": "首save异常后真实Tiny Vue的Manager路径仍可第二次进入Editor",
+      "evidence": [
+        "tinymce.js:19208-19232",
+        "tinymce.js:31356-31386",
+        "Tiny Vue Editor.js:101-105",
+        "method-controls-result-r001.json"
+      ],
+      "support": "direct owner首save异常发生于removed=true和Manager去注册之前。之后Manager卸载仍通过get(id)，先去注册，再以独立depth1调用Editor.remove。真实方法控制复现该分支。",
+      "counterevidence": "r004 double直接editor.remove省略Manager登记与递归，不能作为完整Tiny Vue/browser行为证据。路径差异没有消除本次save故障的第二Editor入口。",
+      "required_disposition": "支持后续仅将owned vendor回调改用editor.editorManager.remove(editor)的有界生产修复评估。必须保留enterVendor紧邻调用、同scope次数、partial_unknown、局部后续清理，并由匹配真实Manager的observer验证。"
+    },
+    {
+      "id": "S049-VB-F03",
+      "severity": "required_source_fact_correction",
+      "category": "design_vendor_fact",
+      "title": "Tiny remove顺序的设计表遗漏save前缀",
+      "evidence": [
+        "design-r002.md:65",
+        "design-r003.md:5",
+        "tinymce.js:19208-19221"
+      ],
+      "support": "真实方法先getBody/getElement，在body存在时save，然后removed=true。r004内部异常实际在首save seam。",
+      "counterevidence": "removed=true且destroyed=false只是内部异常的一种状态，removed=false的内部异常同样可成立，当前设计表无法覆盖本次事实。",
+      "required_disposition": "原r002/r003保持冻结，新增事实勘误与同版本adapter绑定，明确save前置、Manager去登记顺序和两类内部异常。未知不随后续返回、registered=false、removed或destroyed标志提升。"
+    }
+  ],
+  "questions": [
+    {
+      "id": "Q01",
+      "status": "unknown",
+      "question": "真实完整Tiny Vue/browser在对应故障与组件卸载顺序下的观察",
+      "needed_evidence": "匹配Manager及同对象身份的冻结observer，加真实组件/浏览器运行。当前为真实方法体加受控seam。"
+    },
+    {
+      "id": "Q02",
+      "status": "unknown",
+      "question": "未来改用Manager入口时同ID被替换或同代之外实例重建的兼容性",
+      "needed_evidence": "Manager.get按id门控，removeEditorFromList按对象过滤。tinymceId由element.id/suffixId/showPosition拼接，未由本轮证明永不重用。绑定实际editor与manager身份并覆盖相关既有替换场景。"
+    }
+  ],
+  "production_fix_assessment": {
+    "supported": true,
+    "scope": "仅原DeRichTextView rich:sdk回调的公共Manager入口与必要observer适配",
+    "public_api": "editor.editorManager.remove(editor)",
+    "typecheck": "pass，TypeScript4.9.5，strict/noEmit，单表达式",
+    "normal_and_exception_semantics": "Manager先去登记后调用Editor。无注册返回null只能记api_returned。Manager事件或Editor内部异常都保留partial_unknown。现有EnterVendor标记需覆盖整个Manager调用。",
+    "limits": [
+      "未修改生产或测试",
+      "未执行完整SFC编译或完整Tiny Vue/browser验收",
+      "未证明真实SDK内部资源全部释放",
+      "不批准关闭任何CR/QAC/Session/Goal"
+    ]
+  }
+}

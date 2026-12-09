@@ -1,0 +1,309 @@
+{
+  "schema_version": "s047_independent_case_decisions_v1",
+  "reviewer": "/root/s047_validator",
+  "source_identity": "唯一独立Validator；非Builder、非root Closure",
+  "reviewed_at": "2026-11-12T01:24:41.894900+00:00",
+  "snapshot_id": "SP007-S047-VALIDATION-CANDIDATE-r002",
+  "implementation_snapshot": "SP007-S047-BUILDER-CANDIDATE-r003",
+  "as_of_state": "S047 doing、候选独立Validation；CR关闭仍0/24，S048未启动，Goal doing；只裁候选，后续由Closure绑定状态与Stop Gate",
+  "verdict": "pass",
+  "中文裁决": "仅S047实现候选21案例与CR17–20有界通过，不是完整Goal终态",
+  "original_denominator": 24,
+  "qac_denominator": 11,
+  "cases": [
+    {
+      "case_id": "S047-PURE-FAILURE-OBSERVED",
+      "verdict": "pass",
+      "中文裁决": "有界通过",
+      "reason": "调用真实生产prepare导出，13失败输入的status/carrier/runtime符合fixture，输入不变；有限端口的实际请求/Store/snapshot计数均0",
+      "evidence_refs": [
+        "independent-replay-r001/36-tests_filter-copy-query-reference_query-text-single-select-value-state.test.ts.stdout"
+      ]
+    },
+    {
+      "case_id": "S047-TYPE-VALID-POSITIVE",
+      "verdict": "pass",
+      "中文裁决": "有界通过",
+      "reason": "独立tsconfig只含该类型见证，TS4.9.5实际编译Verified接口合法正例，无诊断",
+      "evidence_refs": [
+        "independent-replay-r001/37-tests_filter-copy-query-reference_query-text-single-select-value-state.typecheck.ts.stdout"
+      ]
+    },
+    {
+      "case_id": "S047-TYPE-OPAQUE-NEGATIVE",
+      "verdict": "pass",
+      "中文裁决": "有界通过",
+      "reason": "snapshot与binding两个负例分别只有对应品牌缺失；valueState已类型化，另有独立multiple形态负例",
+      "evidence_refs": [
+        "independent-replay-r001/37-tests_filter-copy-query-reference_query-text-single-select-value-state.typecheck.ts.stdout"
+      ]
+    },
+    {
+      "case_id": "S047-TYPE-BRAND-MUTATION",
+      "verdict": "pass",
+      "中文裁决": "有界通过",
+      "reason": "compiler host分别去除一个readonly品牌属性，每次仅1条TS2578且行标记只命中对应品牌",
+      "evidence_refs": [
+        "independent-replay-r001/37-tests_filter-copy-query-reference_query-text-single-select-value-state.typecheck.ts.stdout"
+      ]
+    },
+    {
+      "case_id": "S047-OBS-CONCURRENT-TEMP",
+      "verdict": "pass",
+      "中文裁决": "有界通过",
+      "reason": "observation两个进程同时成功，目录不同，8个实例各卸载8次且两目录均删除",
+      "evidence_refs": [
+        "independent-replay-r001/51-tests_quality_check-harness.mjs.stdout"
+      ]
+    },
+    {
+      "case_id": "S047-OBS-ERROR-CLEANUP",
+      "verdict": "pass",
+      "中文裁决": "有界通过",
+      "reason": "import/load/mount及cleanup故障保留原失败并finally清理；额外第3次mount失败与外部timer观察通过",
+      "evidence_refs": [
+        "independent-replay-r001/51-tests_quality_check-harness.mjs.stdout",
+        "independent-cleanup-probe-r001.stdout"
+      ]
+    },
+    {
+      "case_id": "S047-PASTE-ERROR-CLEANUP",
+      "verdict": "pass",
+      "中文裁决": "有界通过",
+      "reason": "paste同类故障仍全局恢复、实例逐项卸载、目录删除；额外第3次mount反例通过",
+      "evidence_refs": [
+        "independent-replay-r001/51-tests_quality_check-harness.mjs.stdout",
+        "independent-cleanup-probe-r001.stdout"
+      ]
+    },
+    {
+      "case_id": "S047-UNKNOWN-MOCK-FAILS",
+      "verdict": "pass",
+      "中文裁决": "有界通过",
+      "reason": "两真实SFC追加未声明test:undeclared.vue均UNKNOWN_MOCK_IMPORT拒绝；白名单不含vue/svg通配空后备",
+      "evidence_refs": [
+        "independent-replay-r001/51-tests_quality_check-harness.mjs.stdout"
+      ]
+    },
+    {
+      "case_id": "S047-SUITE-CHILD-FAILURE",
+      "verdict": "pass",
+      "中文裁决": "有界通过",
+      "reason": "独立真实unit入口末尾置exit7，总入口exit1、28项全部到达、其余27零退出；真实fixture缺失ENOENT；未知参数/依赖非零",
+      "evidence_refs": [
+        "independent-negative-results-r001.json",
+        "independent-replay-r001/52-tests_quality_check-runner.mjs.stdout"
+      ]
+    },
+    {
+      "case_id": "S047-SUITE-CURRENT-REGRESSION",
+      "verdict": "pass",
+      "中文裁决": "有界通过",
+      "reason": "独立解包后执行52入口零退出，原49Node+types及新2恰一次、冻结顺序一致",
+      "evidence_refs": [
+        "independent-replay-r001/results.json"
+      ]
+    },
+    {
+      "case_id": "S047-FIXTURE-REPRODUCIBILITY",
+      "verdict": "pass",
+      "中文裁决": "有界通过",
+      "reason": "归档2497源/fixture字节逐份与manifest及原候选一致，10后端源/cases可得，预备jar与598classes哈希可验证",
+      "evidence_refs": [
+        "independent-integrity-r001.json",
+        "independent-boundary-r001.json"
+      ]
+    },
+    {
+      "case_id": "S047-PURE-REQUEST-POLLUTION",
+      "verdict": "pass",
+      "中文裁决": "有界通过",
+      "reason": "真实helper源码内存变体增加fetch调用，同一检查检出FORBIDDEN_REQUEST_SIDE_EFFECT",
+      "evidence_refs": [
+        "independent-replay-r001/36-tests_filter-copy-query-reference_query-text-single-select-value-state.test.ts.stdout"
+      ]
+    },
+    {
+      "case_id": "S047-PURE-STORE-POLLUTION",
+      "verdict": "pass",
+      "中文裁决": "有界通过",
+      "reason": "独立内存源变体增加Store写调用，同一检查检出FORBIDDEN_STORE_SIDE_EFFECT",
+      "evidence_refs": [
+        "independent-replay-r001/36-tests_filter-copy-query-reference_query-text-single-select-value-state.test.ts.stdout"
+      ]
+    },
+    {
+      "case_id": "S047-PURE-SNAPSHOT-POLLUTION",
+      "verdict": "pass",
+      "中文裁决": "有界通过",
+      "reason": "独立内存源变体增加snapshot记录调用，同一检查检出FORBIDDEN_SNAPSHOT_SIDE_EFFECT",
+      "evidence_refs": [
+        "independent-replay-r001/36-tests_filter-copy-query-reference_query-text-single-select-value-state.test.ts.stdout"
+      ]
+    },
+    {
+      "case_id": "S047-PASTE-CONCURRENT-TEMP",
+      "verdict": "pass",
+      "中文裁决": "有界通过",
+      "reason": "paste两进程并发均成功，各66实例卸载66次，各唯一目录清除",
+      "evidence_refs": [
+        "independent-replay-r001/51-tests_quality_check-harness.mjs.stdout"
+      ]
+    },
+    {
+      "case_id": "S047-OBS-IMPORT-FAILURE",
+      "verdict": "pass",
+      "中文裁决": "有界通过",
+      "reason": "observation bundle写后导入缺失或加载执行错误，保留原错误，同进程descriptor读回及目录删除",
+      "evidence_refs": [
+        "independent-replay-r001/51-tests_quality_check-harness.mjs.stdout"
+      ]
+    },
+    {
+      "case_id": "S047-PASTE-IMPORT-FAILURE",
+      "verdict": "pass",
+      "中文裁决": "有界通过",
+      "reason": "paste import/load失败仍恢复同进程descriptor且零残留；编译未知import同样finally清理",
+      "evidence_refs": [
+        "independent-replay-r001/51-tests_quality_check-harness.mjs.stdout"
+      ]
+    },
+    {
+      "case_id": "S047-OBS-SAME-PROCESS-RESTORE",
+      "verdict": "pass",
+      "中文裁决": "有界通过",
+      "reason": "observation同进程读取真实descriptor；首个实际原始unmount抛错仍继续后两资源并取消timeout/interval",
+      "evidence_refs": [
+        "independent-replay-r001/51-tests_quality_check-harness.mjs.stdout",
+        "independent-cleanup-probe-r001.stdout"
+      ]
+    },
+    {
+      "case_id": "S047-PASTE-SAME-PROCESS-RESTORE",
+      "verdict": "pass",
+      "中文裁决": "有界通过",
+      "reason": "paste mount/cleanup故障同进程真实descriptor恢复，所有登记实例均尝试卸载，外部live timer为0",
+      "evidence_refs": [
+        "independent-replay-r001/51-tests_quality_check-harness.mjs.stdout",
+        "independent-cleanup-probe-r001.stdout"
+      ]
+    },
+    {
+      "case_id": "S047-SUITE-OMISSION-ORDER",
+      "verdict": "pass",
+      "中文裁决": "有界通过",
+      "reason": "56源分组/顺序/命令与冻结清单一致；真实CLI清单遗漏/调序均非零，未漏三个picture或owner参数",
+      "evidence_refs": [
+        "independent-replay-r001/52-tests_quality_check-runner.mjs.stdout",
+        "independent-replay-r001/results.json"
+      ]
+    },
+    {
+      "case_id": "S047-CLEAN-CANDIDATE-REPLAY",
+      "verdict": "pass",
+      "中文裁决": "有界通过",
+      "reason": "独立目录仅从归档解包并显式链接node_modules；52入口实际通过；另一负控目录移除真实fixture即失败且恢复2497源哈希",
+      "evidence_refs": [
+        "independent-integrity-r001.json",
+        "independent-replay-r001/results.json",
+        "independent-negative-results-r001.json"
+      ]
+    }
+  ],
+  "cr_decisions": [
+    {
+      "id": "CR-17",
+      "verdict": "pass",
+      "中文裁决": "纯helper有限端口的真实副作用观察及三类污染检出通过",
+      "case_ids": [
+        "S047-PURE-FAILURE-OBSERVED",
+        "S047-PURE-REQUEST-POLLUTION",
+        "S047-PURE-STORE-POLLUTION",
+        "S047-PURE-SNAPSHOT-POLLUTION"
+      ]
+    },
+    {
+      "id": "CR-18",
+      "verdict": "pass",
+      "中文裁决": "合法正例、两个单品牌负例及定点mutation类型检查通过",
+      "case_ids": [
+        "S047-TYPE-VALID-POSITIVE",
+        "S047-TYPE-OPAQUE-NEGATIVE",
+        "S047-TYPE-BRAND-MUTATION"
+      ]
+    },
+    {
+      "id": "CR-19",
+      "verdict": "pass",
+      "中文裁决": "原56源码分组、49Node+types+2入口、可靠非零及完整候选重放通过；后端限源码与依赖可得性",
+      "case_ids": [
+        "S047-SUITE-CHILD-FAILURE",
+        "S047-SUITE-CURRENT-REGRESSION",
+        "S047-FIXTURE-REPRODUCIBILITY",
+        "S047-SUITE-OMISSION-ORDER",
+        "S047-CLEAN-CANDIDATE-REPLAY"
+      ]
+    },
+    {
+      "id": "CR-20",
+      "verdict": "pass",
+      "中文裁决": "两harness故障/同进程恢复/进程并发隔离/未知mock拒绝通过",
+      "case_ids": [
+        "S047-OBS-CONCURRENT-TEMP",
+        "S047-OBS-ERROR-CLEANUP",
+        "S047-PASTE-ERROR-CLEANUP",
+        "S047-UNKNOWN-MOCK-FAILS",
+        "S047-PASTE-CONCURRENT-TEMP",
+        "S047-OBS-IMPORT-FAILURE",
+        "S047-PASTE-IMPORT-FAILURE",
+        "S047-OBS-SAME-PROCESS-RESTORE",
+        "S047-PASTE-SAME-PROCESS-RESTORE"
+      ]
+    }
+  ],
+  "qac_decisions": {
+    "QAC-01": "S047基线/唯一归属部分通过；全部24项最终独立处置仍S053",
+    "QAC-08": "S047基础设施部分通过；后续新增回归/全Goal集成仍待后续Session"
+  },
+  "blocking": [],
+  "resolved_blocking": [
+    {
+      "id": "LANG-01",
+      "old_snapshot": "closeout-candidate-r001.md",
+      "observed": "语言gate真实非零，缺Closeout language verdict",
+      "resolution": "r002追加明确中英文语言结论，delta卡验证/渲染通过，Validator重新执行gate零退出；未改旧r001",
+      "evidence": [
+        "closeout-language-r001.log",
+        "closeout-language-validator-r002.log"
+      ]
+    }
+  ],
+  "nonblocking": [
+    {
+      "id": "STATE-01",
+      "status": "resolved_in_review",
+      "observation": "活动Dashboard陈旧未启动/设计中投影已由Closure更新为已授权/S047独立Validation，Validator读回确认；历史base保留。"
+    },
+    {
+      "id": "ENV-01",
+      "status": "documented_boundary",
+      "observation": "新机器仍需兼容Node/已安装包以及后端jar/support构建准备；归档不是已提交检出或无需准备环境。"
+    }
+  ],
+  "scope_delta": [],
+  "original_goal_coverage": "24项、11QAC、七Sessions、DEV49及原延期责任全部保留；未独立裁决其余20发现/产品链路",
+  "read_manifest": "read-manifest-r001.json",
+  "closeout_language_verdict": "pass：修正版r002独立实跑通过，旧r001失败保留",
+  "post_closeout_reconciliation": {
+    "current_candidate_and_active_dashboard": "pass：r002语言delta与活动面已读回，交付/合同/生产65源未漂移",
+    "review_wrapper_final_state_stop_gate": "not_observed：这些为Closure后续槽位，本报告不预填未来结果、不把旧receipt当当前最终完成",
+    "required_next": "Closure绑定本报告及当前状态，运行新的Stop Gate，按单向顺序只读核对并继续S048；实质交付/claim/AC变化须delta复验"
+  },
+  "claim_ceiling": [
+    "纯helper有限端口/隔离真实SFC/类型/runner/候选可得性",
+    "没有真实浏览器/真实SDK图形运行/Provider或生产DB/真实权限验收",
+    "52个子入口不是52个产品AC；原S044 deferred/browser/support继续保留",
+    "未安装依赖、启动服务、连接业务库、Git写操作；临时负控字节全部恢复"
+  ],
+  "negative_probe_note": "首次误移除同目录另一fixture，该helper未读取故零退出；复读真实入口后改为实际读取QueryTextSingleSelectExtractionFixtures-r007，独立负控如预期非零。不是产品失败或可信RED。"
+}

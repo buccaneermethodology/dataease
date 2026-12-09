@@ -1,0 +1,21 @@
+--- resource-traces.mjs
++++ validator-successor.mjs
+@@ -763,6 +763,9 @@
+     assert.equal(successorReady.ok, true, 'SUCCESSOR_RESOURCE_NOT_READY:' + slot.id)
+     const successorInstance = successorReady.handle.instance
+     const successorBefore = successorInstance?.destroyCount
++    const validatorSuccessorBefore = successor.snapshot().richAlive
++    if(fixture.library === "rich-text") successorReady.handle.dispose()
++    const validatorSuccessorAfter = successor.snapshot().richAlive
+     let pictureSuccessorBefore
+     if (pictureCreation) {
+       successor.binding.current.value = {
+@@ -901,6 +904,8 @@
+     result = {
+       observations: {
+         ...actual,
++        validator_successor_before: validatorSuccessorBefore,
++        validator_successor_after: validatorSuccessorAfter,
+         resource_registered_before_action:
+           !!instance || before.richAlive === true || before.pictureAlive === true,
+         handle_available: !!prepared.handle,

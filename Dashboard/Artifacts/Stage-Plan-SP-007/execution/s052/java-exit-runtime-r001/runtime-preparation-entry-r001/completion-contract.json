@@ -1,0 +1,131 @@
+{
+  "schema_version": "s052_java_exit_real_case_preparation_v1",
+  "goal": "DE-QUALITY-001",
+  "session": "DE-EXEC-S052",
+  "inputs": [
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-runtime-r001/source-validation-r002/review.md",
+      "sha256": "0fcc46972a305f52a05c8737b824ba877b5f1ab9243e71d4125f78b0d9064bf7"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-runtime-r001/source-validation-r002/findings.json",
+      "sha256": "27387eed1e2ca59918f6634c9d9551a8b9e764b0d104807ebdca57aef235f59a"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-runtime-r001/source-validation-r002/bindings.json",
+      "sha256": "f1499918c231161bb08b4130d9f81607509a378b22f410435b778aab84baa63a"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-runtime-r001/builder-output-r002/source-manifest.json",
+      "sha256": "fd3ce13bf60fa78fb90ed50c85513893398e3260b87dccd2229b724af01adffb"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-runtime-r001/builder-output-r002/source-handoff.md",
+      "sha256": "8f5202ca3e7f04388af9ff677720af783490aca41d423102f697d34cb919b05d"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-runtime-r001/builder-output-r002/source-result.json",
+      "sha256": "32fd9fd9b5a80dbac05e6ecdb5cb199810cab71c8b991c82319624357011847f"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-gap-plan-r001/design/design.md",
+      "sha256": "91f1bc8a2849375c9cbd3ae41fb876261f8ef8c1f10d671abadfb8823401d9ed"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-gap-plan-r001/design/completion-contract.json",
+      "sha256": "9ff17280c0fe74c88b22b4ba7f308ba6dccc12f1688b08a8fc7926de43a34568"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-gap-plan-r001/design/input-manifest.json",
+      "sha256": "2e5054875417e36a4e788bdeae515e891430a427a697304fb5eaa5f4f7843bb5"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-gap-plan-r001/pre-review/review.md",
+      "sha256": "6b780769d93fee39936b925f971cd4451ceb9b0f6eebf92dfa267c31483eb445"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-private-recovery-r002/completion-contract.json",
+      "sha256": "2f1ab2f23a528ce2e9867d4ec8693f8ad8524cb44955f7f51e45af1ae202f924"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-private-r001/validation-r002/review.md",
+      "sha256": "c94344da61c8c111c50c963379ffa52ba7a836466b3870472a44e5476b13d5da"
+    }
+  ],
+  "write_scope": [
+    "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-runtime-r001/normal-r001",
+    "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-runtime-r001/missing-required-config-r001",
+    "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-runtime-r001/controlled-term-before-intent-r001",
+    "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-runtime-r001/sensitivity-private-copy-r001",
+    "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-runtime-r001/runtime-preparation-output-r001"
+  ],
+  "cases": [
+    {
+      "id": "J-NORMAL",
+      "runtime_kind": "one real pinned Java/Jar",
+      "planned_port": 18357,
+      "root_leaf": "normal-r001",
+      "command_delta": "正常新私有H2启动，standard webServer通过薄observer，复用原private-startup.spec",
+      "expected_standard_case": "API/engine case passed，环境Gate单列",
+      "expected_Java_pair": "143/null 或 null/SIGTERM，真实exit/close一致",
+      "expected_Gate": "expected_java_stop_observed",
+      "expected_CLI": 0,
+      "scope": "仅该direct child，非全组/OS sender/多服务"
+    },
+    {
+      "id": "J-EARLY",
+      "runtime_kind": "one actual startup natural nonzero under controlled invalid input",
+      "planned_port": 18358,
+      "root_leaf": "missing-required-config-r001",
+      "command_delta": "仅此case将Spring config.location固定替换为file:<own-root>/config/required-missing.yml（必须不存在）；不是optional:；其它Java/Jar/home/tmp固定",
+      "expected_standard_case": "webServer before-ready setup失败，spec not_run",
+      "expected_Java_pair": "固定缺Spring配置预期真实code1/signal=null，非TERM；不同结果保留，不自动改期望",
+      "expected_Gate": "early_natural_nonzero_rejected",
+      "expected_CLI": 1,
+      "scope": "受控无效输入导致真实Java自然退出，不称业务缺陷RED"
+    },
+    {
+      "id": "J-UNEXPECTED-TERM",
+      "runtime_kind": "one controlled external TERM after readiness before framework stop intent",
+      "planned_port": 18359,
+      "root_leaf": "controlled-term-before-intent-r001",
+      "command_delta": "正常同Jar；专用spec读取ready、写wx barrier并等待terminal；root宿主只对绑定当前Java PID一次SIGTERM",
+      "expected_standard_case": "spec可以passed以隔离late Gate；故障receipt与Java raw独立",
+      "expected_Java_pair": "实际143或SIGTERM但无先行框架intent；后续teardown intent不可回填",
+      "expected_Gate": "unaccepted_exit_without_prior_framework_intent",
+      "expected_CLI": 1,
+      "scope": "明确受控外部TERM，不能说自然非零或标准预期停止"
+    },
+    {
+      "id": "J-SENSITIVITY",
+      "runtime_kind": "one private reporter copy of controlled TERM case",
+      "planned_port": 18360,
+      "root_leaf": "sensitivity-private-copy-r001",
+      "command_delta": "私有copy仅把onEnd返回收紧status改为返回原standard status；默认工作区不改，精确单点patch/variant SHA绑定",
+      "expected_standard_case": "passed；gate落盘仍failure",
+      "expected_Java_pair": "实际见证另采，同受控TERM政策",
+      "expected_Gate": "failure record remains",
+      "expected_CLI": 0,
+      "scope": "证明移除最终传播会漏报，不作产品通过",
+      "variant_binding": "敏感副本的精确private reporter path/SHA由该唯一case合同和准入绑定；不得把任意reporter路径/env入口开放给普通run，也不得修改默认源来降低传播。"
+    }
+  ],
+  "forbidden": [
+    "实际Java/Playwright CLI/网络/信号/服务或browser运行",
+    "改源码/依赖/Jar/生产/private三源/已冻结原包/旧cold DB或log",
+    "旧根复用、自动重试或删除失败",
+    "将env/合成/sourcePASS当真实Java终态或关闭CR/Session/Goal"
+  ],
+  "claim_ceiling": "只真实四新case准备及固定请求/故障操作命令，真实3+1未运行",
+  "acceptance": [
+    "实际8源SHA/固定工具/Jar/成熟来源全部从r002取，原Design/第2轮独立源码PASS绑定；read-only确认4端口18357-60无listener，四根均新不存在才准备",
+    "复用既有28键policy/recovery binding，对每case精确reroot当前planned paths/key值；只engine用jdbc:h2:/abs，metadata形式保持；每case单Java标准webServer/root/run/case/tool/source/collector/stdout冻结，控制binding在output自有control不与被prepare的新根冲突",
+    "用原prepare-owned-config每case各一次新根准备，不启动；秘密只0600配置/内存，报告不输出/不单项摘要；实际0700/0600、双配置、空DB/cache/log/work与28键核对",
+    "J-EARLY唯一Java argv变更为必需且不存在config，expected实际自然code1/null和CLI1；J-NORMAL常规143/null或null/TERM且先行intent和exit-close完整、CLI0；fault/sensitivity保持原case预期。source reason与Design语义标签明确映射，不把未实现字符串预设成源码输出",
+    "仅J-SENSITIVITY私有reporter copy单点onEnd return gate.status→result.status；给精确单点完整patch和variant SHA，默认源不动，其他case不允许variant",
+    "交四个execution-request及固定宿主collector操作（可一份固定case表选择，无任意命令入口），此卡不执行；后续runtime分别精确action/target/admission",
+    "collector正常case仅Popen标准CLI/fd1fd2 O_EXCL0600记录起止/退出；fault两case由同一collector内部有限等待ready-barrier并验证本run binding/init/start/child实际身份、无terminal，然后仅一次os.kill(JavaPID,SIGTERM)写actor/UTC/PID/run receipt，不发组、不重试、不接管正常owner、不依赖模型抢30秒窗口；不能以PID存在单独当归属",
+    "每case host输入精确五键（PATH/TMPDIR/DEBUG/两个binding），不人为注入框架marker，由真实CLI添加；EOF/环境/expected failure与Gate/CLI分开，不把采集脚本0当Playwright0",
+    "四新根各有独占输出且不复用；原cold/source/首轮FAIL/r002报告保持，保护来源before/after逐项实际读回。交完整接口后停写，真实运行另准入"
+  ]
+}

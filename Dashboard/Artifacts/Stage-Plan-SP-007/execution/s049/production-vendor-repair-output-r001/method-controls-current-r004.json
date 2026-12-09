@@ -1,0 +1,6768 @@
+{
+  "layer": "实际DeRichTextView.disposeRich、cleanupEditor/cleanupEditors及editor remove回调，真实Tiny Vue onBeforeUnmount函数、TinyMCE Editor.remove与Manager.get/add/remove/removeEditorFromList方法体，真实cleanup scope。registry/DOM/event/waiter为具名受控seam。完整SFC挂载/SDK init/浏览器未执行。",
+  "sources": [
+    {
+      "name": "view",
+      "path": "/Users/xiaomei/Documents/projects/dataease/core/core-frontend/src/custom-component/rich-text/DeRichTextView.vue",
+      "sha256": "fd96275e199ad1090fd7bb99b6aac3489bfc6eed7cc3f64d45660df4288a5700"
+    },
+    {
+      "name": "cleanup",
+      "path": "/Users/xiaomei/Documents/projects/dataease/core/core-frontend/src/custom-component/filter-copy/mvp-filter-paste-cleanup.ts",
+      "sha256": "cbe8bcdb33128c921987e618e9b1461bec40469ad25ab84ec257e04fb7292f0c"
+    },
+    {
+      "name": "vendor",
+      "path": "/Users/xiaomei/Documents/projects/dataease/core/core-frontend/node_modules/tinymce/tinymce.js",
+      "sha256": "3b1db86434c03194e4c6fe051e14af0311fe38db1659f01f0141d77fc881b2f3"
+    },
+    {
+      "name": "vue",
+      "path": "/Users/xiaomei/Documents/projects/dataease/core/core-frontend/node_modules/@tinymce/tinymce-vue/lib/es2015/main/ts/components/Editor.js",
+      "sha256": "e181756cb995886b543176272632f665227ad669b5e93477345206de195459d9"
+    }
+  ],
+  "extractedSha256": {
+    "disposeRich": "d50dd50846271352dbfec6ac57f29846e4ee5ced8b904ef8d57f8b1833dc8b13",
+    "sdkCallback": "0d7bda56fe221ce646c0fb4561cd82cb00bcdc983f83183ee60c69e91ee1bb1f",
+    "editorRemove": "b1fdd89e3c4096625f79716c6aec8282184db62a43fed6c47d4c30928dbbfa39",
+    "managerGet": "93c6e570fa45129d60e8b12af17372cb9590d09f157936b9c43a06e078fe39db",
+    "managerAdd": "55aefb8424df23e4a82812d6b0070c6219f7f11cce67d70ce36afb69751c58a9",
+    "managerRemove": "d40d972b8bab01ef4d033d1b03d26c7bbf8b833276e527bbfca076c0918e0a9e",
+    "removeEditorFromList": "92d22d8faa041aa802927ecf03ac144075400cb8186a13244cb9b32d5b085220",
+    "vueUnmount": "9db2c212d16bfeeb545e3f540f718ee13a494684b31f3b74cfa3ca435a0d0dd3"
+  },
+  "controls": [
+    {
+      "id": "save-prefix-owner-first",
+      "config": {
+        "id": "save-prefix-owner-first",
+        "failure": "save"
+      },
+      "events": [
+        {
+          "kind": "seam",
+          "name": "global-events",
+          "phase": "registration",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": null,
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-event",
+          "name": "AddEditor",
+          "phase": "registration",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": null,
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "window-on",
+          "phase": "registration",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": null,
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "document-listener",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "preparation-failure",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "editor-waiters",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "field-off",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-entry",
+          "target": "old",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-event",
+          "name": "RemoveEditor",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "remove-editor-event",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "window-off",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "editor-entry",
+          "role": "old",
+          "phase": "handle-dispose",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "removed": false,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "save",
+          "phase": "handle-dispose",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "timer",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "content-off",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-entry",
+          "target": "old",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        }
+      ],
+      "reports": [
+        {
+          "liveness": "invalidated",
+          "terminal": true,
+          "inProgress": false,
+          "items": [
+            {
+              "id": "rich:preparation-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:waiter-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:field-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:sdk",
+              "attempts": 1,
+              "callEntered": true,
+              "completion": "partial_unknown",
+              "firstErrorCode": "cleanup_failed",
+              "errorCode": "cleanup_failed"
+            },
+            {
+              "id": "controlled:timer",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:document-listener",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:content-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            }
+          ]
+        },
+        {
+          "liveness": "invalidated",
+          "terminal": true,
+          "inProgress": false,
+          "items": [
+            {
+              "id": "rich:preparation-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:waiter-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:field-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:sdk",
+              "attempts": 1,
+              "callEntered": true,
+              "completion": "partial_unknown",
+              "firstErrorCode": "cleanup_failed"
+            },
+            {
+              "id": "controlled:timer",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:document-listener",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:content-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            }
+          ]
+        },
+        {
+          "liveness": "invalidated",
+          "terminal": true,
+          "inProgress": false,
+          "items": [
+            {
+              "id": "rich:preparation-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:waiter-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:field-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:sdk",
+              "attempts": 1,
+              "callEntered": true,
+              "completion": "partial_unknown",
+              "firstErrorCode": "cleanup_failed"
+            },
+            {
+              "id": "controlled:timer",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:document-listener",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:content-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            }
+          ]
+        }
+      ],
+      "frameworkErrors": [],
+      "editorEntries": 1,
+      "frameworkTopLevelEditorEntries": 0,
+      "ownedSdk": {
+        "id": "rich:sdk",
+        "attempts": 1,
+        "callEntered": true,
+        "completion": "partial_unknown",
+        "firstErrorCode": "cleanup_failed"
+      },
+      "finalRegistry": [],
+      "oldEditor": {
+        "removed": false,
+        "destroyed": false,
+        "controlledNativeUnbound": false
+      },
+      "successorRegistered": false,
+      "failures": [],
+      "status": "pass"
+    },
+    {
+      "id": "normal-owner-first",
+      "config": {
+        "id": "normal-owner-first"
+      },
+      "events": [
+        {
+          "kind": "seam",
+          "name": "global-events",
+          "phase": "registration",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": null,
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-event",
+          "name": "AddEditor",
+          "phase": "registration",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": null,
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "window-on",
+          "phase": "registration",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": null,
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "document-listener",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "preparation-failure",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "editor-waiters",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "field-off",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-entry",
+          "target": "old",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-event",
+          "name": "RemoveEditor",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "remove-editor-event",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "window-off",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "editor-entry",
+          "role": "old",
+          "phase": "handle-dispose",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "removed": false,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "save",
+          "phase": "handle-dispose",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "unbind",
+          "phase": "handle-dispose",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "controlled-unbind-effect",
+          "phase": "handle-dispose",
+          "editorDepth": 1,
+          "managerDepth": 1
+        },
+        {
+          "kind": "seam",
+          "name": "after-unbind",
+          "phase": "handle-dispose",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "editor-remove-event",
+          "phase": "handle-dispose",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-entry",
+          "target": "old",
+          "phase": "handle-dispose",
+          "editorDepth": 1,
+          "managerDepth": 2,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "detach",
+          "phase": "handle-dispose",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "dom-remove",
+          "phase": "handle-dispose",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "tail-destroy",
+          "phase": "handle-dispose",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "global-events",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "timer",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "content-off",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-entry",
+          "target": "old",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        }
+      ],
+      "reports": [
+        {
+          "liveness": "invalidated",
+          "terminal": true,
+          "inProgress": false,
+          "items": [
+            {
+              "id": "rich:preparation-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:waiter-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:field-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:sdk",
+              "attempts": 1,
+              "callEntered": true,
+              "completion": "api_returned"
+            },
+            {
+              "id": "controlled:timer",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:document-listener",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:content-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            }
+          ]
+        },
+        {
+          "liveness": "invalidated",
+          "terminal": true,
+          "inProgress": false,
+          "items": [
+            {
+              "id": "rich:preparation-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:waiter-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:field-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:sdk",
+              "attempts": 1,
+              "callEntered": true,
+              "completion": "api_returned"
+            },
+            {
+              "id": "controlled:timer",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:document-listener",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:content-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            }
+          ]
+        },
+        {
+          "liveness": "invalidated",
+          "terminal": true,
+          "inProgress": false,
+          "items": [
+            {
+              "id": "rich:preparation-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:waiter-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:field-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:sdk",
+              "attempts": 1,
+              "callEntered": true,
+              "completion": "api_returned"
+            },
+            {
+              "id": "controlled:timer",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:document-listener",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:content-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            }
+          ]
+        }
+      ],
+      "frameworkErrors": [],
+      "editorEntries": 1,
+      "frameworkTopLevelEditorEntries": 0,
+      "ownedSdk": {
+        "id": "rich:sdk",
+        "attempts": 1,
+        "callEntered": true,
+        "completion": "api_returned"
+      },
+      "finalRegistry": [],
+      "oldEditor": {
+        "removed": true,
+        "destroyed": true,
+        "controlledNativeUnbound": true
+      },
+      "successorRegistered": false,
+      "failures": [],
+      "status": "pass"
+    },
+    {
+      "id": "unbind-owner-first",
+      "config": {
+        "id": "unbind-owner-first",
+        "failure": "unbind"
+      },
+      "events": [
+        {
+          "kind": "seam",
+          "name": "global-events",
+          "phase": "registration",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": null,
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-event",
+          "name": "AddEditor",
+          "phase": "registration",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": null,
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "window-on",
+          "phase": "registration",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": null,
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "document-listener",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "preparation-failure",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "editor-waiters",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "field-off",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-entry",
+          "target": "old",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-event",
+          "name": "RemoveEditor",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "remove-editor-event",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "window-off",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "editor-entry",
+          "role": "old",
+          "phase": "handle-dispose",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "removed": false,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "save",
+          "phase": "handle-dispose",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "unbind",
+          "phase": "handle-dispose",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "timer",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "content-off",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-entry",
+          "target": "old",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        }
+      ],
+      "reports": [
+        {
+          "liveness": "invalidated",
+          "terminal": true,
+          "inProgress": false,
+          "items": [
+            {
+              "id": "rich:preparation-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:waiter-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:field-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:sdk",
+              "attempts": 1,
+              "callEntered": true,
+              "completion": "partial_unknown",
+              "firstErrorCode": "cleanup_failed",
+              "errorCode": "cleanup_failed"
+            },
+            {
+              "id": "controlled:timer",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:document-listener",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:content-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            }
+          ]
+        },
+        {
+          "liveness": "invalidated",
+          "terminal": true,
+          "inProgress": false,
+          "items": [
+            {
+              "id": "rich:preparation-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:waiter-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:field-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:sdk",
+              "attempts": 1,
+              "callEntered": true,
+              "completion": "partial_unknown",
+              "firstErrorCode": "cleanup_failed"
+            },
+            {
+              "id": "controlled:timer",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:document-listener",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:content-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            }
+          ]
+        },
+        {
+          "liveness": "invalidated",
+          "terminal": true,
+          "inProgress": false,
+          "items": [
+            {
+              "id": "rich:preparation-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:waiter-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:field-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:sdk",
+              "attempts": 1,
+              "callEntered": true,
+              "completion": "partial_unknown",
+              "firstErrorCode": "cleanup_failed"
+            },
+            {
+              "id": "controlled:timer",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:document-listener",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:content-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            }
+          ]
+        }
+      ],
+      "frameworkErrors": [],
+      "editorEntries": 1,
+      "frameworkTopLevelEditorEntries": 0,
+      "ownedSdk": {
+        "id": "rich:sdk",
+        "attempts": 1,
+        "callEntered": true,
+        "completion": "partial_unknown",
+        "firstErrorCode": "cleanup_failed"
+      },
+      "finalRegistry": [],
+      "oldEditor": {
+        "removed": true,
+        "destroyed": false,
+        "controlledNativeUnbound": false
+      },
+      "successorRegistered": false,
+      "failures": [],
+      "status": "pass"
+    },
+    {
+      "id": "unbind-after-effect-owner-first",
+      "config": {
+        "id": "unbind-after-effect-owner-first",
+        "failure": "after-unbind"
+      },
+      "events": [
+        {
+          "kind": "seam",
+          "name": "global-events",
+          "phase": "registration",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": null,
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-event",
+          "name": "AddEditor",
+          "phase": "registration",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": null,
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "window-on",
+          "phase": "registration",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": null,
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "document-listener",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "preparation-failure",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "editor-waiters",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "field-off",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-entry",
+          "target": "old",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-event",
+          "name": "RemoveEditor",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "remove-editor-event",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "window-off",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "editor-entry",
+          "role": "old",
+          "phase": "handle-dispose",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "removed": false,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "save",
+          "phase": "handle-dispose",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "unbind",
+          "phase": "handle-dispose",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "controlled-unbind-effect",
+          "phase": "handle-dispose",
+          "editorDepth": 1,
+          "managerDepth": 1
+        },
+        {
+          "kind": "seam",
+          "name": "after-unbind",
+          "phase": "handle-dispose",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "timer",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "content-off",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-entry",
+          "target": "old",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        }
+      ],
+      "reports": [
+        {
+          "liveness": "invalidated",
+          "terminal": true,
+          "inProgress": false,
+          "items": [
+            {
+              "id": "rich:preparation-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:waiter-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:field-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:sdk",
+              "attempts": 1,
+              "callEntered": true,
+              "completion": "partial_unknown",
+              "firstErrorCode": "cleanup_failed",
+              "errorCode": "cleanup_failed"
+            },
+            {
+              "id": "controlled:timer",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:document-listener",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:content-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            }
+          ]
+        },
+        {
+          "liveness": "invalidated",
+          "terminal": true,
+          "inProgress": false,
+          "items": [
+            {
+              "id": "rich:preparation-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:waiter-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:field-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:sdk",
+              "attempts": 1,
+              "callEntered": true,
+              "completion": "partial_unknown",
+              "firstErrorCode": "cleanup_failed"
+            },
+            {
+              "id": "controlled:timer",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:document-listener",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:content-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            }
+          ]
+        },
+        {
+          "liveness": "invalidated",
+          "terminal": true,
+          "inProgress": false,
+          "items": [
+            {
+              "id": "rich:preparation-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:waiter-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:field-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:sdk",
+              "attempts": 1,
+              "callEntered": true,
+              "completion": "partial_unknown",
+              "firstErrorCode": "cleanup_failed"
+            },
+            {
+              "id": "controlled:timer",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:document-listener",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:content-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            }
+          ]
+        }
+      ],
+      "frameworkErrors": [],
+      "editorEntries": 1,
+      "frameworkTopLevelEditorEntries": 0,
+      "ownedSdk": {
+        "id": "rich:sdk",
+        "attempts": 1,
+        "callEntered": true,
+        "completion": "partial_unknown",
+        "firstErrorCode": "cleanup_failed"
+      },
+      "finalRegistry": [],
+      "oldEditor": {
+        "removed": true,
+        "destroyed": false,
+        "controlledNativeUnbound": true
+      },
+      "successorRegistered": false,
+      "failures": [],
+      "status": "pass"
+    },
+    {
+      "id": "no-registration",
+      "config": {
+        "id": "no-registration",
+        "registered": false
+      },
+      "events": [
+        {
+          "kind": "seam",
+          "name": "document-listener",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "preparation-failure",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "editor-waiters",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "field-off",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-entry",
+          "target": "old",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "timer",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "content-off",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-entry",
+          "target": "old",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        }
+      ],
+      "reports": [
+        {
+          "liveness": "invalidated",
+          "terminal": true,
+          "inProgress": false,
+          "items": [
+            {
+              "id": "rich:preparation-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:waiter-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:field-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:sdk",
+              "attempts": 1,
+              "callEntered": true,
+              "completion": "api_returned"
+            },
+            {
+              "id": "controlled:timer",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:document-listener",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:content-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            }
+          ]
+        },
+        {
+          "liveness": "invalidated",
+          "terminal": true,
+          "inProgress": false,
+          "items": [
+            {
+              "id": "rich:preparation-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:waiter-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:field-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:sdk",
+              "attempts": 1,
+              "callEntered": true,
+              "completion": "api_returned"
+            },
+            {
+              "id": "controlled:timer",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:document-listener",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:content-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            }
+          ]
+        },
+        {
+          "liveness": "invalidated",
+          "terminal": true,
+          "inProgress": false,
+          "items": [
+            {
+              "id": "rich:preparation-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:waiter-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:field-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:sdk",
+              "attempts": 1,
+              "callEntered": true,
+              "completion": "api_returned"
+            },
+            {
+              "id": "controlled:timer",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:document-listener",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:content-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            }
+          ]
+        }
+      ],
+      "frameworkErrors": [],
+      "editorEntries": 0,
+      "frameworkTopLevelEditorEntries": 0,
+      "ownedSdk": {
+        "id": "rich:sdk",
+        "attempts": 1,
+        "callEntered": true,
+        "completion": "api_returned"
+      },
+      "finalRegistry": [],
+      "oldEditor": {
+        "removed": false,
+        "destroyed": false,
+        "controlledNativeUnbound": false
+      },
+      "successorRegistered": false,
+      "failures": [],
+      "status": "pass"
+    },
+    {
+      "id": "remove-editor-event-owner-first",
+      "config": {
+        "id": "remove-editor-event-owner-first",
+        "failure": "remove-editor-event"
+      },
+      "events": [
+        {
+          "kind": "seam",
+          "name": "global-events",
+          "phase": "registration",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": null,
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-event",
+          "name": "AddEditor",
+          "phase": "registration",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": null,
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "window-on",
+          "phase": "registration",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": null,
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "document-listener",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "preparation-failure",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "editor-waiters",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "field-off",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-entry",
+          "target": "old",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-event",
+          "name": "RemoveEditor",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "remove-editor-event",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "timer",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "content-off",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-entry",
+          "target": "old",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        }
+      ],
+      "reports": [
+        {
+          "liveness": "invalidated",
+          "terminal": true,
+          "inProgress": false,
+          "items": [
+            {
+              "id": "rich:preparation-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:waiter-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:field-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:sdk",
+              "attempts": 1,
+              "callEntered": true,
+              "completion": "partial_unknown",
+              "firstErrorCode": "cleanup_failed",
+              "errorCode": "cleanup_failed"
+            },
+            {
+              "id": "controlled:timer",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:document-listener",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:content-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            }
+          ]
+        },
+        {
+          "liveness": "invalidated",
+          "terminal": true,
+          "inProgress": false,
+          "items": [
+            {
+              "id": "rich:preparation-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:waiter-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:field-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:sdk",
+              "attempts": 1,
+              "callEntered": true,
+              "completion": "partial_unknown",
+              "firstErrorCode": "cleanup_failed"
+            },
+            {
+              "id": "controlled:timer",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:document-listener",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:content-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            }
+          ]
+        },
+        {
+          "liveness": "invalidated",
+          "terminal": true,
+          "inProgress": false,
+          "items": [
+            {
+              "id": "rich:preparation-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:waiter-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:field-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:sdk",
+              "attempts": 1,
+              "callEntered": true,
+              "completion": "partial_unknown",
+              "firstErrorCode": "cleanup_failed"
+            },
+            {
+              "id": "controlled:timer",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:document-listener",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:content-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            }
+          ]
+        }
+      ],
+      "frameworkErrors": [],
+      "editorEntries": 0,
+      "frameworkTopLevelEditorEntries": 0,
+      "ownedSdk": {
+        "id": "rich:sdk",
+        "attempts": 1,
+        "callEntered": true,
+        "completion": "partial_unknown",
+        "firstErrorCode": "cleanup_failed"
+      },
+      "finalRegistry": [],
+      "oldEditor": {
+        "removed": false,
+        "destroyed": false,
+        "controlledNativeUnbound": false
+      },
+      "successorRegistered": false,
+      "failures": [],
+      "status": "pass"
+    },
+    {
+      "id": "normal-owner-unmount-first",
+      "config": {
+        "id": "normal-owner-unmount-first",
+        "order": "owner-unmount-first"
+      },
+      "events": [
+        {
+          "kind": "seam",
+          "name": "global-events",
+          "phase": "registration",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": null,
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-event",
+          "name": "AddEditor",
+          "phase": "registration",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": null,
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "window-on",
+          "phase": "registration",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": null,
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "document-listener",
+          "phase": "owner-before-unmount",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "preparation-failure",
+          "phase": "owner-before-unmount",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "editor-waiters",
+          "phase": "owner-before-unmount",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "field-off",
+          "phase": "owner-before-unmount",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-entry",
+          "target": "old",
+          "phase": "owner-before-unmount",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-event",
+          "name": "RemoveEditor",
+          "phase": "owner-before-unmount",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "remove-editor-event",
+          "phase": "owner-before-unmount",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "window-off",
+          "phase": "owner-before-unmount",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "editor-entry",
+          "role": "old",
+          "phase": "owner-before-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "removed": false,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "save",
+          "phase": "owner-before-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "unbind",
+          "phase": "owner-before-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "controlled-unbind-effect",
+          "phase": "owner-before-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1
+        },
+        {
+          "kind": "seam",
+          "name": "after-unbind",
+          "phase": "owner-before-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "editor-remove-event",
+          "phase": "owner-before-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-entry",
+          "target": "old",
+          "phase": "owner-before-unmount",
+          "editorDepth": 1,
+          "managerDepth": 2,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "detach",
+          "phase": "owner-before-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "dom-remove",
+          "phase": "owner-before-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "tail-destroy",
+          "phase": "owner-before-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "global-events",
+          "phase": "owner-before-unmount",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "timer",
+          "phase": "owner-before-unmount",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "content-off",
+          "phase": "owner-before-unmount",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-entry",
+          "target": "old",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        }
+      ],
+      "reports": [
+        {
+          "liveness": "invalidated",
+          "terminal": true,
+          "inProgress": false,
+          "items": [
+            {
+              "id": "rich:preparation-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:waiter-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:field-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:sdk",
+              "attempts": 1,
+              "callEntered": true,
+              "completion": "api_returned"
+            },
+            {
+              "id": "controlled:timer",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:document-listener",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:content-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            }
+          ]
+        },
+        {
+          "liveness": "invalidated",
+          "terminal": true,
+          "inProgress": false,
+          "items": [
+            {
+              "id": "rich:preparation-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:waiter-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:field-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:sdk",
+              "attempts": 1,
+              "callEntered": true,
+              "completion": "api_returned"
+            },
+            {
+              "id": "controlled:timer",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:document-listener",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:content-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            }
+          ]
+        },
+        {
+          "liveness": "invalidated",
+          "terminal": true,
+          "inProgress": false,
+          "items": [
+            {
+              "id": "rich:preparation-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:waiter-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:field-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:sdk",
+              "attempts": 1,
+              "callEntered": true,
+              "completion": "api_returned"
+            },
+            {
+              "id": "controlled:timer",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:document-listener",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:content-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            }
+          ]
+        }
+      ],
+      "frameworkErrors": [],
+      "editorEntries": 1,
+      "frameworkTopLevelEditorEntries": 0,
+      "ownedSdk": {
+        "id": "rich:sdk",
+        "attempts": 1,
+        "callEntered": true,
+        "completion": "api_returned"
+      },
+      "finalRegistry": [],
+      "oldEditor": {
+        "removed": true,
+        "destroyed": true,
+        "controlledNativeUnbound": true
+      },
+      "successorRegistered": false,
+      "failures": [],
+      "status": "pass"
+    },
+    {
+      "id": "save-prefix-owner-unmount-first",
+      "config": {
+        "id": "save-prefix-owner-unmount-first",
+        "failure": "save",
+        "order": "owner-unmount-first"
+      },
+      "events": [
+        {
+          "kind": "seam",
+          "name": "global-events",
+          "phase": "registration",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": null,
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-event",
+          "name": "AddEditor",
+          "phase": "registration",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": null,
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "window-on",
+          "phase": "registration",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": null,
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "document-listener",
+          "phase": "owner-before-unmount",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "preparation-failure",
+          "phase": "owner-before-unmount",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "editor-waiters",
+          "phase": "owner-before-unmount",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "field-off",
+          "phase": "owner-before-unmount",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-entry",
+          "target": "old",
+          "phase": "owner-before-unmount",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-event",
+          "name": "RemoveEditor",
+          "phase": "owner-before-unmount",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "remove-editor-event",
+          "phase": "owner-before-unmount",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "window-off",
+          "phase": "owner-before-unmount",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "editor-entry",
+          "role": "old",
+          "phase": "owner-before-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "removed": false,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "save",
+          "phase": "owner-before-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "timer",
+          "phase": "owner-before-unmount",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "content-off",
+          "phase": "owner-before-unmount",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-entry",
+          "target": "old",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        }
+      ],
+      "reports": [
+        {
+          "liveness": "invalidated",
+          "terminal": true,
+          "inProgress": false,
+          "items": [
+            {
+              "id": "rich:preparation-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:waiter-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:field-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:sdk",
+              "attempts": 1,
+              "callEntered": true,
+              "completion": "partial_unknown",
+              "firstErrorCode": "cleanup_failed",
+              "errorCode": "cleanup_failed"
+            },
+            {
+              "id": "controlled:timer",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:document-listener",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:content-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            }
+          ]
+        },
+        {
+          "liveness": "invalidated",
+          "terminal": true,
+          "inProgress": false,
+          "items": [
+            {
+              "id": "rich:preparation-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:waiter-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:field-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:sdk",
+              "attempts": 1,
+              "callEntered": true,
+              "completion": "partial_unknown",
+              "firstErrorCode": "cleanup_failed"
+            },
+            {
+              "id": "controlled:timer",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:document-listener",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:content-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            }
+          ]
+        },
+        {
+          "liveness": "invalidated",
+          "terminal": true,
+          "inProgress": false,
+          "items": [
+            {
+              "id": "rich:preparation-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:waiter-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:field-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:sdk",
+              "attempts": 1,
+              "callEntered": true,
+              "completion": "partial_unknown",
+              "firstErrorCode": "cleanup_failed"
+            },
+            {
+              "id": "controlled:timer",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:document-listener",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:content-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            }
+          ]
+        }
+      ],
+      "frameworkErrors": [],
+      "editorEntries": 1,
+      "frameworkTopLevelEditorEntries": 0,
+      "ownedSdk": {
+        "id": "rich:sdk",
+        "attempts": 1,
+        "callEntered": true,
+        "completion": "partial_unknown",
+        "firstErrorCode": "cleanup_failed"
+      },
+      "finalRegistry": [],
+      "oldEditor": {
+        "removed": false,
+        "destroyed": false,
+        "controlledNativeUnbound": false
+      },
+      "successorRegistered": false,
+      "failures": [],
+      "status": "pass"
+    },
+    {
+      "id": "normal-framework-first",
+      "config": {
+        "id": "normal-framework-first",
+        "order": "framework-first"
+      },
+      "events": [
+        {
+          "kind": "seam",
+          "name": "global-events",
+          "phase": "registration",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": null,
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-event",
+          "name": "AddEditor",
+          "phase": "registration",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": null,
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "window-on",
+          "phase": "registration",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": null,
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-entry",
+          "target": "old",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": true,
+            "richCleanupCaptured": false,
+            "hasRichEditor": true,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-event",
+          "name": "RemoveEditor",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": true,
+            "richCleanupCaptured": false,
+            "hasRichEditor": true,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "remove-editor-event",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": true,
+            "richCleanupCaptured": false,
+            "hasRichEditor": true,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "window-off",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": true,
+            "richCleanupCaptured": false,
+            "hasRichEditor": true,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "editor-entry",
+          "role": "old",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "removed": false,
+          "component": {
+            "richAlive": true,
+            "richCleanupCaptured": false,
+            "hasRichEditor": true,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "save",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": true,
+            "richCleanupCaptured": false,
+            "hasRichEditor": true,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "unbind",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": true,
+            "richCleanupCaptured": false,
+            "hasRichEditor": true,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "controlled-unbind-effect",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1
+        },
+        {
+          "kind": "seam",
+          "name": "after-unbind",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": true,
+            "richCleanupCaptured": false,
+            "hasRichEditor": true,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "editor-remove-event",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": true,
+            "richCleanupCaptured": false,
+            "hasRichEditor": true,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "document-listener",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": true,
+            "richCleanupCaptured": false,
+            "hasRichEditor": true,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "editor-waiters",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": true,
+            "richCleanupCaptured": false,
+            "hasRichEditor": false,
+            "editorInitialized": false
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "preparation-failure",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": true,
+            "richCleanupCaptured": false,
+            "hasRichEditor": false,
+            "editorInitialized": false
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-entry",
+          "target": "old",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 1,
+          "managerDepth": 2,
+          "component": {
+            "richAlive": true,
+            "richCleanupCaptured": false,
+            "hasRichEditor": false,
+            "editorInitialized": false
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "detach",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": true,
+            "richCleanupCaptured": false,
+            "hasRichEditor": false,
+            "editorInitialized": false
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "dom-remove",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": true,
+            "richCleanupCaptured": false,
+            "hasRichEditor": false,
+            "editorInitialized": false
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "tail-destroy",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": true,
+            "richCleanupCaptured": false,
+            "hasRichEditor": false,
+            "editorInitialized": false
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "global-events",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": true,
+            "richCleanupCaptured": false,
+            "hasRichEditor": false,
+            "editorInitialized": false
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "preparation-failure",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": false
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "editor-waiters",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": false
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "field-off",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": false
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "timer",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": false
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "content-off",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": false
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        }
+      ],
+      "reports": [
+        {
+          "liveness": "invalidated",
+          "terminal": true,
+          "inProgress": false,
+          "items": [
+            {
+              "id": "rich:preparation-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:waiter-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:field-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:timer",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:document-listener",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:content-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            }
+          ]
+        },
+        {
+          "liveness": "invalidated",
+          "terminal": true,
+          "inProgress": false,
+          "items": [
+            {
+              "id": "rich:preparation-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:waiter-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:field-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:timer",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:document-listener",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:content-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            }
+          ]
+        },
+        {
+          "liveness": "invalidated",
+          "terminal": true,
+          "inProgress": false,
+          "items": [
+            {
+              "id": "rich:preparation-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:waiter-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:field-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:timer",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:document-listener",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:content-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            }
+          ]
+        }
+      ],
+      "frameworkErrors": [],
+      "editorEntries": 1,
+      "frameworkTopLevelEditorEntries": 1,
+      "ownedSdk": null,
+      "finalRegistry": [],
+      "oldEditor": {
+        "removed": true,
+        "destroyed": true,
+        "controlledNativeUnbound": true
+      },
+      "successorRegistered": false,
+      "failures": [],
+      "status": "pass"
+    },
+    {
+      "id": "save-prefix-framework-first",
+      "config": {
+        "id": "save-prefix-framework-first",
+        "failure": "save",
+        "order": "framework-first"
+      },
+      "events": [
+        {
+          "kind": "seam",
+          "name": "global-events",
+          "phase": "registration",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": null,
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-event",
+          "name": "AddEditor",
+          "phase": "registration",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": null,
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "window-on",
+          "phase": "registration",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": null,
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-entry",
+          "target": "old",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": true,
+            "richCleanupCaptured": false,
+            "hasRichEditor": true,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-event",
+          "name": "RemoveEditor",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": true,
+            "richCleanupCaptured": false,
+            "hasRichEditor": true,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "remove-editor-event",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": true,
+            "richCleanupCaptured": false,
+            "hasRichEditor": true,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "window-off",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": true,
+            "richCleanupCaptured": false,
+            "hasRichEditor": true,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "editor-entry",
+          "role": "old",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "removed": false,
+          "component": {
+            "richAlive": true,
+            "richCleanupCaptured": false,
+            "hasRichEditor": true,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "save",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": true,
+            "richCleanupCaptured": false,
+            "hasRichEditor": true,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "document-listener",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "preparation-failure",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "editor-waiters",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "field-off",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-entry",
+          "target": "old",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "timer",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "content-off",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        }
+      ],
+      "reports": [
+        {
+          "liveness": "invalidated",
+          "terminal": true,
+          "inProgress": false,
+          "items": [
+            {
+              "id": "rich:preparation-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:waiter-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:field-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:sdk",
+              "attempts": 1,
+              "callEntered": true,
+              "completion": "api_returned"
+            },
+            {
+              "id": "controlled:timer",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:document-listener",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:content-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            }
+          ]
+        },
+        {
+          "liveness": "invalidated",
+          "terminal": true,
+          "inProgress": false,
+          "items": [
+            {
+              "id": "rich:preparation-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:waiter-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:field-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:sdk",
+              "attempts": 1,
+              "callEntered": true,
+              "completion": "api_returned"
+            },
+            {
+              "id": "controlled:timer",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:document-listener",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:content-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            }
+          ]
+        },
+        {
+          "liveness": "invalidated",
+          "terminal": true,
+          "inProgress": false,
+          "items": [
+            {
+              "id": "rich:preparation-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:waiter-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:field-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:sdk",
+              "attempts": 1,
+              "callEntered": true,
+              "completion": "api_returned"
+            },
+            {
+              "id": "controlled:timer",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:document-listener",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:content-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            }
+          ]
+        }
+      ],
+      "frameworkErrors": [
+        {
+          "sameFault": true,
+          "message": "CONTROLLED_save"
+        }
+      ],
+      "editorEntries": 1,
+      "frameworkTopLevelEditorEntries": 1,
+      "ownedSdk": {
+        "id": "rich:sdk",
+        "attempts": 1,
+        "callEntered": true,
+        "completion": "api_returned"
+      },
+      "finalRegistry": [],
+      "oldEditor": {
+        "removed": false,
+        "destroyed": false,
+        "controlledNativeUnbound": false
+      },
+      "successorRegistered": false,
+      "failures": [],
+      "status": "pass"
+    },
+    {
+      "id": "unbind-framework-first",
+      "config": {
+        "id": "unbind-framework-first",
+        "failure": "unbind",
+        "order": "framework-first"
+      },
+      "events": [
+        {
+          "kind": "seam",
+          "name": "global-events",
+          "phase": "registration",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": null,
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-event",
+          "name": "AddEditor",
+          "phase": "registration",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": null,
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "window-on",
+          "phase": "registration",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": null,
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-entry",
+          "target": "old",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": true,
+            "richCleanupCaptured": false,
+            "hasRichEditor": true,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-event",
+          "name": "RemoveEditor",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": true,
+            "richCleanupCaptured": false,
+            "hasRichEditor": true,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "remove-editor-event",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": true,
+            "richCleanupCaptured": false,
+            "hasRichEditor": true,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "window-off",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": true,
+            "richCleanupCaptured": false,
+            "hasRichEditor": true,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "editor-entry",
+          "role": "old",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "removed": false,
+          "component": {
+            "richAlive": true,
+            "richCleanupCaptured": false,
+            "hasRichEditor": true,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "save",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": true,
+            "richCleanupCaptured": false,
+            "hasRichEditor": true,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "unbind",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": true,
+            "richCleanupCaptured": false,
+            "hasRichEditor": true,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "document-listener",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "preparation-failure",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "editor-waiters",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "field-off",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-entry",
+          "target": "old",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "timer",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "content-off",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        }
+      ],
+      "reports": [
+        {
+          "liveness": "invalidated",
+          "terminal": true,
+          "inProgress": false,
+          "items": [
+            {
+              "id": "rich:preparation-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:waiter-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:field-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:sdk",
+              "attempts": 1,
+              "callEntered": true,
+              "completion": "api_returned"
+            },
+            {
+              "id": "controlled:timer",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:document-listener",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:content-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            }
+          ]
+        },
+        {
+          "liveness": "invalidated",
+          "terminal": true,
+          "inProgress": false,
+          "items": [
+            {
+              "id": "rich:preparation-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:waiter-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:field-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:sdk",
+              "attempts": 1,
+              "callEntered": true,
+              "completion": "api_returned"
+            },
+            {
+              "id": "controlled:timer",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:document-listener",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:content-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            }
+          ]
+        },
+        {
+          "liveness": "invalidated",
+          "terminal": true,
+          "inProgress": false,
+          "items": [
+            {
+              "id": "rich:preparation-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:waiter-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:field-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:sdk",
+              "attempts": 1,
+              "callEntered": true,
+              "completion": "api_returned"
+            },
+            {
+              "id": "controlled:timer",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:document-listener",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:content-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            }
+          ]
+        }
+      ],
+      "frameworkErrors": [
+        {
+          "sameFault": true,
+          "message": "CONTROLLED_unbind"
+        }
+      ],
+      "editorEntries": 1,
+      "frameworkTopLevelEditorEntries": 1,
+      "ownedSdk": {
+        "id": "rich:sdk",
+        "attempts": 1,
+        "callEntered": true,
+        "completion": "api_returned"
+      },
+      "finalRegistry": [],
+      "oldEditor": {
+        "removed": true,
+        "destroyed": false,
+        "controlledNativeUnbound": false
+      },
+      "successorRegistered": false,
+      "failures": [],
+      "status": "pass"
+    },
+    {
+      "id": "same-id-successor-during-normal-event",
+      "config": {
+        "id": "same-id-successor-during-normal-event",
+        "successor": "during-remove-event"
+      },
+      "events": [
+        {
+          "kind": "seam",
+          "name": "global-events",
+          "phase": "registration",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": null,
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-event",
+          "name": "AddEditor",
+          "phase": "registration",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": null,
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "window-on",
+          "phase": "registration",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": null,
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "document-listener",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "preparation-failure",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "editor-waiters",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "field-off",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-entry",
+          "target": "old",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-event",
+          "name": "RemoveEditor",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "global-events",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "manager-event",
+          "name": "AddEditor",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "successor-registered",
+          "phase": "handle-dispose",
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "seam",
+          "name": "remove-editor-event",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "editor-entry",
+          "role": "old",
+          "phase": "handle-dispose",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "removed": false,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "seam",
+          "name": "save",
+          "phase": "handle-dispose",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "seam",
+          "name": "unbind",
+          "phase": "handle-dispose",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "controlled-unbind-effect",
+          "phase": "handle-dispose",
+          "editorDepth": 1,
+          "managerDepth": 1
+        },
+        {
+          "kind": "seam",
+          "name": "after-unbind",
+          "phase": "handle-dispose",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "seam",
+          "name": "editor-remove-event",
+          "phase": "handle-dispose",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "manager-entry",
+          "target": "old",
+          "phase": "handle-dispose",
+          "editorDepth": 1,
+          "managerDepth": 2,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "editor-entry",
+          "role": "old",
+          "phase": "handle-dispose",
+          "editorDepth": 2,
+          "managerDepth": 2,
+          "removed": true,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "seam",
+          "name": "global-events",
+          "phase": "handle-dispose",
+          "editorDepth": 1,
+          "managerDepth": 2,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "seam",
+          "name": "detach",
+          "phase": "handle-dispose",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "seam",
+          "name": "dom-remove",
+          "phase": "handle-dispose",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "seam",
+          "name": "tail-destroy",
+          "phase": "handle-dispose",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "seam",
+          "name": "global-events",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "seam",
+          "name": "timer",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "seam",
+          "name": "content-off",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "manager-entry",
+          "target": "old",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "editor-entry",
+          "role": "old",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "removed": true,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "seam",
+          "name": "global-events",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        }
+      ],
+      "reports": [
+        {
+          "liveness": "invalidated",
+          "terminal": true,
+          "inProgress": false,
+          "items": [
+            {
+              "id": "rich:preparation-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:waiter-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:field-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:sdk",
+              "attempts": 1,
+              "callEntered": true,
+              "completion": "api_returned"
+            },
+            {
+              "id": "controlled:timer",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:document-listener",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:content-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            }
+          ]
+        },
+        {
+          "liveness": "invalidated",
+          "terminal": true,
+          "inProgress": false,
+          "items": [
+            {
+              "id": "rich:preparation-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:waiter-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:field-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:sdk",
+              "attempts": 1,
+              "callEntered": true,
+              "completion": "api_returned"
+            },
+            {
+              "id": "controlled:timer",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:document-listener",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:content-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            }
+          ]
+        },
+        {
+          "liveness": "invalidated",
+          "terminal": true,
+          "inProgress": false,
+          "items": [
+            {
+              "id": "rich:preparation-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:waiter-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:field-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:sdk",
+              "attempts": 1,
+              "callEntered": true,
+              "completion": "api_returned"
+            },
+            {
+              "id": "controlled:timer",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:document-listener",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:content-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            }
+          ]
+        }
+      ],
+      "frameworkErrors": [],
+      "editorEntries": 3,
+      "frameworkTopLevelEditorEntries": 1,
+      "ownedSdk": {
+        "id": "rich:sdk",
+        "attempts": 1,
+        "callEntered": true,
+        "completion": "api_returned"
+      },
+      "finalRegistry": [
+        {
+          "id": "controlled-editor",
+          "role": "successor"
+        }
+      ],
+      "oldEditor": {
+        "removed": true,
+        "destroyed": true,
+        "controlledNativeUnbound": true
+      },
+      "successorRegistered": true,
+      "failures": [],
+      "status": "pass"
+    },
+    {
+      "id": "same-id-successor-during-save-failure-event",
+      "config": {
+        "id": "same-id-successor-during-save-failure-event",
+        "failure": "save",
+        "successor": "during-remove-event"
+      },
+      "events": [
+        {
+          "kind": "seam",
+          "name": "global-events",
+          "phase": "registration",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": null,
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-event",
+          "name": "AddEditor",
+          "phase": "registration",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": null,
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "window-on",
+          "phase": "registration",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": null,
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "document-listener",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "preparation-failure",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "editor-waiters",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "field-off",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-entry",
+          "target": "old",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-event",
+          "name": "RemoveEditor",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "global-events",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "manager-event",
+          "name": "AddEditor",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "successor-registered",
+          "phase": "handle-dispose",
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "seam",
+          "name": "remove-editor-event",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "editor-entry",
+          "role": "old",
+          "phase": "handle-dispose",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "removed": false,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "seam",
+          "name": "save",
+          "phase": "handle-dispose",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "seam",
+          "name": "timer",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "seam",
+          "name": "content-off",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "manager-entry",
+          "target": "old",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "editor-entry",
+          "role": "old",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "removed": false,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "seam",
+          "name": "save",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "seam",
+          "name": "unbind",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "controlled-unbind-effect",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1
+        },
+        {
+          "kind": "seam",
+          "name": "after-unbind",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "seam",
+          "name": "editor-remove-event",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "manager-entry",
+          "target": "old",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 1,
+          "managerDepth": 2,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "editor-entry",
+          "role": "old",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 2,
+          "managerDepth": 2,
+          "removed": true,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "seam",
+          "name": "global-events",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 1,
+          "managerDepth": 2,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "seam",
+          "name": "detach",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "seam",
+          "name": "dom-remove",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "seam",
+          "name": "tail-destroy",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "seam",
+          "name": "global-events",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        }
+      ],
+      "reports": [
+        {
+          "liveness": "invalidated",
+          "terminal": true,
+          "inProgress": false,
+          "items": [
+            {
+              "id": "rich:preparation-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:waiter-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:field-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:sdk",
+              "attempts": 1,
+              "callEntered": true,
+              "completion": "partial_unknown",
+              "firstErrorCode": "cleanup_failed",
+              "errorCode": "cleanup_failed"
+            },
+            {
+              "id": "controlled:timer",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:document-listener",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:content-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            }
+          ]
+        },
+        {
+          "liveness": "invalidated",
+          "terminal": true,
+          "inProgress": false,
+          "items": [
+            {
+              "id": "rich:preparation-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:waiter-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:field-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:sdk",
+              "attempts": 1,
+              "callEntered": true,
+              "completion": "partial_unknown",
+              "firstErrorCode": "cleanup_failed"
+            },
+            {
+              "id": "controlled:timer",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:document-listener",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:content-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            }
+          ]
+        },
+        {
+          "liveness": "invalidated",
+          "terminal": true,
+          "inProgress": false,
+          "items": [
+            {
+              "id": "rich:preparation-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:waiter-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:field-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:sdk",
+              "attempts": 1,
+              "callEntered": true,
+              "completion": "partial_unknown",
+              "firstErrorCode": "cleanup_failed"
+            },
+            {
+              "id": "controlled:timer",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:document-listener",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:content-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            }
+          ]
+        }
+      ],
+      "frameworkErrors": [],
+      "editorEntries": 3,
+      "frameworkTopLevelEditorEntries": 1,
+      "ownedSdk": {
+        "id": "rich:sdk",
+        "attempts": 1,
+        "callEntered": true,
+        "completion": "partial_unknown",
+        "firstErrorCode": "cleanup_failed"
+      },
+      "finalRegistry": [
+        {
+          "id": "controlled-editor",
+          "role": "successor"
+        }
+      ],
+      "oldEditor": {
+        "removed": true,
+        "destroyed": true,
+        "controlledNativeUnbound": true
+      },
+      "successorRegistered": true,
+      "failures": [],
+      "status": "pass"
+    },
+    {
+      "id": "same-id-successor-after-save-failure",
+      "config": {
+        "id": "same-id-successor-after-save-failure",
+        "failure": "save",
+        "successor": "before-framework"
+      },
+      "events": [
+        {
+          "kind": "seam",
+          "name": "global-events",
+          "phase": "registration",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": null,
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-event",
+          "name": "AddEditor",
+          "phase": "registration",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": null,
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "window-on",
+          "phase": "registration",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": null,
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "document-listener",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "preparation-failure",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "editor-waiters",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "field-off",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-entry",
+          "target": "old",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": true,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "manager-event",
+          "name": "RemoveEditor",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "remove-editor-event",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "window-off",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "editor-entry",
+          "role": "old",
+          "phase": "handle-dispose",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "removed": false,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "save",
+          "phase": "handle-dispose",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "timer",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "content-off",
+          "phase": "handle-dispose",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": false
+        },
+        {
+          "kind": "seam",
+          "name": "global-events",
+          "phase": "owner-before-unmount",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "manager-event",
+          "name": "AddEditor",
+          "phase": "owner-before-unmount",
+          "editorDepth": 0,
+          "managerDepth": 0,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "successor-registered",
+          "phase": "owner-before-unmount",
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "manager-entry",
+          "target": "old",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "editor-entry",
+          "role": "old",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "removed": false,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "seam",
+          "name": "save",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "seam",
+          "name": "unbind",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "controlled-unbind-effect",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1
+        },
+        {
+          "kind": "seam",
+          "name": "after-unbind",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "seam",
+          "name": "editor-remove-event",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "manager-entry",
+          "target": "old",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 1,
+          "managerDepth": 2,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "editor-entry",
+          "role": "old",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 2,
+          "managerDepth": 2,
+          "removed": true,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "seam",
+          "name": "global-events",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 1,
+          "managerDepth": 2,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "seam",
+          "name": "detach",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "seam",
+          "name": "dom-remove",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "seam",
+          "name": "tail-destroy",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 1,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        },
+        {
+          "kind": "seam",
+          "name": "global-events",
+          "phase": "tiny-vue-unmount",
+          "editorDepth": 0,
+          "managerDepth": 1,
+          "component": {
+            "richAlive": false,
+            "richCleanupCaptured": true,
+            "hasRichEditor": false,
+            "editorInitialized": true
+          },
+          "registeredOld": false,
+          "registeredSuccessor": true
+        }
+      ],
+      "reports": [
+        {
+          "liveness": "invalidated",
+          "terminal": true,
+          "inProgress": false,
+          "items": [
+            {
+              "id": "rich:preparation-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:waiter-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:field-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:sdk",
+              "attempts": 1,
+              "callEntered": true,
+              "completion": "partial_unknown",
+              "firstErrorCode": "cleanup_failed",
+              "errorCode": "cleanup_failed"
+            },
+            {
+              "id": "controlled:timer",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:document-listener",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:content-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            }
+          ]
+        },
+        {
+          "liveness": "invalidated",
+          "terminal": true,
+          "inProgress": false,
+          "items": [
+            {
+              "id": "rich:preparation-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:waiter-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:field-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:sdk",
+              "attempts": 1,
+              "callEntered": true,
+              "completion": "partial_unknown",
+              "firstErrorCode": "cleanup_failed"
+            },
+            {
+              "id": "controlled:timer",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:document-listener",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:content-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            }
+          ]
+        },
+        {
+          "liveness": "invalidated",
+          "terminal": true,
+          "inProgress": false,
+          "items": [
+            {
+              "id": "rich:preparation-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:waiter-settle",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:field-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "rich:sdk",
+              "attempts": 1,
+              "callEntered": true,
+              "completion": "partial_unknown",
+              "firstErrorCode": "cleanup_failed"
+            },
+            {
+              "id": "controlled:timer",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:document-listener",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            },
+            {
+              "id": "controlled:content-off",
+              "attempts": 1,
+              "callEntered": false,
+              "completion": "released"
+            }
+          ]
+        }
+      ],
+      "frameworkErrors": [],
+      "editorEntries": 3,
+      "frameworkTopLevelEditorEntries": 1,
+      "ownedSdk": {
+        "id": "rich:sdk",
+        "attempts": 1,
+        "callEntered": true,
+        "completion": "partial_unknown",
+        "firstErrorCode": "cleanup_failed"
+      },
+      "finalRegistry": [
+        {
+          "id": "controlled-editor",
+          "role": "successor"
+        }
+      ],
+      "oldEditor": {
+        "removed": true,
+        "destroyed": true,
+        "controlledNativeUnbound": true
+      },
+      "successorRegistered": true,
+      "failures": [],
+      "status": "pass"
+    }
+  ],
+  "warnings": [
+    [
+      "filter_paste_cleanup_failed",
+      {
+        "code": "cleanup_failed",
+        "items": [
+          {
+            "id": "rich:sdk",
+            "attempts": 1,
+            "completion": "partial_unknown"
+          }
+        ]
+      }
+    ],
+    [
+      "filter_paste_cleanup_failed",
+      {
+        "code": "cleanup_failed",
+        "items": [
+          {
+            "id": "rich:sdk",
+            "attempts": 1,
+            "completion": "partial_unknown"
+          }
+        ]
+      }
+    ],
+    [
+      "filter_paste_cleanup_failed",
+      {
+        "code": "cleanup_failed",
+        "items": [
+          {
+            "id": "rich:sdk",
+            "attempts": 1,
+            "completion": "partial_unknown"
+          }
+        ]
+      }
+    ],
+    [
+      "filter_paste_cleanup_failed",
+      {
+        "code": "cleanup_failed",
+        "items": [
+          {
+            "id": "rich:sdk",
+            "attempts": 1,
+            "completion": "partial_unknown"
+          }
+        ]
+      }
+    ],
+    [
+      "filter_paste_cleanup_failed",
+      {
+        "code": "cleanup_failed",
+        "items": [
+          {
+            "id": "rich:sdk",
+            "attempts": 1,
+            "completion": "partial_unknown"
+          }
+        ]
+      }
+    ],
+    [
+      "filter_paste_cleanup_failed",
+      {
+        "code": "cleanup_failed",
+        "items": [
+          {
+            "id": "rich:sdk",
+            "attempts": 1,
+            "completion": "partial_unknown"
+          }
+        ]
+      }
+    ],
+    [
+      "filter_paste_cleanup_failed",
+      {
+        "code": "cleanup_failed",
+        "items": [
+          {
+            "id": "rich:sdk",
+            "attempts": 1,
+            "completion": "partial_unknown"
+          }
+        ]
+      }
+    ]
+  ],
+  "sourceDrift": [],
+  "status": "pass"
+}

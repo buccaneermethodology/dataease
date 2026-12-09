@@ -1,0 +1,1178 @@
+--- a/core/core-frontend/tests/quality/s049-paste-reliability/wrapper-traces.mjs
++++ b/core/core-frontend/tests/quality/s049-paste-reliability/wrapper-traces.mjs
+@@ -8,6 +8,7 @@
+ import { cloneDeep } from 'lodash-es'
+ import { createRequire } from 'node:module'
+ import path from 'node:path'
++import { readFile } from 'node:fs/promises'
+ import { frontend, canonicalSha, sha } from './registry.mjs'
+ import { createStoreHarness, drain } from './harness.mjs'
+ import {
+@@ -20,6 +21,7 @@
+ const require = createRequire(path.join(frontend, 'package.json'))
+ const { parse: parseAst } = require('@babel/parser')
+ const { parse: parseSfc } = require('@vue/compiler-sfc')
++const { parse: parseTemplate, compile: compileTemplate } = require('@vue/compiler-dom')
+ const clone = value => cloneDeep(value)
+ const same = (left, right) => {
+   try {
+@@ -59,7 +61,8 @@
+     if (relative.endsWith('/mvp-filter-paste-cleanup.ts'))
+       return instrumentCleanupInspection(raw, relative, {
+         captureScope: 'globalThis.__s049Harness.captureCleanupScope',
+-        observeTransition: 'globalThis.__s049Harness.observeCleanupTransition'
++        observeTransition: 'globalThis.__s049Harness.observeCleanupTransition',
++        observeItemEntry: 'globalThis.__s049Harness.observeCleanupItemEntry'
+       })
+     if (relative.endsWith('/mvp-filter-paste-coordinator.ts')) {
+       const ast = parseAst(raw, { sourceType: 'module', plugins: ['typescript'] })
+@@ -600,6 +603,7 @@
+     fillInitial(canonical, seed.current.value.view, 'canonical')
+     fillInitial(element, seed.current.value.element, 'element')
+ 
++    const legacyTemplateSources = []
+     const oldFactories = [],
+       oldChildren = [],
+       oldDisposals = [],
+@@ -617,7 +621,7 @@
+         fixture,
+         binding: oldBinding,
+         key: oldKey,
+-        options: { deferMount: true }
++        options: { deferMount: true, ...options.oldRendererOptions }
+       })
+       oldFactories.push(oldFactory)
+       const oldChild = oldFactory.mount({ binding: oldBinding, key: oldKey })
+@@ -1084,6 +1088,130 @@
+       wrapperCleanupTransitions: retirementInspection.cleanupTransitions,
+       retirementObservations: retirementInspection.observations,
+       retirementForHandle: retirementInspection.forHandle,
++      async mountLegacyRendererFromTemplate() {
++        const relative = 'src/views/chart/components/views/index.vue'
++        const raw = await readFile(path.join(frontend, relative), 'utf8')
++        const template = parseSfc(raw).descriptor.template
++        const ast = parseTemplate(template.content)
++        const regions = []
++        const find = node => {
++          if (
++            node.tag === 'div' &&
++            node.children?.some(
++              child =>
++                child.tag === 'template' &&
++                child.props.some(
++                  prop =>
++                    prop.type === 7 && prop.name === 'if' && prop.exp?.content === '!pasteActiveKey'
++                )
++            )
++          )
++            regions.push(node)
++          node.children?.forEach(find)
++        }
++        find(ast)
++        assert.equal(regions.length, 1, 'ACTUAL_RENDERER_TEMPLATE_REGION_ANCHOR')
++        const fragment = regions[0].loc.source
++        const enumPath = 'src/views/chart/components/js/panel/types/index.ts'
++        const enumSource = await readFile(path.join(frontend, enumPath), 'utf8')
++        const enumAst = parseAst(enumSource, { sourceType: 'module', plugins: ['typescript'] })
++        const enumNode = enumAst.program.body.find(
++          node =>
++            node.type === 'ExportNamedDeclaration' &&
++            node.declaration?.type === 'TSEnumDeclaration' &&
++            node.declaration.id.name === 'ChartLibraryType'
++        )
++        assert.ok(enumNode, 'ACTUAL_CHART_LIBRARY_ENUM_ANCHOR')
++        const enumDeclaration = enumSource.slice(enumNode.start, enumNode.end)
++        const ts = require('typescript'),
++          exported = {}
++        const enumCode = ts.transpileModule(enumDeclaration, {
++          compilerOptions: { module: ts.ModuleKind.CommonJS }
++        }).outputText
++        new Function('exports', enumCode)(exported)
++        Object.assign(state.ChartLibraryType, exported.ChartLibraryType)
++        legacyTemplateSources.push({
++          path: 'core/core-frontend/' + enumPath,
++          sha256: sha(enumSource),
++          declaration_sha256: sha(enumDeclaration),
++          source_entry: '真实ChartLibraryType声明，填入继承harness的空枚举边界对象'
++        })
++        const compiled = compileTemplate(fragment, { mode: 'function' })
++        const render = new Function('Vue', compiled.code)(api)
++        const legacyBinding = {
++          current: api.shallowRef({ phase: 'active', view: canonical, element })
++        }
++        const legacyFactory = await createRendererHarness({
++          storeHarness: store,
++          fixture,
++          binding: legacyBinding,
++          key: 'legacy-after-type-switch',
++          options: {
++            deferMount: true,
++            configureApp(app, definition) {
++              app.component('chart-component-s2', definition)
++            }
++          }
++        })
++        const mounted = legacyFactory.mount({
++          binding: legacyBinding,
++          key: 'legacy-after-type-switch',
++          wrapDefinition: () => ({ setup: () => ({ ...api.toRefs(props), ...state }), render })
++        })
++        await drain(api)
++        if (mounted.error()) throw mounted.error()
++        const instance = state.chartComponent.value
++        assert.ok(
++          instance && instance.$ && typeof instance.calcData === 'function',
++          'ACTUAL_LEGACY_S2_TEMPLATE_NOT_MOUNTED:' +
++            JSON.stringify({
++              instance: !!instance,
++              has_vue_instance: !!instance?.$,
++              calc_data_type: typeof instance?.calcData,
++              active_key: state.pasteActiveKey.value,
++              chart_area_show: api.unref(state.chartAreaShow),
++              show_empty: api.unref(state.showEmpty),
++              is_plugin: canonical.isPlugin,
++              s2_enum: state.ChartLibraryType?.S2,
++              s2_selected: state.showChartView(state.ChartLibraryType?.S2),
++              root_type: String(mounted.component.$.subTree.type),
++              child_types: Array.isArray(mounted.component.$.subTree.children)
++                ? mounted.component.$.subTree.children.map(child =>
++                    typeof child.type === 'object'
++                      ? child.type.__name || child.type.name || 'object'
++                      : String(child.type)
++                  )
++                : []
++            })
++        )
++        const source = {
++          path: 'core/core-frontend/' + relative,
++          sha256: sha(raw),
++          source_sha256: sha(raw),
++          fragment_sha256: sha(fragment),
++          fragment_line: template.loc.start.line + regions[0].loc.start.line - 1,
++          fragment_scope:
++            '原wrapper完整图库renderer区域，包含真实outer v-if、legacy分支及候选v-for',
++          selected_library: api.chartViewManager.getChartView(canonical.render, canonical.type)
++            ?.library,
++          plugin_branch_selected: !!canonical.plugin?.isPlugin && !!state.loadPlugin?.value
++        }
++        legacyTemplateSources.push(...legacyFactory.source_refs, source)
++        return {
++          instance,
++          source,
++          mounted,
++          observe: () => ({
++            same_parent_reference: state.chartComponent.value === instance,
++            component_unmounted: instance.$.isUnmounted,
++            actual_s2_setup:
++              typeof instance.prepareFilterPaste === 'function' &&
++              typeof instance.renderChart === 'function',
++            active_key: state.pasteActiveKey.value,
++            paste_node_count: state.pasteNodes.value.length
++          })
++        }
++      },
+       writes,
+       instrumentation,
+       signals,
+@@ -1095,6 +1223,7 @@
+           ...new Map(
+             [
+               ...store.source_refs,
++              ...legacyTemplateSources,
+               ...oldChildren.flatMap(child => child.source_refs),
+               ...children.flatMap(child => child.source_refs)
+             ].map(entry => [entry.path, entry])
+@@ -1524,7 +1653,6 @@
+     readyCount = 0,
+     readyGuardTimer,
+     lifecycleTarget,
+-    oldFaultRecord,
+     latestOwnershipBeforeLateReady
+   const arrived = deferred(),
+     release = deferred(),
+@@ -1540,19 +1668,17 @@
+   try {
+     const isType = trace.case_id === 'S049-LIFECYCLE-TYPE-SWITCH'
+     const busy = trace.case_id === 'S049-LIFECYCLE-BUSY'
+-    const cleanupSentinel = Error('LIFECYCLE_NATIVE_CLEANUP_SENTINEL')
+     const cleanupEscapes = []
++    const lifecyclePlan = {
++      id: 'lifecycle-cleanup',
++      path: 'core/core-frontend/src/views/chart/components/views/components/ChartComponentS2.vue',
++      anchor: 'debounceRender.cancel()',
++      producer_roles: ['s2:debounce'],
++      throws: 1
++    }
+     harness = await createWrapperHarness(fixture, {
+-      rendererOptions: {
+-        instrument: [
+-          {
+-            id: 'lifecycle-cleanup',
+-            path: 'core/core-frontend/src/views/chart/components/views/components/ChartComponentS2.vue',
+-            anchor: 'myChart?.destroy()',
+-            throws: 1
+-          }
+-        ]
+-      },
++      rendererOptions: { instrument: [lifecyclePlan] },
++      oldRendererOptions: busy ? { instrument: [lifecyclePlan] } : undefined,
+       readyTransform(ready) {
+         readyCount++
+         if (readyCount === 1 && !busy) {
+@@ -1566,24 +1692,11 @@
+     })
+     if (busy) {
+       lifecycleTarget = harness.oldChildren[0]
+-      const instance = lifecycleTarget.snapshot().myChart
+-      const destroy = instance.destroy.bind(instance)
+-      instance.destroy = (...args) => {
+-        if (!oldFaultRecord) {
+-          oldFaultRecord = {
+-            failure_sequence: lifecycleTarget.resourceLedger.mark(),
+-            registered_at_failure: lifecycleTarget.resourceLedger.capture(),
+-            delegate_entry: true,
+-            original_body_entry: false
+-          }
+-          throw cleanupSentinel
+-        }
+-        return destroy(...args)
+-      }
++      lifecycleTarget.armInjection()
+     }
+     const before = harness.capture()
+     const first = harness.run().catch(error => {
+-      if (error !== cleanupSentinel && error !== lifecycleTarget?.sentinel) throw error
++      if (error !== lifecycleTarget?.sentinel) throw error
+       cleanupEscapes.push(error.message)
+     })
+     if (isType) {
+@@ -1643,9 +1756,18 @@
+       await first
+     }
+     await drain(harness.api)
++    let legacyTemplate
++    if (isType) {
++      legacyTemplate = await harness.mountLegacyRendererFromTemplate()
++      observations.legacy_template_before_old_cleanup = legacyTemplate.observe()
++      for (const child of harness.children) child.handle?.dispose()
++      harness.state.invalidatePaste()
++      await drain(harness.api)
++      observations.legacy_template_after_old_cleanup = legacyTemplate.observe()
++      observations.legacy_template_source = legacyTemplate.source
++    }
+     const after = harness.capture()
+-    const failure =
+-      oldFaultRecord || lifecycleTarget?.injection.records.find(record => record.failure_sequence)
++    const failure = lifecycleTarget?.injection.records.find(record => record.failure_sequence)
+     assert.ok(failure, 'LIFECYCLE_REAL_CLEANUP_FAILURE_NOT_REACHED')
+     const localKinds = ['timeout', 'interval', 'observer', 'dom-listener', 'document-listener']
+     const remaining = failure.registered_at_failure.filter(
+@@ -1657,7 +1779,7 @@
+       after: finalResources.find(value => value.identity === item.identity)
+     }))
+     observations.cleanup_failure = {
+-      source: '原S2 destroy真实调用边界',
++      source: '原S2 s2:debounce第一方cancel真实表达式前',
+       failure_sequence: failure.failure_sequence,
+       escapes: cleanupEscapes,
+       remaining_registered_items: cleanupItems
+@@ -1722,12 +1844,29 @@
+           ? 'busy第二请求结算后，首个有效请求采用前'
+           : '新请求已采用后，旧请求迟到前后'
+     }
+-    if (isType)
++    if (isType) {
++      const legacy = legacyTemplate.observe()
++      observations.legacy_template_contract_text = trace.expected.old_current_ownership
++      check(
++        'old_current_ownership',
++        legacy.same_parent_reference &&
++          !legacy.component_unmounted &&
++          legacy.actual_s2_setup &&
++          harness.state.pasteActiveKey.value === '' &&
++          [
++            ...harness.oldChildren.map(child => child.component),
++            ...harness.children.map(child => child.rendererComponentIdentity)
++          ]
++            .filter(Boolean)
++            .every(instance => instance !== legacyTemplate.instance),
++        true
++      )
+       check(
+         'old_paste_retired',
+         harness.state.pasteActiveKey.value === '' && harness.oldDisposals.length > 0,
+         true
+       )
++    }
+     observations.settlements = harness.settlements
+     observations.raw_settlements = harness.rawSettlements
+     observations.dispose_counts = harness.children.map(child => child.handleDisposals || 0)
+--- a/core/core-frontend/tests/quality/s049-paste-reliability/resource-harness.mjs
++++ b/core/core-frontend/tests/quality/s049-paste-reliability/resource-harness.mjs
+@@ -72,6 +72,36 @@
+   const cleanup = filename.endsWith('mvp-filter-paste-cleanup.ts')
+   const g2 = filename.endsWith('g2-render-attempt.ts')
+   if (!cleanup && !g2) return contents
++  if (cleanup) {
++    const dispatchAst = parseAst(contents, { sourceType: 'module', plugins: ['typescript'] })
++    const calls = []
++    const visitDispatch = node => {
++      if (!node || typeof node !== 'object') return
++      if (
++        ['CallExpression', 'OptionalCallExpression'].includes(node.type) &&
++        node.callee.object?.name === 'item' &&
++        node.callee.property?.name === 'release'
++      )
++        calls.push(node)
++      for (const [key, value] of Object.entries(node)) {
++        if (['loc', 'start', 'end', 'extra'].includes(key)) continue
++        if (Array.isArray(value)) value.forEach(visitDispatch)
++        else if (value && typeof value === 'object') visitDispatch(value)
++      }
++    }
++    visitDispatch(dispatchAst)
++    assert.equal(calls.length, 1, 'CLEANUP_ITEM_DISPATCH_ANCHOR')
++    const call = calls[0],
++      original = contents.slice(call.start, call.end)
++    const observer = bridge.observeItemEntry || '__s049ObserveCleanupItemEntry'
++    contents =
++      contents.slice(0, call.start) +
++      observer +
++      '(report,item,()=>(' +
++      original +
++      '))' +
++      contents.slice(call.end)
++  }
+   const ast = parseAst(contents, { sourceType: 'module', plugins: ['typescript'] })
+   const objects = []
+   const cleanupLoops = []
+@@ -114,7 +144,7 @@
+   const at = objects[0].start + 1
+   const getter = cleanup
+     ? 'get __retainedCleanupCallbacks(){return items.filter(item=>item.release!==null).map(item=>item.release)},get __cleanupItems(){return items.map(item=>({id:item.id,retained:item.release!==null,callback:item.release}))},get __cleanupState(){return {queued,running,retained_callbacks:items.filter(item=>item.release!==null).length}},'
+-    : 'get __retainedCleanups(){return [...cleanups.values(),...retired,instanceCleanup].flatMap(scope=>scope.__retainedCleanupCallbacks||[])},get __cleanupScopes(){return [...cleanups.values(),...retired,instanceCleanup].map(scope=>scope.__cleanupState)},'
++    : 'get __cleanupScopeObjects(){return [...cleanups.values(),...retired,instanceCleanup]},get __retainedCleanups(){return [...cleanups.values(),...retired,instanceCleanup].flatMap(scope=>scope.__retainedCleanupCallbacks||[])},get __cleanupScopes(){return [...cleanups.values(),...retired,instanceCleanup].map(scope=>scope.__cleanupState)},'
+   const observed = contents.slice(0, at) + getter + contents.slice(at)
+   if (!cleanup) return observed
+   const end = objects[0].end + getter.length
+@@ -129,7 +159,7 @@
+   const transitionAt = cleanupLoops[0].body.end - 1
+   const transition =
+     (bridge.observeTransition || '__s049ObserveCleanupTransition') +
+-    '({id:item.id,retained:item.release!==null,report:report(),queued,running});'
++    '({id:item.id,retained:item.release!==null,report:report(),scope_reader:report,queued,running});'
+   captured = captured.slice(0, transitionAt) + transition + captured.slice(transitionAt)
+   return captured
+ }
+@@ -295,6 +325,41 @@
+   )
+ }
+ 
++export function instrumentRenderPreparationRegistration(contents) {
++  const ast = parseAst(contents, { sourceType: 'module', plugins: ['typescript'] })
++  const calls = []
++  const visit = node => {
++    if (!node || typeof node !== 'object') return
++    if (
++      node.type === 'CallExpression' &&
++      node.callee.type === 'MemberExpression' &&
++      node.callee.object.name === 'renderPreparations' &&
++      node.callee.property.name === 'add'
++    )
++      calls.push(node)
++    for (const [key, value] of Object.entries(node)) {
++      if (['loc', 'start', 'end', 'extra'].includes(key)) continue
++      if (Array.isArray(value)) value.forEach(visit)
++      else if (value && typeof value === 'object') visit(value)
++    }
++  }
++  visit(ast)
++  if (!calls.length) return contents
++  assert.equal(calls.length, 1, 'THIN_PREPARATION_REGISTRATION_ANCHOR')
++  const call = calls[0]
++  assert.equal(call.arguments[0]?.type, 'Identifier', 'THIN_PREPARATION_IDENTITY_ANCHOR')
++  const original = contents.slice(call.start, call.end)
++  return (
++    contents.slice(0, call.start) +
++    'globalThis.__s049Harness.observeRenderPreparation(' +
++    call.arguments[0].name +
++    ',()=>(' +
++    original +
++    '))' +
++    contents.slice(call.end)
++  )
++}
++
+ export function createRetirementInspection() {
+   const scopes = [],
+     cleanupTransitions = [],
+@@ -311,6 +376,9 @@
+     return ids.get(handle)
+   }
+   const port = {
++    observeCleanupItemEntry(_report, _item, run) {
++      return run()
++    },
+     captureCleanupScope(scope) {
+       scopes.push(scope)
+       return scope
+@@ -369,14 +437,20 @@
+   }
+   return {
+     port,
+-    scopeStates: () =>
++    scopeIdentity: scope => scopes.indexOf(scope) + 1,
++    scopeStates: isActive =>
+       scopes.map((scope, index) => ({
+         scope_identity: index + 1,
+         report: scope.report(),
+         items: scope.__cleanupItems,
+-        state: scope.__cleanupState
++        state: scope.__cleanupState,
++        active_reference: isActive ? isActive(scope) : null
+       })),
+-    cleanupTransitions: () => cleanupTransitions.map(transition => ({ ...transition })),
++    cleanupTransitions: () =>
++      cleanupTransitions.map(transition => ({
++        ...transition,
++        scope_identity: scopes.findIndex(scope => scope.report === transition.scope_reader) + 1
++      })),
+     reports: () => [
+       ...reports,
+       ...scopes.map(scope => scope.report()),
+@@ -915,6 +989,9 @@
+   const cleanupScheduling = { scheduled: 0, executed: 0, pending: 0 }
+   const cleanupScopes = []
+   const cleanupTransitions = []
++  const sdkCleanupEntries = []
++  const observedCompositeScopes = []
++  let currentCleanupItem = null
+   const observedCarouselOwners = []
+   const productionErrors = []
+   const observedQueueMicrotask = callback => {
+@@ -1047,7 +1124,11 @@
+       resource_present: resource !== undefined && resource !== null,
+       resource_identity: resourceIdentities.get(resource) || null,
+       entered: false,
+-      cleanup_item_entry: 'not_observed',
++      cleanup_item_entry: currentCleanupItem !== null,
++      cleanup_scope_identity: currentCleanupItem
++        ? cleanupScopes.findIndex(scope => scope.report === currentCleanupItem.reader) + 1
++        : null,
++      cleanup_item_id: currentCleanupItem?.id ?? null,
+       original_api_invoked: false,
+       fault_boundary: 'before_original_api_expression',
+       returned: false,
+@@ -2193,6 +2274,15 @@
+         productionErrors.push({ site, error })
+       },
+       __s049ObserveCleanupTransition: transition => cleanupTransitions.push(transition),
++      __s049ObserveCleanupItemEntry: (reader, item, run) => {
++        const previous = currentCleanupItem
++        currentCleanupItem = { reader, id: item.id }
++        try {
++          return run()
++        } finally {
++          currentCleanupItem = previous
++        }
++      },
+       __resourceTimer: scheduleNamed,
+       __controlledComponentGate: () => options.componentGate?.() || Promise.resolve(),
+       console: {
+@@ -2406,6 +2496,7 @@
+       element: mountBinding.current.value.element,
+       suffixId: mountKey
+     })
++    options.configureApp?.(app, component)
+     app.config.errorHandler = error => {
+       vueError = error
+     }
+@@ -2461,7 +2552,12 @@
+         return [...cleanupReports, ...[...cleanupReportReaders].map(read => read())]
+       },
+       cleanupScheduling,
+-      cleanupTransitions: () => cleanupTransitions.map(transition => ({ ...transition })),
++      cleanupTransitions: () =>
++        cleanupTransitions.map(transition => ({
++          ...transition,
++          scope_identity:
++            cleanupScopes.findIndex(scope => scope.report === transition.scope_reader) + 1
++        })),
+       setVendorOwnerPhase: phase => {
+         vendorOwnerPhase = phase
+         tinyPort?.setPhase(phase)
+@@ -2596,12 +2692,67 @@
+         object.destroy = function (...args) {
+           entries++
+           wrapperSamples.push({ ...sample(object), label })
++          sdkCleanupEntries.push({
++            target: object,
++            label,
++            item_id: currentCleanupItem?.id ?? null,
++            scope_identity: currentCleanupItem
++              ? cleanupScopes.findIndex(scope => scope.report === currentCleanupItem.reader) + 1
++              : null
++          })
+           if (throws) throw sentinel
+           return original.apply(this, args)
+         }
+         return () => entries
+       },
++      cleanupErrorObservations: () =>
++        cleanupScopes
++          .map((scope, index) => ({
++            scope_identity: index + 1,
++            api: 'CleanupScope.errors()',
++            errors: scope.errors(),
++            report: scope.report()
++          }))
++          .filter(observation => observation.errors.length),
++      sdkCleanupObservations: targets => {
++        const entries = sdkCleanupEntries.filter(entry => targets.includes(entry.target))
++        const targetedPlans = injection.records.filter(record =>
++          targets.includes(targetResources.get(record.id))
++        )
++        const bindings = [
++          ...entries,
++          ...targetedPlans.map(record => ({
++            scope_identity: record.cleanup_scope_identity,
++            item_id: record.cleanup_item_id
++          }))
++        ].filter(entry => entry.scope_identity && entry.item_id)
++        const unique = [
++          ...new Map(
++            bindings.map(binding => [binding.scope_identity + '/' + binding.item_id, binding])
++          ).values()
++        ]
++        return unique.map(binding => ({
++          scope_identity: binding.scope_identity,
++          item_id: binding.item_id,
++          report: cleanupScopes[binding.scope_identity - 1].report(),
++          owner_reports: observedCompositeScopes
++            .filter(scope =>
++              scope.__cleanupScopeObjects?.includes(cleanupScopes[binding.scope_identity - 1])
++            )
++            .map(scope => scope.cleanupReport()),
++          sdk_entries: entries.filter(
++            entry =>
++              entry.scope_identity === binding.scope_identity && entry.item_id === binding.item_id
++          ).length,
++          injected_attempts: targetedPlans.filter(
++            entry =>
++              entry.cleanup_scope_identity === binding.scope_identity &&
++              entry.cleanup_item_id === binding.item_id
++          ).length
++        }))
++      },
+       observeScope: scope => {
++        if (!observedCompositeScopes.includes(scope)) observedCompositeScopes.push(scope)
+         const original = scope.dispose
+         if (typeof scope.cleanupReport === 'function')
+           cleanupReportReaders.add(() => scope.cleanupReport())
+@@ -3013,7 +3164,8 @@
+         cleanupScopes.push(scope)
+         return scope
+       },
+-      __s049ObserveCleanupTransition: transition => cleanupTransitions.push(transition)
++      __s049ObserveCleanupTransition: transition => cleanupTransitions.push(transition),
++      __s049ObserveCleanupItemEntry: (_reader, _item, run) => run()
+     })(module, module.exports, spec => {
+       if (spec === '@/custom-component/filter-copy/mvp-filter-paste-cleanup')
+         return load(cleanupPath)
+--- a/core/core-frontend/tests/quality/s049-paste-reliability/resource-traces.mjs
++++ b/core/core-frontend/tests/quality/s049-paste-reliability/resource-traces.mjs
+@@ -17,6 +17,7 @@
+   instrumentExpressions,
+   instrumentCleanupInspection,
+   instrumentRetirementCalls,
++  instrumentRenderPreparationRegistration,
+   createRetirementInspection,
+   retirementInspectionBridge
+ } from './resource-harness.mjs'
+@@ -1316,13 +1317,12 @@
+     const records = s.injection.records.filter(record => record.id === slot.id)
+     const retention = s.targetRetention(slot.id, after)
+     const scopeIds = new Set(disposal.scopeIds)
++    const currentScopes = s.cleanupScopeStates().filter(state => scopeIds.has(state.scope_identity))
+     const reports = cleanupReportObservations([...disposal.reports, ...s.cleanupReports], slot.id, {
+       fault_records: records,
+       transitions: s.cleanupTransitions(),
+-      scope_reports: s
+-        .cleanupScopeStates()
+-        .filter(state => scopeIds.has(state.scope_identity))
+-        .map(state => state.report)
++      scope_reports: currentScopes.map(state => state.report),
++      scope_records: currentScopes
+     })
+     const actual = {
+       ...reports.actual,
+@@ -1352,6 +1352,13 @@
+         original_500ms_callback_pending_at_retirement: disposal.timerPending,
+         target_retention_after_final_pass: retention,
+         cleanup_report_observation: reports,
++        first_returned_dispose_reports: disposal.reports,
++        current_scope_observations: currentScopes,
++        report_time_separation: {
++          first_return: '原dispose同步返回时的快照',
++          current_scope: '同次prepare登记scope，原最终微任务及后继保护动作结束后的只读report',
++          primary_scope_ids: [...scopeIds]
++        },
+         records,
+         successor: successorObservation,
+         entry_limit:
+@@ -1391,7 +1398,8 @@
+         relative,
+         {
+           captureScope: 'globalThis.__s049Harness.captureCleanupScope',
+-          observeTransition: 'globalThis.__s049Harness.observeCleanupTransition'
++          observeTransition: 'globalThis.__s049Harness.observeCleanupTransition',
++          observeItemEntry: 'globalThis.__s049Harness.observeCleanupItemEntry'
+         }
+       )
+     if (!slot.source.path.endsWith(relative)) return raw
+@@ -1414,6 +1422,7 @@
+       sites.push(...observed.sites)
+       code = observed.contents
+     }
++    code = instrumentRenderPreparationRegistration(code)
+     code =
+       'const __resourceInvoke=(id,run,resource)=>(globalThis.__s049Harness.resourceInvoke||((_id,callback)=>callback()))(id,run,resource)\n' +
+       code
+@@ -1434,6 +1443,7 @@
+     nativeRenderCalls = 0
+   const sentinel = Error('THIN_RESOURCE_SENTINEL')
+   const vueErrors = []
++  const preparationRecords = []
+   const faultRecords = [],
+     nativeEntries = []
+   const resourceIds = new Map()
+@@ -1447,6 +1457,11 @@
+       instrumentSource: transform,
+       beforeInitialValidation: context => Object.assign(context.port, inspection.port)
+     })
++    h.port.observeRenderPreparation = (preparation, run) => {
++      const returned = run()
++      preparationRecords.push(preparation)
++      return returned
++    }
+     h.port.observeRetirementInvoke = (handle, run) => {
+       if (slot.slot !== 'late-ready-handle' || !armed) return run()
+       attempts++
+@@ -1641,7 +1656,45 @@
+       fixture
+     )
+     const retirement = inspection.forHandle(actualHandle)
+-    const scopeRecords = inspection.scopeStates()
++    const preparationGroups = preparationRecords.map((preparation, index) => ({
++      preparation_identity: index + 1,
++      scope_ids:
++        typeof preparation.report === 'function'
++          ? [inspection.scopeIdentity(preparation)]
++          : [
++              inspection.scopeIdentity(preparation.settlement),
++              inspection.scopeIdentity(preparation.timer)
++            ],
++      active_reference: thin.renderPreparations?.has(preparation) === true
++    }))
++    const allScopeRecords = inspection.scopeStates(scope =>
++      preparationGroups.some(
++        group => group.active_reference && group.scope_ids.includes(inspection.scopeIdentity(scope))
++      )
++    )
++    const role = productionCleanupRoles(slot.id)[0]
++    const scopeRecords = allScopeRecords.filter(scope =>
++      scope.report.items.some(item => item.id === role && item.firstErrorCode)
++    )
++    const targetScope = scopeRecords.length === 1 ? scopeRecords[0] : null
++    const targetGroup = targetScope
++      ? preparationGroups.find(group => group.scope_ids.includes(targetScope.scope_identity))
++      : null
++    const groupScopeRecords = targetGroup
++      ? allScopeRecords.filter(scope => targetGroup.scope_ids.includes(scope.scope_identity))
++      : scopeRecords
++    const firstFailure = targetScope
++      ? inspection
++          .cleanupTransitions()
++          .find(
++            transition =>
++              transition.scope_identity === targetScope.scope_identity &&
++              transition.id === role &&
++              transition.report.items.some(
++                item => item.id === role && item.attempts === 1 && item.firstErrorCode
++              )
++          )
++      : null
+     const reportObservation = cleanupReportObservations(
+       slot.slot === 'late-ready-handle' && retirement.report
+         ? [retirement.report]
+@@ -1651,7 +1704,8 @@
+         scope_reports:
+           slot.slot === 'late-ready-handle' && retirement.report
+             ? [retirement.report]
+-            : scopeRecords.map(scope => scope.report),
++            : groupScopeRecords.map(scope => scope.report),
++        scope_records: groupScopeRecords,
+         transitions: [...inspection.cleanupTransitions(), ...retirement.transitions],
+         scheduling: s.cleanupScheduling
+       }
+@@ -1676,6 +1730,16 @@
+               (thin.component.value ? 1 : 0) + (thin.rejectRender === targetResource ? 1 : 0)
+           }
+         : {}),
++      ...(targetScope
++        ? {
++            failed_reference_until_final_pass: firstFailure?.retained,
++            final_owner_strong_references:
++              (thin.component.value ? 1 : 0) +
++              (thin.rejectRender === targetResource ? 1 : 0) +
++              (targetScope.items.find(item => item.id === role)?.retained ? 1 : 0) +
++              (targetScope.active_reference ? 1 : 0)
++          }
++        : {}),
+       ...(slot.slot === 'late-ready-handle'
+         ? {
+             released_success_count_per_slot: retirement.observed_entries,
+@@ -1696,7 +1760,7 @@
+     }
+     result = {
+       unavailable_predicates:
+-        slot.slot === 'late-ready-handle'
++        slot.slot === 'late-ready-handle' || targetScope
+           ? {}
+           : {
+               all_other_slots_attempted: {
+@@ -1738,6 +1802,12 @@
+           : null,
+         retirement_observation: retirement,
+         cleanup_scope_observations: scopeRecords,
++        all_preparation_scope_observations: allScopeRecords,
++        local_scope_first_failure: firstFailure,
++        active_preparation_count: thin.renderPreparations?.size ?? null,
++        preparation_groups: preparationGroups,
++        target_preparation_group: targetGroup,
++        same_preparation_scope_observations: groupScopeRecords,
+         successor: successorObservation,
+         cleanup_report_observation: reportObservation,
+         prepare_inputs: s.observations.prepare_inputs,
+@@ -1788,7 +1858,8 @@
+         {
+           id: 'receiver-unregister',
+           path: 'core/core-frontend/' + relative,
+-          anchor: 'unregisterPaste?.()',
++          anchor: 'unregister()',
++          producer_roles: ['wrapper:receiver'],
+           throws: 1
+         }
+       ]
+@@ -1800,7 +1871,11 @@
+     return raw.slice(0, setup.loc.start.offset) + code + raw.slice(setup.loc.end.offset)
+   }
+   try {
+-    h = await createWrapperHarness(fixture, { instrumentSource: transform })
++    const { default: mitt } = await import('mitt')
++    h = await createWrapperHarness(fixture, {
++      instrumentSource: transform,
++      beforeInitialValidation: context => Object.assign(context.port.emitter, mitt())
++    })
+     assert.equal(h.api.hasMvpPasteReceiver(fixture.chart.id), true, 'RECEIVER_NOT_REGISTERED')
+     const oldUnregister = h.state.unregisterPaste
+     const receiverKey = 'paste-chart-filter-' + fixture.chart.id
+@@ -1860,15 +1935,48 @@
+       for (const listener of [...(h.port.emitter.all.get(receiverKey) || [])])
+         h.port.emitter.off(receiverKey, listener)
+     }
+-    const reportObservation = cleanupReportObservations(h.cleanupReports, trace.parameters.slot_id)
++    const scopeRecords = h
++      .wrapperCleanupScopeStates(scope => h.state.pasteReceiverCleanup === scope)
++      .filter(scope =>
++        scope.report.items.some(item => item.id === 'wrapper:receiver' && item.firstErrorCode)
++      )
++    const reportObservation = cleanupReportObservations(
++      h.cleanupReports,
++      trace.parameters.slot_id,
++      {
++        scope_reports: scopeRecords.map(scope => scope.report),
++        scope_records: scopeRecords,
++        transitions: h.wrapperCleanupTransitions()
++      }
++    )
++    const targetScope = scopeRecords.length === 1 ? scopeRecords[0] : null
++    const firstFailure = targetScope
++      ? h
++          .wrapperCleanupTransitions()
++          .find(
++            transition =>
++              transition.scope_identity === targetScope.scope_identity &&
++              transition.id === 'wrapper:receiver' &&
++              transition.report.items.some(
++                item => item.id === transition.id && item.attempts === 1 && item.firstErrorCode
++              )
++          )
++      : null
+     const actual = {
+       ...reportObservation.actual,
+       liveness: h.state.pasteUnmounted ? 'invalidated' : 'active',
+       released_success_count_per_slot: bodies,
+-      ...(retained ? { failed_reference_until_final_pass: true } : {}),
++      ...(firstFailure
++        ? { failed_reference_until_final_pass: firstFailure.retained }
++        : retained
++        ? { failed_reference_until_final_pass: true }
++        : {}),
+       max_retryable_attempts: calls,
+       final_owner_strong_references:
+-        (final ? 1 : 0) + (h.state.unregisterPaste === oldUnregister ? 1 : 0),
++        (final ? 1 : 0) +
++        (h.state.unregisterPaste === oldUnregister ? 1 : 0) +
++        (targetScope?.items.find(item => item.id === 'wrapper:receiver')?.retained ? 1 : 0) +
++        (targetScope?.active_reference ? 1 : 0),
+       retry_policy: calls > 0 ? 'before-effect-confirmed' : undefined,
+       all_other_slots_attempted:
+         h.oldChildren.length > 0 &&
+@@ -1891,6 +1999,10 @@
+           reason: '当前setup未暴露实际旧unregister闭包，测试观察面待补'
+         },
+         registered_before: true,
++        actual_mitt: true,
++        receiver_scope_observations: scopeRecords,
++        receiver_first_failure: firstFailure,
++        receiver_cleanup_report_observation: reportObservation,
+         receiver_owner_reference_retained: h.state.unregisterPaste === oldUnregister,
+         old_unregister_type_at_end: typeof h.state.unregisterPaste,
+         real_child_disposals: [...h.oldDisposals],
+@@ -2749,12 +2861,32 @@
+     s.imageControls.releaseDecode()
+     await drain(h.api)
+     await sleep(1)
++    const failedRemoval = s.imageControls.removals[0]
++    const failedRole = failedRemoval ? 'picture:' + failedRemoval.name + '-off' : null
++    const scopeRecords = s
++      .cleanupScopeStates()
++      .filter(scope =>
++        scope.report.items.some(item => item.id === failedRole && item.firstErrorCode)
++      )
++    const firstFailure =
++      scopeRecords.length === 1
++        ? s
++            .cleanupTransitions()
++            .find(
++              transition =>
++                transition.scope_identity === scopeRecords[0].scope_identity &&
++                transition.id === failedRole &&
++                transition.report.items.some(
++                  item => item.id === failedRole && item.attempts === 1 && item.firstErrorCode
++                )
++            )
++        : null
+     const actual = {
+       promise_settlements: settlements,
+       second_listener_attempted: s.imageControls.removals.some(item => item.name === 'error'),
+       decode_late_publish:
+         s.effects.filter(item => /^setView|^setPureCanvas/.test(item[0])).length > beforeLate,
+-      failed_reference_retained: typeof s.snapshot().cancelImageWait === 'function',
++      ...(firstFailure ? { failed_reference_retained: firstFailure.retained } : {}),
+       no_unhandled_rejection: unhandled.length === 0
+     }
+     result = {
+@@ -2762,6 +2894,18 @@
+         ...actual,
+         scenario,
+         removal_attempts: s.imageControls.removals.map(item => item.name),
++        active_cancel_image_wait_reference_retained:
++          typeof s.snapshot().cancelImageWait === 'function',
++        failed_cleanup_role: failedRole,
++        failed_reference_first_transition: firstFailure,
++        failed_reference_scope_observations: scopeRecords,
++        failed_callback_identity_registered: failedRemoval
++          ? image.eventRegistrations.some(
++              registration =>
++                registration.name === failedRemoval.name &&
++                registration.callback === failedRemoval.callback
++            )
++          : null,
+         remaining_listeners: [...image.events.keys()],
+         escaped,
+         prepare_inputs: s.observations.prepare_inputs,
+--- a/core/core-frontend/tests/quality/s049-paste-reliability/observation-evidence.mjs
++++ b/core/core-frontend/tests/quality/s049-paste-reliability/observation-evidence.mjs
+@@ -614,7 +614,9 @@
+ export function productionCleanupRoles(slotId) {
+   const [family, slot] = slotId.split('/')
+   if (family === 'wrapper' && slot !== 'receiver-unregister') return ['retirement:handle']
+-  if (family === 'filter-renderer') return slot === 'late-ready-handle' ? ['retirement:handle'] : []
++  if (family === 'filter-renderer')
++    return slot === 'late-ready-handle' ? ['retirement:handle'] : ['renderer:' + slot]
++  if (family === 'wrapper' && slot === 'receiver-unregister') return ['wrapper:receiver']
+   const direct = {
+     'g2-timer': ['chart:g2-delay'],
+     'finish-schedule': ['chart:g2-settle'],
+@@ -746,10 +748,10 @@
+       ? actualFailedScopes[0]
+       : null
+   const report =
++    uniqueActualScope ||
+     (publicFailed?.items.filter(item => matches(item) && item.firstErrorCode).length === 1
+       ? publicFailed
+       : null) ||
+-    uniqueActualScope ||
+     publicFailed ||
+     latestScopes.find(value => value.items.some(item => matches(item) && item.firstErrorCode)) ||
+     latestPublic.find(value => value.items.some(matches)) ||
+@@ -807,6 +809,16 @@
+       public_failed_item_alias_count:
+         publicFailed?.items.filter(item => matches(item) && item.firstErrorCode).length ?? 0
+     },
++    report_time: scopeReports.includes(report)
++      ? 'post-actions-current-scope'
++      : 'returned-report-snapshot',
++    public_report_history: publicReports
++      .filter(value => value.items.some(matches))
++      .map(value => ({
++        terminal: value.terminal,
++        inProgress: value.inProgress,
++        items: value.items.filter(matches).map(item => ({ ...item }))
++      })),
+     terminal: report.terminal,
+     liveness: report.liveness,
+     inProgress: report.inProgress,
+@@ -827,7 +839,7 @@
+   }
+ }
+ 
+-export function vendorCleanupObservation(reports, roles = []) {
++export function vendorCleanupObservation(reports, roles = [], evidence = {}) {
+   const structured = reports.filter(
+     value =>
+       value && typeof value === 'object' && !Array.isArray(value) && Array.isArray(value.items)
+@@ -836,8 +848,24 @@
+     roles.length
+       ? roles.some(role => (role.endsWith(':') ? item.id.startsWith(role) : item.id === role))
+       : item.callEntered === true
++  const bindings = evidence.target_bindings
++  if (bindings && bindings.length !== 1)
++    return {
++      report_present: structured.length > 0,
++      role_ids: roles,
++      unavailable: '当前SDK target尚无唯一真实scope/item调用绑定',
++      target_binding_count: bindings.length
++    }
++  const binding = bindings?.[0]
+   const latest = [...structured].reverse()
++  const scopeItem = binding?.report.items.find(item => item.id === binding.item_id)
++  const owners = (binding?.owner_reports || []).filter(report => {
++    const matches = report.items.filter(item => item.id === binding.item_id)
++    return matches.length === 1 && canonicalSha(matches[0]) === canonicalSha(scopeItem)
++  })
+   const report =
++    (owners.length === 1 ? owners[0] : null) ||
++    binding?.report ||
+     latest.find(value => value.items.some(item => matches(item) && item.firstErrorCode)) ||
+     latest.find(value => value.items.some(matches))
+   if (!report)
+@@ -846,7 +874,9 @@
+       role_ids: roles,
+       unavailable: '未观察到对应真实vendor职责项的CleanupReport'
+     }
+-  const candidates = report.items.filter(matches)
++  const candidates = report.items.filter(item =>
++    binding ? item.id === binding.item_id : matches(item)
++  )
+   const failed = candidates.filter(item => item.firstErrorCode || item.errorCode)
+   const entered = candidates.filter(item => item.callEntered === true)
+   const item =
+@@ -860,19 +890,34 @@
+   const others = item ? report.items.filter(value => value !== item) : []
+   return {
+     report_present: true,
++    scope_identity: binding?.scope_identity ?? null,
++    report_entry: binding
++      ? owners.length === 1
++        ? '真实父scope及实际子scope对象关系的复合report'
++        : '真实目标scope.report()'
++      : '真实公开dispose/cleanupReport',
++    target_item_binding: binding
++      ? {
++          item_id: binding.item_id,
++          scope_identity: binding.scope_identity,
++          sdk_entries: binding.sdk_entries,
++          injected_attempts: binding.injected_attempts
++        }
++      : null,
+     terminal: report.terminal,
+     inProgress: report.inProgress,
+     liveness: report.liveness,
+     item: item && { ...item },
+     candidate_ids: candidates.map(value => value.id),
+-    selection_witness:
+-      failed.length === 1
+-        ? '唯一实际失败职责项'
+-        : entered.length === 1
+-        ? '同作用域唯一callEntered为true的实际vendor职责项'
+-        : candidates.length === 1
+-        ? '唯一实际职责项'
+-        : '同职责多项保留歧义',
++    selection_witness: binding
++      ? '真实SDK target调用栈与cleanup scope/item绑定'
++      : failed.length === 1
++      ? '唯一实际失败职责项'
++      : entered.length === 1
++      ? '同作用域唯一callEntered为true的实际vendor职责项'
++      : candidates.length === 1
++      ? '唯一实际职责项'
++      : '同职责多项保留歧义',
+     other_items_attempted:
+       others.length && others.every(value => Number.isInteger(value.attempts))
+         ? others.every(value => value.attempts > 0)
+--- a/core/core-frontend/tests/quality/s049-paste-reliability/c2-current.mjs
++++ b/core/core-frontend/tests/quality/s049-paste-reliability/c2-current.mjs
+@@ -30,7 +30,7 @@
+     anchor = 'invocation.enterVendor()'
+     roles = ['map:resource:']
+   }
+-  return [
++  const plans = [
+     {
+       id: 'c2-local-before-invoke',
+       path: source,
+@@ -40,6 +40,16 @@
+       throws: scenario.startsWith('persistent') ? 'always' : 1
+     }
+   ]
++  if (!['line', 'bar'].includes(fixture))
++    plans.push({
++      id: 'c2-local-before-invoke',
++      path: sourcePath + 'views/components/ChartComponentG2Plot.vue',
++      anchor: 'chart.destroy()',
++      producer_roles: ['chart:sdk'],
++      beforeVendorEntry: true,
++      throws: scenario.startsWith('persistent') ? 'always' : 1
++    })
++  return plans
+ }
+ 
+ async function executeTrace(trace, registry) {
+@@ -101,9 +111,11 @@
+     const current = s.snapshot().myChart
+     const currentPrimary = isPrimary(current)
+     const sdkBefore = currentPrimary.destroyCount
++    const wrapperEntries =
++      current !== currentPrimary ? s.instrument(current, 'current-wrapper-entry') : null
+     const entries = s.instrument(
+-      current,
+-      'current-entry',
++      currentPrimary,
++      'current-sdk-entry',
+       scenario === 'historical-opaque-destroy-entry'
+     )
+     const active = s.snapshot().activeG2Scope
+@@ -156,15 +168,31 @@
+     await drain(h.api)
+     const samples = [...s.sdkSamples, ...s.wrapperSamples]
+     const reports = [...s.scopeResults]
++    const sdkBindings = s.sdkCleanupObservations([current, currentPrimary])
++    const errorReadbacks = s.cleanupErrorObservations()
+     const reportObservation = vendorCleanupObservation(
+       [...reports, ...s.cleanupReports],
+       initial.activeG2Scope
+         ? ['g2:sdk']
+         : historical.owner
+         ? ['chart:sdk']
+-        : ['map:resource:', 'chart:sdk']
++        : ['map:resource:', 'chart:sdk'],
++      { target_bindings: sdkBindings }
+     )
+     const cleanupReport = reportObservation.item
++    const beforeEffectExhausted =
++      cleanupReport?.completion === 'exhausted' &&
++      cleanupReport.callEntered === false &&
++      cleanupReport.attempts === 2 &&
++      s.injection.records.length === 2 &&
++      s.injection.records.every(
++        record =>
++          record.original_api_invoked === false &&
++          record.error === 'RESOURCE_BEFORE_EFFECT_SENTINEL' &&
++          record.cleanup_scope_identity === reportObservation.scope_identity &&
++          record.cleanup_item_id === cleanupReport.id
++      )
++    const completion = beforeEffectExhausted ? 'exhausted_before_effect' : cleanupReport?.completion
+     const successorObservation = compareGeneration(
+       successorBefore,
+       generationState(successor, successorPrepared),
+@@ -203,16 +231,16 @@
+         : entries(),
+       current_destroy_entry_count: entries(),
+       sdk_body_count: currentPrimary.destroyCount - sdkBefore,
+-      ...(cleanupReport ? { completion: cleanupReport.completion } : {}),
++      ...(cleanupReport ? { completion } : {}),
+       ...(typeof reportObservation.other_items_attempted === 'boolean'
+         ? { all_other_cleanup_attempted: reportObservation.other_items_attempted }
+         : {}),
+       production_cleanup_report: reportObservation,
+-      ...(s.scopeResults.length
+-        ? {
+-            first_sentinel_identity_in_report: s.scopeResults.some(
+-              report => Array.isArray(report) && report.includes(s.sentinel)
+-            )
++      ...(s.scopeResults.length || errorReadbacks.length
++        ? {
++            first_sentinel_identity_in_report:
++              s.scopeResults.some(report => Array.isArray(report) && report.includes(s.sentinel)) ||
++              errorReadbacks.some(readback => readback.errors.includes(s.sentinel))
+           }
+         : {}),
+       unmount_escape: escaped.some(item => item.phase === 'unmount')
+@@ -230,7 +258,7 @@
+             }
+           }
+         : {}),
+-      ...(!s.scopeResults.length
++      ...(!s.scopeResults.length && !errorReadbacks.length
+         ? {
+             first_sentinel_identity_in_report: {
+               kind: 'production_structure_absent',
+@@ -255,6 +283,26 @@
+         ...actual,
+         successor: successorObservation,
+         entry_after_first_pair: entryAfter,
++        wrapper_entry_count: wrapperEntries?.() ?? null,
++        primary_sdk_entry_count: entries(),
++        sdk_scope_bindings: sdkBindings,
++        raw_production_completion: cleanupReport?.completion ?? null,
++        historical_completion_projection: beforeEffectExhausted
++          ? {
++              raw: cleanupReport.completion,
++              historical: completion,
++              callEntered: cleanupReport.callEntered,
++              attempts: cleanupReport.attempts,
++              evidence: '同scope/item两次明确原表达式前故障，SDK未进入'
++            }
++          : null,
++        scope_error_readbacks: errorReadbacks.map(readback => ({
++          scope_identity: readback.scope_identity,
++          api: readback.api,
++          sentinel_identity_preserved: readback.errors.includes(s.sentinel),
++          errors: readback.errors.map(error => ({ name: error?.name, message: error?.message })),
++          report: readback.report
++        })),
+         resource_identity_ledger: s.resourceLedger.capture(),
+         escaped,
+         scope_report_count: reports.length,
+--- a/core/core-frontend/tests/quality/s049-paste-reliability/README.md
++++ b/core/core-frontend/tests/quality/s049-paste-reliability/README.md
+@@ -92,3 +92,16 @@
+ FOREIGN的候选指针判断只比较已捕获的非空真实renderer身份。activeKey悬空和同owner的原W17引用断言独立执行。Thin后继实例的binding与suffix直接来自实际挂载props。
+ 
+ Thin native故障按首次真实timer或reject函数身份固定target。后继timer和已清空rejectRender的optional no-op单列，只有同target原表达式的实际进入计入其尝试和成功。receiver同样绑定原unregister闭包，分别读取生产字段、emitter登记与其它真实handle进入。原retirement、原生表达式与底层child报告各保留实际来源。
++
++
++## 生命周期与当前 C2 的增量观察
++
++`lifecycle-observer-output-r001`承接冻结observer r009。活动package-r002把必要写域扩为六测试文件，新增`c2-current.mjs`，其它八测试继续保护。原89／733／147／51及原C2的50案例、86演进轨迹、expected、ID和argv保持。
++
++receiver使用已安装mitt的真实on/off/emit及真实注册注销closure，scope按`wrapper:receiver`映射。原注销函数、listener、生产活动字段、scope首错留存、终态callback及后继登记分别观察。六组补充控制覆盖off前一次与持续失败、off已生效后抛错、重入、旧callback和同ID后继，单列为控制证据。
++
++Thin按原`renderPreparations.add(cleanup)`对象登记绑定本次prepare，实际settlement与timer两个scope属于同一准备对象。`renderer:render-error-reject`与`renderer:race-timer`分别观察原target身份、首错transition、同prepare其它职责、live集合、终态引用和后继保护。child handle retirement继续贡献自己的报告。map500ms同时保存首次dispose返回快照与同原scope的当前只读report，带scope identity与时点，终态选择需要唯一实际scope见证。
++
++C2按实际current与currentPrimary分别观察wrapper和SDK入口。测试侧只读dispatch钩子保留原item.release调用、this、参数、返回和异常，并绑定真实scope/item到SDK调用栈。G2复合报告的父子关系来自实际G2 scope持有的子CleanupScope对象。首Error通过实际scope.errors()读取，旧dispose Error[]另列。`exhausted_before_effect`历史词汇仅在raw exhausted、callEntered=false、attempt2及同item两次明确调用前故障同时成立时投影，原raw enum与错误身份保持。
++
++LIFECYCLE受控首错绑定已有`s2:debounce`第一方cancel入口，其后实际登记资源必须形成非空见证。原SDK故障窗口的执行原件保留。TYPE-SWITCH从原wrapper AST提取完整图库renderer区域，保留outer条件、legacy分支及候选v-for，使用同Vue、原props toRefs和原setup状态编译挂载实际S2组件，沿原setLegacyChartComponent ref观察旧清理后的实例与代次隔离。继承harness中的空ChartLibraryType边界对象以实际源码枚举声明补齐，完整来源与声明摘要分列。该验证范围是源template区域和真实SFC在Node renderer中的挂载。

@@ -543,12 +543,6 @@ async function load(fixtureId, fault, options = {}) {
     installG2SideLegendPaginationAdapter: () => noop,
     replayG2TiledLegendSelection: noop
   }
-  const carousel = {
-    enqueueResize: (id, task) => task(),
-    getInstanceByContainerId: () => null,
-    destroyByContainer: noop,
-    dequeueResize: noop
-  }
   const cache = new Map()
   function moduleAt(filename) {
     if (cache.has(filename)) return cache.get(filename)
@@ -563,7 +557,12 @@ async function load(fixtureId, fault, options = {}) {
     const m = { exports: {} }
     cache.set(filename, m.exports)
     const importModule = spec => {
+      if (spec === '@antv/l7plot-component/dist/esm/legend/category/constants') return moduleAt(require.resolve(spec))
+      if (spec === '@turf/centroid') return require(spec)
+      if (spec === '@antv/dom-util/esm/create-dom') return moduleAt(require.resolve(spec))
       if (spec === 'vue') return Vue
+      if (spec === 'element-plus-secondary')
+        return { ElMessage: { error: value => trace.push(['message:error', value]) } }
       if (spec === 'lodash-es') return lodash
       if (spec === 'pinia')
         return {
@@ -672,9 +671,13 @@ async function load(fixtureId, fault, options = {}) {
         }
       if (spec === '@antv/l7plot' || spec === '@antv/l7plot/dist/esm/plots/choropleth')
         return { Dot, Choropleth: Plot }
-      if (spec.endsWith('/G2TooltipCarousel')) return { default: carousel, __esModule: true }
+      if (spec.endsWith('/G2TooltipCarousel'))
+        return moduleAt(path.join(root, 'src/views/chart/components/js/G2TooltipCarousel.ts'))
       if (spec === './chart-refresh-mock') return { createChartRefreshMock: () => undefined }
-      if (spec.endsWith('.vue')) return { default: { render: () => null }, __esModule: true }
+      if ([
+        '@/components/visualization/ViewTrackBar.vue',
+        '@/views/chart/components/views/components/ChartError.vue'
+      ].includes(spec)) return { default: { render: () => null }, __esModule: true }
       if (
         spec.includes('g2-assist-line') ||
         spec.includes('g2-legend') ||
@@ -695,15 +698,17 @@ async function load(fixtureId, fault, options = {}) {
           : resolved + '.ts'
         if (require('node:fs').existsSync(full)) return moduleAt(full)
       }
-      return {}
+      throw new Error(`UNDECLARED_MAP_IMPORT: ${spec} from ${filename}`)
     }
     vm.runInNewContext(`(function(require,module,exports){${code}\n})`, {
+      queueMicrotask,
+      Error,
       console: { ...console, error: (...args) => trace.push(['error', ...args]) },
       setTimeout: (fn, ms) => setTimeout(fn, ms >= 10000 ? 80 : ms >= 300 ? 0 : ms),
       clearTimeout,
       requestAnimationFrame: fn => setTimeout(fn, 0),
       cancelAnimationFrame: clearTimeout,
-      window: { AMap: {} },
+      window: { AMap: {}, setTimeout: (fn, ms) => setTimeout(fn, ms >= 10000 ? 80 : ms >= 300 ? 0 : ms), clearTimeout },
       document: {
         getElementById: id => nodes.get(id),
         createElementNS: (ns, tag) => new Node(tag)

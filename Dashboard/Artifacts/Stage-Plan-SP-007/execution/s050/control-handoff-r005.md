@@ -1,0 +1,15 @@
+# S050 第三轮窄预审与路由补充接续
+
+当前Goal active，14/24及QAC02/04保持。S050未关闭，S051–S053未执行。root当前没有活动运行handle，36162/5459/24901/5494均已结束并收取。完整两轮结果保留55/57+731/733、56/57+732/733，第二轮唯一S048_SOURCE_DRIFT，源读集91实际SHA一致，业务RED0。
+
+首次完整独立Validation五件已交齐并停写，目录validation-implementation-r001，verdict FAIL，唯一B01精确版本绑定；N01重复ID+额外Map键before/current相同，按非阻断后续，必须在最终实际closeout/Dashboard披露。五CR/QAC05/06局部证据支持但完整门未过不能关闭。Implementation Delta和四对象Progress亦待实际收尾。
+
+source-binding-design三件已交齐并停写，56来源/27交付root已重核，23案3正20反+2集成见证。方案为s049局部s048-source-binding.mjs解析器、固定s048-source-evolution-r001.json、维护check脚本及check.mjs/readTestSources/重放组/README共7维护路径。原registry/fixture/readback/290/733及生产不变。必须返回actual e153 source_ref，父77f身份独立observations，不能原地改registry。原22现态仍固定，尚无源绑定Builder准入。
+
+已通过pre-review-package-r003派/root/s050_pre_review，同S050第3/3轮窄Delta，卡canonical a121158e70dd506a23cdef1fade6ea29026910b1bea7510d4ed69730d3dd7d2e。Reviewer已复算23/23及真实39/184/9链，但发现负控仅手工CLI和source指纹，未进默认57。独立弱化UNKNOWN_BYTES/EXACT_ONE_LINE两断言并给S048加未登记换行，默认trace仍pass且refs无漂移，23案单独执行在SB-004:MISSING_REJECTION拒绝。持久证据pre-review-probes-r003/{mutant-contract-run.json,mutant-integration-run.json,reproduce-weakening.py}及mutant-tree对应集成row。不要用readTestSources当负控已执行。
+
+root已接受最小路由修正，在现有S049链中一次执行23控制并单列补充证据，原57/733/290保持。已通过source-binding-routing-package-r001派原/root/s050_design窄addendum，卡canonical c7e5b70f8ddfec673006fafa9bf045468f807f5b2bfc426e275123fcc3486820。只写source-binding-routing-addendum-r001.md及source-binding-routing-output-r001/，原source-binding三件/23 expected/record不改。要求健康默认链执行23、同一真实弱化解析器在同一默认链拒绝，UUT必须来自实际维护目录而非冻结prototype。Reviewer已把独立反例脚本/路径直接发给Designer。当前两Agent均在运行，互不写各自证据域。
+
+接下来收addendum及routing-witness.json，root核摘要与实际反例后给同一正在进行的第3轮Reviewer显式新增读集和摘要，不重置轮次。Reviewer完成第三轮双结论后方可为原Builder匹配维护准入（预期7路径，控制路由含在check.mjs内）。正式落盘后冻结统一现态及replay，定向版本正反例/default链坏变异和完整57/733第三轮，再交独立实现Delta/rebaseline Validation。之后才实际closeout/Implementation Delta/Progress/BDD/ledger/Session/父面和独立final-state绑定，继续S051。
+
+当前统一候选为unified-candidate-r002共22文件，archive51813e...、2568文件。copy-dependency单行修复已有新准入及三件；未知source字节不能靠替换旧expected SHA或删guard求绿。root已向用户披露首轮漏查S049固定source绑定，并披露N01候选。当前closeout候选r004中文门通过，前三版语言字段格式失败原件保全。其它任务Skill修改和历史源均保护。

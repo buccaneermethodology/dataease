@@ -1,0 +1,188 @@
+--- a/core/core-frontend/tests/quality/s052-tooling/private-runtime/java-exit-reporter.mjs
++++ b/core/core-frontend/tests/quality/s052-tooling/private-runtime/java-exit-reporter.mjs
+@@ -15,6 +15,7 @@
+   'playwright/lib/runner/index.js': 'fc99c5a834c26d5c358b557ea3f224d2dbff982e07b20280b441538dcd5a0091',
+   'playwright-core/lib/coreBundle.js': '874451b4e7acf90cda4330be42db2259c9e5036c22150f18016f04768434234c',
+   'playwright/lib/cli/testActions.js': '40891b2478aac66e98ad18c7a5cfff874f23bd16473e93ed6a0c0d22a4c11475',
++  'playwright/lib/common/index.js': '640dae1b3000215f9152c2f33c2d380eb67635e59aec63b4c0c99a9558fd5992',
+   '.package-lock.json': '8ebf6007e606b1c2fdecdb46b19e4bf9d3e44052aed339ba81434722f1372fec'
+ }
+ const pinned = {
+@@ -109,6 +110,15 @@
+     tools: Object.fromEntries(Object.entries(pinned).map(([key, [path, sha256]]) => [key, { path: resolve(path), sha256 }])),
+     target_sha256: sha(JSON.stringify(runtime.target)) }
+ }
++function verifyCliEnvironment(runtime) {
++  // host五键仍由宿主env-i精确提供；这是constructor时刻的派生环境，不能冒称host输入。
++  const host = { PATH: '/usr/bin:/bin', TMPDIR: join(runtime.root, 'work/null'), DEBUG: 'pw:webserver', S052_PRIVATE_BINDING_PATH: runtime.path, S052_PRIVATE_BINDING_SHA256: runtime.digest }
++  const derived = { PLAYWRIGHT_TEST: '1', BROWSERSLIST_IGNORE_OLD_DATA: 'true' }
++  // 固定Node在本darwin/uid501的有限env子进程已观察到的平台值，不归因于Playwright。
++  if (process.platform === 'darwin' && process.getuid() === 501) derived.__CF_USER_TEXT_ENCODING = '0x1F5:0x19:0x34'
++  requireThat(Object.entries(host).every(([key, value]) => process.env[key] === value) && process.env.PLAYWRIGHT_TEST === '1' &&
++    Object.keys(process.env).every(key => Object.hasOwn(host, key) || (Object.hasOwn(derived, key) && process.env[key] === derived[key])), 'EXACT_CLI_ENV_REQUIRED')
++}
+ export function diagnosticSnapshot(bytes, command, url) {
+   const lines = stripVTControlCharacters(bytes.toString('utf8')).split(/\r?\n/)
+   const messages = lines.map(line => line.match(/^\d{4}-\d\d-\d\dT\S+Z pw:webserver (.*)$/)?.[1]).filter(Boolean)
+@@ -137,7 +147,8 @@
+     const events = [start.event, term.event, terminal.exit.event, terminal.close.event]
+     let seq = 0; let mono = -1n; let wall = -Infinity
+     for (const event of events) {
+-      requireThat(Number.isSafeInteger(event.seq) && event.seq > seq && /^\d+$/.test(event.monotonic_ns) && BigInt(event.monotonic_ns) > mono && Number.isFinite(Date.parse(event.at)) && Date.parse(event.at) >= wall, 'EVENT_ORDER_INVALID')
++      requireThat(typeof event.monotonic_ns === 'string' && /^\d+$/.test(event.monotonic_ns) && typeof event.at === 'string' && Number.isFinite(Date.parse(event.at)) && new Date(event.at).toISOString() === event.at, 'EVENT_CLOCK_FORMAT_INVALID')
++      requireThat(Number.isSafeInteger(event.seq) && event.seq > seq && BigInt(event.monotonic_ns) > mono && Date.parse(event.at) >= wall, 'EVENT_ORDER_INVALID')
+       seq = event.seq; mono = BigInt(event.monotonic_ns); wall = Date.parse(event.at)
+     }
+     const finalMessages = stripVTControlCharacters(diagnostic.toString('utf8')).split(/\r?\n/).map(s => s.match(/^\d{4}-\d\d-\d\dT\S+Z pw:webserver (.*)$/)?.[1]).filter(Boolean)
+@@ -177,8 +188,7 @@
+     this.runtime = loadBinding()
+     const runtime = this.runtime
+     requireThat(fileURLToPath(import.meta.url) === runtime.reporterPath && eq(process.argv, runtime.cliArgv) && process.cwd() === REPO, 'EXACT_STANDARD_CLI_REQUIRED')
+-    const expectedEnv = { PATH: '/usr/bin:/bin', TMPDIR: join(runtime.root, 'work/null'), DEBUG: 'pw:webserver', S052_PRIVATE_BINDING_PATH: runtime.path, S052_PRIVATE_BINDING_SHA256: runtime.digest }
+-    requireThat(eq(Object.keys(process.env).sort(), Object.keys(expectedEnv).sort()) && Object.entries(expectedEnv).every(([k, v]) => process.env[k] === v), 'EXACT_CLI_ENV_REQUIRED')
++    verifyCliEnvironment(runtime)
+     const collector = regularIdentity(runtime.x.collector_path)
+     const fd = fstatSync(2, { bigint: true })
+     requireThat(fd.isFile() && (Number(fd.mode) & 0o777) === 0o600 && collector.dev === String(fd.dev) && collector.ino === String(fd.ino) && fd.size === 0n, 'CLI_FD2_PRIVATE_NEW_COLLECTOR_REQUIRED')
+--- a/core/core-frontend/tests/quality/s052-tooling/private-runtime/java-exit-reporter.test.mjs
++++ b/core/core-frontend/tests/quality/s052-tooling/private-runtime/java-exit-reporter.test.mjs
+@@ -1,12 +1,13 @@
+ import test from 'node:test'
+ import assert from 'node:assert/strict'
+-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
++import { spawnSync } from 'node:child_process'
++import { chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+ import { join, resolve } from 'node:path'
+-import JavaExitReporter, { atomicPublish, diagnosticSnapshot, evaluateRecords, regularIdentity, runGate, runIdentity } from './java-exit-reporter.mjs'
++import JavaExitReporter, { REPO, SOURCE, atomicPublish, diagnosticSnapshot, evaluateRecords, expectedJava, regularIdentity, runGate, runIdentity, sha } from './java-exit-reporter.mjs'
+ 
+-// 仅合成记录；不import prepare、不spawn、不network、不signal，不准备应用root/DB。
++// 仅合成记录/实际constructor隔离控制；只spawn固定Node，不import prepare，不启动CLI/Java/服务。
+ const output = process.env.S052_RECORD_TEST_ROOT
+-assert.ok(output && resolve(output) === output && output.endsWith('/java-exit-runtime-r001/builder-output-r001'), '必须指定本Builder输出目录')
++assert.ok(output && resolve(output) === output && /\/java-exit-runtime-r001\/builder-output-r00[12]$/.test(output), '必须指定本Builder输出目录')
+ const clock = seq => ({ seq, monotonic_ns: String(seq * 1000), at: `2026-11-27T00:00:0${seq}.000Z` })
+ const line = message => `2026-11-27T00:00:00.000Z pw:webserver ${message}\n`
+ const command = 'exec fixed-observer-command'
+@@ -122,6 +123,108 @@
+     }); cases.push({ name: `REC-EVENTS 文件${variant}`, status: 'failed' })
+   })
+ }
++const eventAt = (data, key) => key === 'start' ? data.start.event : key === 'term' ? data.terminal.term[0].event : data.terminal[key].event
++const invalidClocks = {
++  monotonic_ns: [['number', 3000], ['null', null], ['boolean', true], ['object', {}], ['array', []], ['empty', ''], ['decimal', '3000.5'], ['negative', '-3000'], ['exponent', '3e3'], ['whitespace', ' 3000'], ['suffix', '3000ns']],
++  at: [['number', 1], ['null', null], ['boolean', true], ['object', {}], ['array', []], ['empty', ''], ['invalid', 'invalid'], ['date-only', '2026-11-27'], ['no-millis', '2026-11-27T00:00:03Z'], ['offset', '2026-11-27T00:00:03.000+00:00'], ['normalized-invalid-date', '2026-02-30T00:00:03.000Z'], ['non-ISO', 'November 27, 2026 00:00:03 UTC']]
++}
++for (const key of ['start', 'term', 'exit', 'close']) {
++  for (const [field, variants] of Object.entries(invalidClocks)) {
++    for (const [label, value] of variants) {
++      rejects(`B02 ${key}.${field} ${label}`, d => { eventAt(d, key)[field] = value })
++      test(`B02 文件Gate ${key}.${field} ${label}`, () => {
++        withRecords((runtime, d) => {
++          eventAt(d, key)[field] = value
++          for (const [record, filename] of [['start', 'java-start.json'], ['terminal', 'java-terminal.json']]) writeFileSync(join(runtime.root, 'evidence', filename), `${JSON.stringify(d[record])}\n`)
++          const result = runGate(runtime, d.init, 'passed')
++          assert.equal(result.accepted, false)
++          assert.equal(result.reason, 'EVENT_CLOCK_FORMAT_INVALID')
++          assert.equal(JSON.parse(readFileSync(join(runtime.root, 'evidence/java-gate.json'), 'utf8')).status, 'failed')
++        }); cases.push({ name: `B02 文件Gate ${key}.${field} ${label}`, status: 'failed' })
++      })
++    }
++  }
++}
++
++function constructorProbe(variant) {
++  const root = mkdtempSync(join(output, 'synthetic-constructor-'))
++  let stdoutFd; let stderrFd
++  try {
++    chmodSync(root, 0o700)
++    mkdirSync(join(root, 'evidence'), { mode: 0o700 })
++    const toolIdentity = runIdentity({ root, digest: '', x: { run_id: 'synthetic', case_id: 'J-NORMAL', source_sha256: {} }, target: {} }).tools
++    const bindingPath = join(root, 'synthetic-binding.json')
++    const sourceNames = ['prepare-owned-config.mjs', 'playwright.config.mjs', 'private-startup.spec.mjs', 'observe-bound-java.mjs', 'java-exit-reporter.mjs', 'java-exit-reporter.test.mjs', 'playwright.java-exit.config.mjs', 'java-exit-boundary.spec.mjs']
++    const binding = {
++      ...toolIdentity, binding_input_policy: { path: bindingPath }, bound_private_root: root, bound_port: 18357, cwd: join(root, 'work'),
++      webServer: { cwd: join(root, 'work'), url, reuseExistingServer: false, gracefulShutdown: { signal: 'SIGTERM', timeout: 10000 }, stdout: 'pipe', stderr: 'pipe' },
++      java_exit: { schema_version: 's052_java_exit_runtime_v1', run_id: 'SYNTHETIC_CONSTRUCTOR_ONLY', case_id: 'J-NORMAL', source_sha256: Object.fromEntries(sourceNames.map(name => [name, sha(readFileSync(join(SOURCE, name)))])), collector_path: join(root, 'evidence/playwright.stderr.txt'), stdout_path: join(root, 'evidence/playwright.stdout.txt') }
++    }
++    binding.java_exit.java = expectedJava(binding)
++    const bytes = `${JSON.stringify(binding)}\n`
++    writeFileSync(bindingPath, bytes, { flag: 'wx', mode: 0o600 })
++    const env = { PATH: '/usr/bin:/bin', TMPDIR: join(root, 'work/null'), DEBUG: 'pw:webserver', S052_PRIVATE_BINDING_PATH: bindingPath, S052_PRIVATE_BINDING_SHA256: sha(bytes) }
++    const resultPath = join(root, 'synthetic-constructor-result.json')
++    const cliArgv = [toolIdentity.bound_node.path, toolIdentity.bound_playwright_cli.path, 'test', '--config', join(SOURCE, 'playwright.java-exit.config.mjs'), '--workers=1', '--retries=0']
++    // 控制argv仅为构造器谓词反控，并非执行这个CLI。子进程退出前恢复argv/env/umask。
++    const script = `import {writeFileSync,existsSync} from 'node:fs';
++      const before={argv:[...process.argv],env:{...process.env},umask:process.umask()};
++      const result={synthetic_only:true,actual_constructor:true,argv_substituted_for_probe:true,framework_marker_emulated:true,no_cli_or_java:true};
++      try { process.env.PLAYWRIGHT_TEST='1'; // 模拟已核成熟runner的必加赋值，不执行runner。
++        for(const key of ${JSON.stringify(variant.remove ?? [])}) delete process.env[key];
++        Object.assign(process.env,${JSON.stringify(variant.set ?? {})});
++        process.argv=${JSON.stringify(cliArgv)};
++        const {default:Reporter}=await import(${JSON.stringify(`file://${SOURCE}/java-exit-reporter.mjs`)});
++        result.environment_keys=Object.keys(process.env).sort();
++        result.known_derived={PLAYWRIGHT_TEST:process.env.PLAYWRIGHT_TEST??null,BROWSERSLIST_IGNORE_OLD_DATA:process.env.BROWSERSLIST_IGNORE_OLD_DATA??null,__CF_USER_TEXT_ENCODING:process.env.__CF_USER_TEXT_ENCODING??null};
++        new Reporter();result.accepted=true;
++      }catch(error){result.accepted=false;result.reason=error.message;}
++      finally {process.argv=before.argv;process.umask(before.umask);for(const key of Object.keys(process.env))delete process.env[key];Object.assign(process.env,before.env);
++        result.restored=JSON.stringify(process.argv)===JSON.stringify(before.argv)&&process.umask()===before.umask&&JSON.stringify(process.env)===JSON.stringify(before.env);
++        result.init_exists=existsSync(${JSON.stringify(join(root, 'evidence/java-run-init.json'))});
++        writeFileSync(${JSON.stringify(resultPath)},JSON.stringify(result),{flag:'wx',mode:0o600});}`
++    stdoutFd = openSync(binding.java_exit.stdout_path, 'wx', 0o600)
++    stderrFd = openSync(binding.java_exit.collector_path, 'wx', 0o600)
++    const argv = [toolIdentity.bound_node.path, '--input-type=module', '-e', script]
++    const run = spawnSync(argv[0], argv.slice(1), { cwd: REPO, env, stdio: ['ignore', stdoutFd, stderrFd] })
++    assert.equal(run.error, undefined)
++    assert.equal(run.status, 0)
++    const result = JSON.parse(readFileSync(resultPath, 'utf8'))
++    assert.equal(result.restored, true)
++    assert.equal(result.accepted, variant.accepted)
++    assert.equal(result.init_exists, variant.accepted)
++    if (!variant.accepted) assert.match(result.reason, /EXACT_CLI_ENV_REQUIRED|EXPLICIT_BINDING_REQUIRED|BINDING_DRIFT|ENOENT/)
++    assert.equal(existsSync(join(root, 'evidence/java-start.json')), false)
++    assert.equal(existsSync(join(root, 'config')), false)
++    cases.push({ name: `B01 constructor ${variant.name}`, accepted: result.accepted, reason: result.reason ?? null, known_derived: result.known_derived, restored: result.restored, argv: [argv[0], argv[1], argv[2], '<inline constructor-only control>'], host_environment_keys: Object.keys(env).sort(), framework_marker_emulated: true, no_cli_or_java: true })
++  } finally {
++    if (stdoutFd !== undefined) closeSync(stdoutFd)
++    if (stderrFd !== undefined) closeSync(stderrFd)
++    rmSync(root, { recursive: true, force: true })
++  }
++}
++const environmentCases = [
++  { name: 'framework mandatory marker plus actual optional platform key', accepted: true },
++  { name: 'cache miss Browserslist present', set: { BROWSERSLIST_IGNORE_OLD_DATA: 'true' }, accepted: true },
++  { name: 'optional platform absent cache hit', remove: ['__CF_USER_TEXT_ENCODING'], accepted: true },
++  { name: 'optional platform absent cache miss', remove: ['__CF_USER_TEXT_ENCODING'], set: { BROWSERSLIST_IGNORE_OLD_DATA: 'true' }, accepted: true },
++  { name: 'host five keys without mandatory marker', remove: ['PLAYWRIGHT_TEST'], accepted: false },
++  { name: 'wrong marker', set: { PLAYWRIGHT_TEST: '0' }, accepted: false },
++  { name: 'empty marker', set: { PLAYWRIGHT_TEST: '' }, accepted: false },
++  { name: 'wrong conditional Browserslist', set: { BROWSERSLIST_IGNORE_OLD_DATA: 'false' }, accepted: false },
++  { name: 'empty conditional Browserslist', set: { BROWSERSLIST_IGNORE_OLD_DATA: '' }, accepted: false },
++  { name: 'empty platform value', set: { __CF_USER_TEXT_ENCODING: '' }, accepted: false },
++  { name: 'wrong platform value', set: { __CF_USER_TEXT_ENCODING: '0x1F5:0x0:0x0' }, accepted: false }
++]
++for (const key of ['PATH', 'TMPDIR', 'DEBUG', 'S052_PRIVATE_BINDING_PATH', 'S052_PRIVATE_BINDING_SHA256']) {
++  environmentCases.push({ name: `missing host ${key}`, remove: [key], accepted: false })
++  environmentCases.push({ name: `wrong host ${key}`, set: { [key]: key === 'S052_PRIVATE_BINDING_SHA256' ? 'f'.repeat(64) : 'synthetic-wrong-value' }, accepted: false })
++}
++for (const key of ['PW_TEST_REPORTER', 'PW_TEST_UI_MODE', 'PW_TEST_WATCH', 'PW_TEST_CONNECT_WS_ENDPOINT', 'PW_TEST_REUSE_CONTEXT', 'SELENIUM_REMOTE_URL', 'NODE_OPTIONS', 'AWS_SECRET_ACCESS_KEY', 'UNEXPECTED']) {
++  environmentCases.push({ name: `extra ${key}`, set: { [key]: 'synthetic-control-value' }, accepted: false })
++}
++for (const variant of environmentCases) test(`B01 constructor ${variant.name}`, () => constructorProbe(variant))
++
+ test.after(() => {
+   assert.equal(readdirSync(output).some(n => n.startsWith('synthetic-')), false, '合成临时目录必须finally清理')
+   atomicPublish(join(output, 'synthetic-cases.json'), { synthetic_only: true, no_java_network_signal: true, cases })
+--- a/core/core-frontend/tests/quality/s052-tooling/private-runtime/README.md
++++ b/core/core-frontend/tests/quality/s052-tooling/private-runtime/README.md
+@@ -46,3 +46,10 @@
+ 记录反控：使用固定Node执行 `--test <本目录>/java-exit-reporter.test.mjs`，仅显式 `S052_RECORD_TEST_ROOT=<本任务builder-output-r001绝对路径>`；合成临时记录限该目录并finally清理。该测试不运行Java、网络或信号，不import prepare，不重放旧toy23。
+ 
+ 本片只交源码候选及合成记录。真正3条Java轨迹和1条敏感副本另卡准入；全进程组/子孙清理、OS signal sender、OS全部IO/网络均Unknown。源码或窄运行通过均不独自关闭CR22、S052或原Goal；24CR/11QAC/7Sessions、20/24不变。
++
++
++### 第2轮源码修复：宿主输入与constructor环境、时钟格式
++
++上文五键env-i是宿主输入合同，不等于Reporter构造时的完整process.env。固定成熟runner在createReporters之前必加PLAYWRIGHT_TEST=1；固定common/index.js的transformHook仅cache miss时加BROWSERSLIST_IGNORE_OLD_DATA=true，所以该键可缺失、存在时只接受true。固定Node在本darwin/uid501有限env子进程另观察到平台__CF_USER_TEXT_ENCODING=0x1F5:0x19:0x34，未归因于Playwright；constructor只在这个平台/uid允许该精确值，也允许缺失。其它env仍拒绝，宿主五键值仍逐项精确校验；不是任意env/caller兼容接口，实际collector宿主仍只输入五键。
++
++start、TERM、exit、close的monotonic_ns必须先是十进制字符串，at必须先是与writer的Date.toISOString()一致的规范ISO字符串，然后才比较seq/单调时钟/墙钟顺序，不强制转换数字。第2轮反控在原82项之外逐位置变异字段的数字、null、布尔、对象、数组和非法字符串，并经真实文件runGate确认收紧；constructor级控制只启动固定Node、替换测试argv后直接构造实际Reporter，合成binding/空collector均限builder-output自有临时目录，不执行Playwright CLI、Java、服务或prepare，finally恢复状态并清理。记录测试S052_RECORD_TEST_ROOT允许本source轮builder-output-r001或r002；生产runtime入口限制不变。

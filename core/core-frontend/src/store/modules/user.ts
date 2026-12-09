@@ -1,3 +1,4 @@
+import { invalidateCanvasSaveActivation } from '@/utils/canvasSaveActivation'
 import { clearResourceImages } from '@/utils/resourceImageCache'
 import { clearBindings } from '@/utils/platformBinding'
 import { invalidateMvpFilterSession } from '@/custom-component/filter-copy/mvp-chart-filter-copy'
@@ -135,6 +136,7 @@ export const userStore = defineStore('user', {
       changeLocale(language as any)
     },
     clear() {
+      invalidateCanvasSaveActivation('user_clear')
       invalidateMvpFilterSession()
       clearBindings()
       clearResourceImages()

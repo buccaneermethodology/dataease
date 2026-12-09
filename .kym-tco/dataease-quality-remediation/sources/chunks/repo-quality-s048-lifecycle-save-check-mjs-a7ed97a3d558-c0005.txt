@@ -1,0 +1,209 @@
+      const before = clone(state(ctx))
+      const response = await finish(start(ctx, () => callbacks++))
+      mark({
+        event: 'unknown_origin_resave_after_metadata_and_generation',
+        variant,
+        requests,
+        callbacks,
+        callbackOther,
+        beginResult,
+        directCapture,
+        before,
+        terminal: response.terminal,
+        final: clone(state(ctx))
+      })
+      if (beginResult) {
+        assert.equal(beginResult.ok, false)
+        assert.equal(beginResult.reason, 'OUTCOME_UNKNOWN_PRESERVED')
+      }
+      if (directCapture) {
+        assert.equal(directCapture.ok, false)
+        assert.equal(directCapture.reason, 'BUSY_CREATE_OUTCOME_UNKNOWN')
+      }
+      assert.equal(before.blocksCreate, true)
+      assert.equal(callbacks, 0)
+      assert.equal(requests, variant === 'other-scope-and-back' ? 2 : 1)
+      assert.equal(state(ctx).outcomeUnknown.length, 1)
+    }
+  )
+  for (const axis of ['uid', 'oid', 'type', 'resource', 'copy'])
+    await fresh(parent, 'origin-guard-keeps-real-scope-separate/' + axis, async ctx => {
+      let requests = 0,
+        calls = 0
+      ctx.port.request = async o => {
+        if (o.url.endsWith('/saveCanvas')) {
+          requests++
+          throw Error('A unknown')
+        }
+        return { data: 'success' }
+      }
+      await finish(start(ctx))
+      ctx.dv.dvInfo.pid = 'edited-folder'
+      if (axis === 'uid') ctx.user.setUid('user-b')
+      if (axis === 'oid') ctx.user.setOid('org-b')
+      if (axis === 'type') ctx.dv.dvInfo.type = 'dataV'
+      if (axis === 'resource') ctx.dv.dvInfo.id = 'B-resource'
+      if (axis === 'copy') {
+        ctx.dv.dvInfo.id = 'copy-source'
+        ctx.dv.dvInfo.optType = 'copy'
+      }
+      ctx.port.request = async o => {
+        if (/\/(saveCanvas|updateCanvas)$/.test(o.url)) requests++
+        return { data: o.url.endsWith('/updateCanvas') ? { status: 2 } : 'B-id' }
+      }
+      const result = await finish(start(ctx, () => calls++))
+      assert.equal(requests, 2)
+      assert.equal(calls, 1)
+      assert.equal(result.terminal.application, 'clean')
+      assert.equal(state(ctx).dirty, false)
+      assert.equal(state(ctx).outcomeUnknown.length, 1)
+    })
+})
+const observations = ctx => ({
+  subtraces: ctx.subtraces,
+  repairEvidence: ctx.repairEvidence ?? null,
+  actions: ctx.trace,
+  requests: clone(ctx.port.requests),
+  messages: clone(ctx.port.messages),
+  events: clone(ctx.port.events),
+  owner: clone(state(ctx)),
+  dvInfo: clone(ctx.dv.dvInfo),
+  componentData: clone(ctx.dv.componentData),
+  selected_same_raw: ctx.api.toRaw(ctx.dv.curComponent) === ctx.api.toRaw(ctx.dv.componentData[0]),
+  history_index: ctx.snapshot.snapshotIndex,
+  history_length: ctx.snapshot.snapshotData.length,
+  activation: ctx.api.readCanvasSaveActivation?.()
+})
+validateCaseRegistry(tests)
+const results = []
+const mutationIndex = process.argv.indexOf('--mutation')
+const mutation = mutationIndex < 0 ? null : process.argv[mutationIndex + 1]
+const mutations = {
+  identity: {
+    case: 'S048-PRECHECK-TARGET',
+    file: 'canvasSaveActivation.ts',
+    from: "invalidateCanvasSaveActivation('semantic_identity_changed')",
+    to: 'void 0'
+  },
+  unknown: {
+    case: 'S048-UNKNOWN-CREATE',
+    file: 'query-single-select-session.ts',
+    from: 'unknown.set(active.seq, active)',
+    to: 'void 0'
+  },
+  callback: {
+    case: 'S048-INFLIGHT-CREATE-CONFIRM',
+    file: 'canvasUtils.ts',
+    from: "if (outcome.application === 'clean')",
+    to: "if (outcome.application !== 'invalid')"
+  },
+  toolbar: { case: 'S048-TOOLBAR-CALLER-EFFECTS' }
+}
+if (mutation && !mutations[mutation]) throw Error('UNKNOWN_MUTATION')
+const baseline = process.argv.includes('--baseline')
+const baselineSources = new Map()
+if (baseline)
+  for (const name of ['baseline-r001', 'baseline-extra-r001', 'baseline-final-r001']) {
+    const manifest = JSON.parse(
+      await readFile(
+        path.join(
+          root,
+          'Dashboard/Artifacts/Stage-Plan-SP-007/execution/s048',
+          name,
+          'manifest.json'
+        ),
+        'utf8'
+      )
+    )
+    for (const entry of manifest.entries)
+      if (entry.path.startsWith('core/core-frontend/src/'))
+        baselineSources.set(
+          path.join(root, entry.path),
+          await readFile(path.join(root, entry.backup), 'utf8')
+        )
+  }
+const onlyCaseIndex = process.argv.indexOf('--case')
+const onlyCase = onlyCaseIndex < 0 ? null : process.argv[onlyCaseIndex + 1]
+if (onlyCase) assert.ok(frozenIds.includes(onlyCase), 'UNKNOWN_CASE_SELECTION')
+const selectedCases = cases.filter(
+  c => (!mutation || c.id === mutations[mutation].case) && (!onlyCase || c.id === onlyCase)
+)
+assert.ok(selectedCases.length > 0, 'EMPTY_CASE_SELECTION')
+for (const c of selectedCases) {
+  const transform = (file, text) => {
+    if (baseline) return baselineSources.get(file) || text
+    const m = mutations[mutation]
+    if (m?.file && file.endsWith(m.file)) {
+      assert.ok(text.includes(m.from), 'MUTATION_ANCHOR_DRIFT')
+      return text.replace(m.from, m.to)
+    }
+    return text
+  }
+  let harness, ctx
+  try {
+    harness = await createHarness({ transform })
+    ctx = harness.setup()
+    await tests.get(c.id)(ctx)
+    results.push({
+      id: c.id,
+      contract_valid: true,
+      execution_ok: true,
+      verdict: 'GREEN',
+      expected_fingerprint: c.expected_failure_fingerprint,
+      observations: observations(ctx)
+    })
+  } catch (error) {
+    results.push({
+      id: c.id,
+      contract_valid: true,
+      execution_ok: error.s048BusinessOracle
+        ? true
+        : mutation &&
+          error.code === 'ERR_ASSERTION' &&
+          ctx &&
+          ctx.trace.some(x => x.action === 'captureQuerySingleSelectSave' && x.event === 'end')
+        ? true
+        : null,
+      evidence_classification: error.s048BusinessOracle
+        ? 'business_oracle_failure'
+        : mutation && error.code === 'ERR_ASSERTION'
+        ? 'bounded_negative_control_assertion'
+        : error.code === 'ERR_ASSERTION'
+        ? 'witness_assertion_unclassified'
+        : ctx
+        ? 'execution_error'
+        : 'harness_error',
+      repair_business_evidence: error.s048BusinessOracle ?? null,
+      verdict:
+        error.code === 'ERR_ASSERTION' && ctx ? 'RED' : ctx ? 'EXECUTION_ERROR' : 'HARNESS_ERROR',
+      expected_fingerprint: c.expected_failure_fingerprint,
+      actual: error.message,
+      observations: ctx ? observations(ctx) : null,
+      stack: error.stack?.split('\n').slice(0, 4)
+    })
+  } finally {
+    await harness?.cleanup()
+  }
+}
+assert.deepEqual(
+  results.map(r => r.id),
+  selectedCases.map(c => c.id),
+  'CASE_REACHABILITY_MISMATCH'
+)
+const report = {
+  mutation,
+  classification_note:
+    'RED只表示当前断言失败；业务RED须有显式实际入口/终态证据，不能由ctx存在推导；历史输出不改写',
+  schema_version: 's048_builder_witness_v1',
+  case_sha256: createHash('sha256').update(casesBytes).digest('hex'),
+  implemented: tests.size,
+  denominator: 39,
+  layer:
+    'real Pinia/store/snapshot/SFC confirm button shell/canvasUtils/dataVisualization API to request boundary; no browser/persistence proof',
+  results
+}
+const out = process.argv.indexOf('--output')
+if (out >= 0)
+  await writeFile(path.resolve(process.argv[out + 1]), JSON.stringify(report, null, 2) + '\n')
+console.log(JSON.stringify(report, null, 2))
+process.exitCode = results.every(r => r.verdict === 'GREEN') && tests.size === 39 ? 0 : 1

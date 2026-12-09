@@ -1,17 +1,26 @@
+import { realpathSync } from 'node:fs'
 import assert from 'node:assert/strict'
-import { writeFile, unlink } from 'node:fs/promises'
+import { writeFile } from 'node:fs/promises'
+import { createHarnessScope, harnessCLI } from '../quality/harness-scope.mjs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
 import { parse, compileScript } from '@vue/compiler-sfc'
 import { createRenderer, h, nextTick, reactive } from 'vue'
 
+// Preserve the existing witness body in place; avoid reformatting every original assertion.
+// prettier-ignore
+export async function runHarness(options = {}) {
+const frontendRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
+const scope = await createHarnessScope(frontendRoot, 'observation', ['document', '__qobsEnumValueObj', '__qobsFocusCalls'], options)
+let primary
+try {
 const frontendRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const selectPath = resolve(frontendRoot, 'src/custom-component/v-query/Select.vue')
 const selectSource = await import('node:fs/promises').then(fs => fs.readFile(selectPath, 'utf8'))
 const { descriptor } = parse(selectSource, { filename: selectPath })
 const compiled = compileScript(descriptor, { id: 'qobs-component', inlineTemplate: true })
-const bundlePath = resolve(frontendRoot, '.qobs-observation-component-test.mjs')
+const bundlePath = resolve(scope.temp, 'component.mjs')
 const mockModules = {
   '@/api/dataset': `export const enumValueObj = input => globalThis.__qobsEnumValueObj(input); export const getEnumValue = () => Promise.resolve([])`,
   '@/store/modules/data-visualization/dvMain': `export const dvMainStoreWithOut = () => ({ dvInfo: { type: '' } })`,
@@ -29,7 +38,7 @@ const mockModules = {
 
 const bundle = await build({
   stdin: {
-    contents: compiled.content,
+    contents: compiled.content + (options.unknownImport ? '\nimport \"test:undeclared.vue\"' : ''),
     resolveDir: dirname(selectPath),
     sourcefile: selectPath,
     loader: 'ts'
@@ -45,12 +54,12 @@ const bundle = await build({
       setup(builder) {
         builder.onResolve({ filter: /.*/ }, args => {
           if (args.path === 'vue' || args.path === 'lodash-es') return
+          if (!Object.hasOwn(mockModules, args.path)) throw Error(`UNKNOWN_MOCK_IMPORT: ${args.path}`)
           return { path: args.path, namespace: 'qobs-mock' }
         })
         builder.onLoad({ filter: /.*/, namespace: 'qobs-mock' }, args => ({
           contents:
-            mockModules[args.path] ??
-            `export const isCascadeParentCleared = () => false; export default {}`,
+            mockModules[args.path],
           loader: 'js'
         }))
       }
@@ -137,7 +146,7 @@ const baseConfig = () => ({
 })
 
 async function mountSelect() {
-  const { default: Select } = await import(pathToFileURL(bundlePath).href + `?run=${Math.random()}`)
+  const { default: Select } = await import(pathToFileURL(options.failAt === 'import' ? bundlePath + '.missing' : bundlePath).href + `?run=${Math.random()}`)
   const config = reactive(baseConfig())
   const requests = []
   const cascadeItems = [
@@ -183,7 +192,7 @@ async function mountSelect() {
     .provide('cascade-list', () => [cascadeItems])
     .provide('$custom-style-filter', { background: '#FFFFFF' })
   const container = { type: 'root', children: [] }
-  const vm = app.mount(container)
+  const vm = scope.mount(app, container)
   await wait(350)
   await nextTick()
   const selectInstance = vm.$.subTree.component
@@ -245,8 +254,7 @@ async function preparePendingVerification() {
   return scenario
 }
 
-try {
-  await writeFile(bundlePath, bundle.outputFiles[0].text)
+await writeFile(bundlePath, (options.failAt === 'load' ? `throw Error('CONTROLLED_LOAD_FAILURE');\n` : '') + bundle.outputFiles[0].text)
 
   // PA-006: clearing during the initial request closes loading and drops its stale success.
   const clearedDuringInitialRequest = await mountSelect()
@@ -415,6 +423,10 @@ try {
   console.log(
     'PASS PA-001..009 Vue lifecycle + deferred enum response + clear invalidation + stale response/loading + selected-label refresh/focus cases'
   )
-} finally {
-  await unlink(bundlePath).catch(() => undefined)
+} catch (error) { primary = error } finally {
+  await scope.close(primary)
 }
+return scope.report
+}
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url))
+  await harnessCLI(runHarness)

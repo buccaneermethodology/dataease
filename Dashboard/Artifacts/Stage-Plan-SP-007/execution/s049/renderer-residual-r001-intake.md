@@ -1,0 +1,9 @@
+# 私有渲染残余与图片定时器的独立核查
+
+原24CR/11QAC/七Session及10/24、QAC02关闭集合保持。当前只核S049修复候选r003中的三条原失败及图片定时器具名残余，属于原CR05/07的验证。原合同、expected、fixture、轨迹身份和旧失败均保留。
+
+主任务production-contract-focused-r003完整86轨迹全部执行成功，83pass/3fail。session-ABA两条owner替换后当前外部根保持，activeKey仍指候选而nodes只有old-renderer-0。U01 compensation-fails-W16按原计划在activeKey补偿前抛错，component补偿已返回但最终恢复值失效。请独立区分生产错误、观察器误判和注入本身的边界，核原合同是否要求仍持有的私有状态补偿，以及W16真实补偿失败时其它W17的保护。不要以root推断代结论。
+
+另一个Builder的source-r003-slot-representatives-r001指出picture carouselTimer仍持同个已取消Timeout对象。请从真实disposePicture、CleanupScope终态和测试引用遍历确认其是否属于原第一方引用清理义务，是否有下游生命周期用途。允许自有隔离树内的最小实际回调/同轨迹重放，绑定完整冻结2334生产r003与14测试r002，原件保持。不能重跑长733或扩到浏览器/业务库。
+
+本轮只给成立性、精确首因/影响、同类扩散范围、可实施的最小修复方向和有界复验建议。架构r003及原预审保持，不能因本轮核查重置其历史预算。生产与测试只读，仅本独立输出目录和自有tmp可写。四件review/findings/case-decisions/read-manifest交付后停写。root负责后续修复准入、完整运行和最终独立验收，本轮不关闭CR/QAC/Session/Goal。

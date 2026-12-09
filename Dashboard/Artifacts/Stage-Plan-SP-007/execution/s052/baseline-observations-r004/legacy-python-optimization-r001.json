@@ -1,0 +1,73 @@
+{
+  "schema": "s052_legacy_baseline_probe_v1",
+  "case_identity": "S052-EVIDENCE/symbolic-csv/wrong_amount/normal",
+  "future_expected_exit": 1,
+  "expected_failure": "原source在-O下必须不能将错误聚合检查为通过；当前旧source仍错误exit0",
+  "source": {
+    "path": "Dashboard/Artifacts/DT_DM-478391 【2026年8月】仪表盘-功能优化合集/S02-F01/MVP-20261027/fresh-runtime-tools/check-ui-csv-r001.py",
+    "sha256": "09adaa2a2bda766877eba921c6d7371265efcfd8e16e3494e39a78d2ae257fbf"
+  },
+  "inputs": {
+    "events.json": {
+      "bytes": 2177959,
+      "entry": "symbolic-csv/wrong_amount/events.json",
+      "sha256": "789b583306aa018d236af9b8d68af1e5d5a78235aba3881269a7973f602e9e3a"
+    },
+    "fixture.csv": {
+      "bytes": 4484,
+      "entry": "symbolic-csv/wrong_amount/fixture.csv",
+      "sha256": "abc8bed0862129d58724bcefff2563862e48d1ea057365ae8d5d2c853e64472b"
+    },
+    "fixture.json": {
+      "bytes": 1038,
+      "entry": "symbolic-csv/wrong_amount/fixture.json",
+      "sha256": "fc2d27e728c5769efefd2f76a91b5614af82ddcc1a64815ccd3bb096127b1410"
+    }
+  },
+  "observations": [
+    {
+      "python_mode": "normal",
+      "started_at": "2026-11-25T11:39:07.985779+00:00",
+      "ended_at": "2026-11-25T11:39:08.012509+00:00",
+      "argv_shape": [
+        "/Users/xiaomei/.pyenv/versions/3.10.21/bin/python3",
+        "<isolated-temp>/legacy-check.py"
+      ],
+      "cwd": "独立TemporaryDirectory；已清理",
+      "source_sha256": "09adaa2a2bda766877eba921c6d7371265efcfd8e16e3494e39a78d2ae257fbf",
+      "events_sha256": "789b583306aa018d236af9b8d68af1e5d5a78235aba3881269a7973f602e9e3a",
+      "csv_sha256": "abc8bed0862129d58724bcefff2563862e48d1ea057365ae8d5d2c853e64472b",
+      "exit_code": 1,
+      "stderr_tail": "Traceback (most recent call last):\n  File \"/var/folders/l1/r6bpxxvj087bgky2q98zlqvh0000gn/T/s052-legacy-csv-knoa5gu6/legacy-check.py\", line 12, in <module>\n    key=(float(g[mapping['longitude']]),float(g[mapping['latitude']]));details=g['details'];assert len(details)==1;rep=details[0];rid=str(rep[mapping['id']]);r=byid[rid];assert r in eligible;assert (float(r['longitude']),float(r['latitude']))==key;assert rep[mapping['shop']]==r['shop'];assert float(g[mapping['amount']])==groups[key];assert float(rep[mapping['amount']])==groups[key];result.append({'coordinate':key,'representative_id':rid,'shop':r['shop'],'aggregate_amount':groups[key]})\nAssertionError\n",
+      "stdout": "",
+      "legacy_report_written": false,
+      "legacy_report_claims_all_checks": null,
+      "legacy_report_not_runtime_authority": true
+    },
+    {
+      "python_mode": "O",
+      "started_at": "2026-11-25T11:39:08.013736+00:00",
+      "ended_at": "2026-11-25T11:39:08.058484+00:00",
+      "argv_shape": [
+        "/Users/xiaomei/.pyenv/versions/3.10.21/bin/python3",
+        "-O",
+        "<isolated-temp>/legacy-check.py"
+      ],
+      "cwd": "独立TemporaryDirectory；已清理",
+      "source_sha256": "09adaa2a2bda766877eba921c6d7371265efcfd8e16e3494e39a78d2ae257fbf",
+      "events_sha256": "789b583306aa018d236af9b8d68af1e5d5a78235aba3881269a7973f602e9e3a",
+      "csv_sha256": "abc8bed0862129d58724bcefff2563862e48d1ea057365ae8d5d2c853e64472b",
+      "exit_code": 0,
+      "stderr_tail": "",
+      "stdout": "{'symbolic_queries': 4, 'all_csv_checks': True, 'persisted': {'7520741153101058048': True, '7520752064427724800': True}, 'hard_reload_clipboard_empty': True}\n",
+      "legacy_report_written": true,
+      "legacy_report_claims_all_checks": true,
+      "legacy_report_not_runtime_authority": true
+    }
+  ],
+  "normal_and_optimized_input_bytes_equal": true,
+  "network_or_product_service_used": false,
+  "original_workspace_modified": false,
+  "status": "exploratory_baseline_not_yet_trusted_RED",
+  "claim_limit": "只证明旧Python脚本优化模式遗漏断言；不证明新checker、产品查询、后台身份或当前真实数据库。旧输出硬编码身份不作事实。"
+}

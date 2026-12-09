@@ -1,0 +1,674 @@
+  if (activeConditionForRename.id) return
+  activeCondition.value = item.id
+  const obj = conditions.value.find(ele => ele.id === item.id)
+  if (!obj.checkedFieldsMapArr) {
+    obj.checkedFieldsMapArr = {}
+    obj.checkedFieldsMapArrNum = {}
+    obj.checkedFieldsMapStart = {}
+    obj.checkedFieldsMapStartNum = {}
+    obj.checkedFieldsMapEnd = {}
+    obj.checkedFieldsMapEndNum = {}
+    obj.parametersArr = {}
+  }
+  curComponent.value = obj
+  curComponent.value.dataset.fields = []
+  nextTick(() => {
+    defaultConfigurationRef.value.changeMultiple(curComponent.value.multiple)
+  })
+  if (curComponent.value.dataset.id) {
+    listFieldsWithPermissions(curComponent.value.dataset.id).then(res => {
+      curComponent.value.dataset.fields = res.data
+    })
+  }
+  if (!curComponent.value.checkedFieldsMapStart) {
+    curComponent.value.checkedFieldsMapStart = {}
+  }
+  if (!curComponent.value.checkedFieldsMapStartNum) {
+    curComponent.value.checkedFieldsMapStartNum = {}
+  }
+  if (!curComponent.value.checkedFieldsMapEnd) {
+    curComponent.value.checkedFieldsMapEnd = {}
+  }
+  if (!curComponent.value.checkedFieldsMapEndNum) {
+    curComponent.value.checkedFieldsMapEndNum = {}
+  }
+  if (!curComponent.value.checkedFieldsMapArr) {
+    curComponent.value.checkedFieldsMapArr = {}
+  }
+  if (!curComponent.value.checkedFieldsMapArrNum) {
+    curComponent.value.checkedFieldsMapArrNum = {}
+  }
+  if (!curComponent.value.parametersArr) {
+    curComponent.value.parametersArr = {}
+  }
+  datasetFieldList.value.forEach(ele => {
+    if (!curComponent.value.checkedFieldsMap[ele.id]) {
+      curComponent.value.checkedFieldsMap[ele.id] = ''
+    }
+    if (!curComponent.value.checkedFieldsMapStart[ele.id]) {
+      curComponent.value.checkedFieldsMapStart[ele.id] = ''
+    }
+
+    if (!curComponent.value.checkedFieldsMapStartNum[ele.id]) {
+      curComponent.value.checkedFieldsMapStartNum[ele.id] = ''
+    }
+    if (!curComponent.value.checkedFieldsMapEnd[ele.id]) {
+      curComponent.value.checkedFieldsMapEnd[ele.id] = ''
+    }
+    if (!curComponent.value.checkedFieldsMapEndNum[ele.id]) {
+      curComponent.value.checkedFieldsMapEndNum[ele.id] = ''
+    }
+    if (!curComponent.value.checkedFieldsMapArr[ele.id]) {
+      curComponent.value.checkedFieldsMapArr[ele.id] = []
+    }
+    if (!curComponent.value.checkedFieldsMapArrNum[ele.id]) {
+      curComponent.value.checkedFieldsMapArrNum[ele.id] = []
+    }
+    if (!curComponent.value.parametersArr[ele.id]) {
+      curComponent.value.parametersArr[ele.id] = []
+    }
+  })
+
+  const idMap = datasetFieldList.value.map(ele => ele.id)
+  curComponent.value.checkedFields = curComponent.value.checkedFields.filter(ele =>
+    idMap.includes(ele)
+  )
+  if (!!fields.value?.length) {
+    fields.value.forEach(ele => {
+      const activeCom = ele.fields
+      ele.activelist = setActiveSelectTab(
+        [activeCom.dimensionList, activeCom.quotaList, activeCom.parameterList],
+        curComponent.value.checkedFieldsMap[ele.componentId]
+      )
+    })
+    handleCheckedFieldsChange(curComponent.value.checkedFields)
+  }
+  multipleChange(curComponent.value.multiple)
+  valueSource.value = cloneDeep(curComponent.value.valueSource)
+  if (!valueSource.value.length) {
+    valueSource.value.push('')
+  }
+  nextTick(() => {
+    if (curComponent.value.displayType === '9') {
+      oldDisplayType = '9'
+      handleRelationshipChart(idx, true)
+      if (!curComponent.value.treeDatasetId && fields.value?.length) {
+        nextTick(() => {
+          setTreeDefault()
+        })
+      } else if (curComponent.value.treeDatasetId) {
+        getOptions(curComponent.value.treeDatasetId, curComponent.value)
+      }
+    }
+    curComponent.value.showError = showError.value
+    curComponent.value.auto && (document.querySelector('.chart-field').scrollTop = 0)
+  })
+}
+
+const getOptions = (id, component) => {
+  listFieldsWithPermissions(id).then(res => {
+    component.dataset.fields = res.data
+  })
+}
+
+const handleSortChange = () => {
+  handleFieldChange()
+  curComponent.value.sortList = []
+  if (sortComputed.value) {
+    curComponent.value.sort = ''
+  }
+}
+
+const resetSort = () => {
+  if (sortComputed.value) {
+    curComponent.value.sort = ''
+  }
+  if (!curComponent.value.defaultValueCheck) return
+  curComponent.value.defaultValue = curComponent.value.multiple ? [] : undefined
+}
+
+const customSortFilterRef = ref()
+
+const sortSave = list => {
+  curComponent.value.sortList = cloneDeep(list)
+}
+
+const handleCustomClick = async () => {
+  if (sortComputed.value || curComponent.value.sort !== 'customSort') return
+  let list = cloneDeep(curComponent.value.sortList || [])
+  if (!list.length) {
+    const arr = await enumValueObj({ queryId: curComponent.value.sortId, searchText: '' })
+    list = arr.map(ele => ele[curComponent.value.sortId])
+  }
+  customSortFilterRef.value.sortInit([...new Set(list)])
+}
+
+const sortComputed = computed(() => {
+  const { sortId, displayId } = curComponent.value
+  return sortId && displayId && sortId !== displayId
+})
+
+const treeDialog = ref()
+const startTreeDesign = () => {
+  treeDialog.value.init(
+    curComponent.value.dataset.fields.filter(ele => ele.groupType === 'd' && ele.deType === 0),
+    curComponent.value.treeFieldList
+  )
+}
+const saveTree = arr => {
+  curComponent.value.treeFieldList = arr
+  setSameField()
+}
+
+const setSameField = () => {
+  curComponent.value.treeFieldList.forEach((ele, index) => {
+    if (!curComponent.value.treeCheckedList[index]) {
+      curComponent.value.treeCheckedList = [
+        ...curComponent.value.treeCheckedList,
+        {
+          checkedFields: [...curComponent.value.checkedFields],
+          checkedFieldsMap: cloneDeep(curComponent.value.checkedFieldsMap)
+        }
+      ]
+    }
+    fields.value.forEach(item => {
+      const ids = item.fields.dimensionList.map(itx => itx.id)
+      if (ids.includes(ele.id)) {
+        curComponent.value.treeCheckedList[index].checkedFieldsMap[item.componentId] = ele.id
+      }
+    })
+  })
+
+  curComponent.value.checkedFields =
+    curComponent.value.treeCheckedList[relationshipChartIndex.value].checkedFields
+  curComponent.value.checkedFieldsMap =
+    curComponent.value.treeCheckedList[relationshipChartIndex.value].checkedFieldsMap
+}
+
+const showError = computed(() => {
+  if (!curComponent.value) return false
+  const {
+    optionValueSource,
+    checkedFieldsMap,
+    checkedFields,
+    field,
+    valueSource,
+    displayType,
+    treeCheckedList,
+    treeFieldList
+  } = curComponent.value
+  const arr = checkedFields.filter(ele => !!checkedFieldsMap[ele])
+  if (!checkedFields.length || !arr.length) {
+    return true
+  }
+
+  if (9 === +displayType) {
+    for (const key in treeCheckedList) {
+      if (key > treeFieldList.length) continue
+      const treeArr = treeCheckedList[key].checkedFields.filter(
+        ele => !!treeCheckedList[key].checkedFieldsMap[ele]
+      )
+      if (!treeCheckedList[key].checkedFields.length || !treeArr.length) {
+        return true
+      }
+    }
+  }
+
+  if ([1, 7, 8, 22, 9].includes(+displayType)) {
+    return false
+  }
+  return (optionValueSource === 1 && !field.id) || (optionValueSource === 2 && !valueSource.length)
+})
+const handleDialogClick = () => {
+  defaultConfigurationRef.value?.handleDialogClick()
+}
+
+const relativeToCurrentList = computed(() => {
+  let list = []
+  if (!curComponent.value) return list
+  switch (curComponent.value.timeGranularity) {
+    case 'year':
+      list = [
+        {
+          label: t('dynamic_year.current'),
+          value: 'thisYear'
+        },
+        {
+          label: t('dynamic_year.last'),
+          value: 'lastYear'
+        }
+      ]
+      break
+    case 'month':
+      list = [
+        {
+          label: t('cron.this_month'),
+          value: 'thisMonth'
+        },
+        {
+          label: t('dynamic_month.last'),
+          value: 'lastMonth'
+        }
+      ]
+      break
+    case 'date':
+      list = [
+        {
+          label: t('dynamic_time.today'),
+          value: 'today'
+        },
+        {
+          label: t('dynamic_time.yesterday'),
+          value: 'yesterday'
+        },
+        {
+          label: t('dynamic_time.firstOfMonth'),
+          value: 'monthBeginning'
+        },
+        {
+          label: t('dynamic_time.endOfMonth'),
+          value: 'monthEnd'
+        },
+        {
+          label: t('dynamic_time.firstOfYear'),
+          value: 'yearBeginning'
+        }
+      ]
+      break
+    case 'datetime':
+      list = [
+        {
+          label: t('dynamic_time.today'),
+          value: 'today'
+        },
+        {
+          label: t('dynamic_time.yesterday'),
+          value: 'yesterday'
+        },
+        {
+          label: t('dynamic_time.firstOfMonth'),
+          value: 'monthBeginning'
+        },
+        {
+          label: t('dynamic_time.endOfMonth'),
+          value: 'monthEnd'
+        },
+        {
+          label: t('dynamic_time.firstOfYear'),
+          value: 'yearBeginning'
+        }
+      ]
+      break
+
+    default:
+      break
+  }
+
+  return [
+    ...list,
+    {
+      label: t('dynamic_time.custom'),
+      value: 'custom'
+    }
+  ]
+})
+
+const relativeToCurrentListRange = computed(() => {
+  let list = []
+  if (!curComponent.value) return list
+  switch (curComponent.value.timeGranularityMultiple) {
+    case 'yearrange':
+      list = [
+        {
+          label: t('dynamic_year.current'),
+          value: 'thisYear'
+        },
+        {
+          label: t('dynamic_year.last'),
+          value: 'lastYear'
+        }
+      ]
+      break
+    case 'monthrange':
+      list = [
+        {
+          label: t('cron.this_month'),
+          value: 'thisMonth'
+        },
+        {
+          label: t('dynamic_month.last'),
+          value: 'lastMonth'
+        },
+        {
+          label: t('v_query.last_3_months'),
+          value: 'LastThreeMonths'
+        },
+        {
+          label: t('v_query.last_6_months'),
+          value: 'LastSixMonths'
+        },
+        {
+          label: t('v_query.last_12_months'),
+          value: 'LastTwelveMonths'
+        },
+        {
+          label: t('common.to_this_month'),
+          value: 'YearToThisMonth'
+        },
+        {
+          label: t('v_query.year_to_last_month_end'),
+          value: 'YearToLastMonthEnd'
+        }
+      ]
+      break
+    case 'daterange':
+    case 'datetimerange':
+      list = [
+        {
+          label: t('dynamic_time.today'),
+          value: 'today'
+        },
+        {
+          label: t('dynamic_time.yesterday'),
+          value: 'yesterday'
+        },
+        {
+          label: t('v_query.last_3_days'),
+          value: 'LastThreeDays'
+        },
+        {
+          label: t('v_query.month_to_date'),
+          value: 'monthBeginning'
+        },
+        {
+          label: t('v_query.year_to_date'),
+          value: 'yearBeginning'
+        },
+        {
+          label: t('v_query.year_to_last_month_end'),
+          value: 'YearToLastMonthEnd'
+        },
+        {
+          label: t('common.month_to_yesterday'),
+          value: 'monthToYesterday'
+        },
+        {
+          label: t('v_query.last_month_full'),
+          value: 'LastMonthFull'
+        }
+      ]
+      break
+
+    default:
+      break
+  }
+
+  return [
+    ...list,
+    {
+      label: t('dynamic_time.custom'),
+      value: 'custom'
+    }
+  ]
+})
+
+const timeGranularityChange = (val: string) => {
+  curComponent.value.relativeToCurrentType = ['date', 'datetime'].includes(val) ? 'date' : val
+  if (curComponent.value.relativeToCurrent !== 'custom') {
+    curComponent.value.relativeToCurrent = relativeToCurrentList.value[0]?.value
+  }
+}
+
+const handleTimeTypeChange = () => {
+  if (curComponent.value.displayType === '1') {
+    timeGranularityChange(curComponent.value.timeGranularity)
+  } else {
+    timeGranularityMultipleChange(curComponent.value.timeGranularityMultiple)
+  }
+}
+
+const timeGranularityMultipleChange = (val: string) => {
+  handleDialogClick()
+  curComponent.value.relativeToCurrentType = ['daterange', 'datetimerange'].includes(val)
+    ? 'date'
+    : val.split('range')[0]
+  curComponent.value.relativeToCurrentTypeRange = curComponent.value.relativeToCurrentType
+  if (curComponent.value.relativeToCurrentRange !== 'custom') {
+    curComponent.value.relativeToCurrentRange = relativeToCurrentListRange.value[0]?.value
+  }
+
+  if (curComponent.value.timeRange) return
+
+  curComponent.value.timeRange = {
+    intervalType: 'none',
+    dynamicWindow: false,
+    maximumSingleQuery: 0,
+    regularOrTrends: 'fixed',
+    regularOrTrendsValue: '',
+    relativeToCurrent: 'custom',
+    relativeToCurrentRange: 'custom',
+    timeNum: 0,
+    relativeToCurrentType: curComponent.value.relativeToCurrentRange,
+    around: 'f',
+    timeNumRange: 0,
+    relativeToCurrentTypeRange: curComponent.value.relativeToCurrentRange,
+    aroundRange: 'f'
+  }
+}
+watch(
+  () => showError.value,
+  val => {
+    if (!curComponent.value) return
+    curComponent.value.showError = val
+  }
+)
+
+const setRenameInput = val => {
+  renameInput.value.push(val)
+}
+const relationshipChartIndex = ref(0)
+const notCurrentEle = (ele, index) => {
+  if (activeCondition.value !== ele.id) {
+    handleFastClick(ele, index)
+  } else {
+    handleRelationshipChart(index)
+  }
+}
+
+const setRelationBack = () => {
+  curComponent.value.treeCheckedList[relationshipChartIndex.value] = {
+    checkedFields: [...curComponent.value.checkedFields],
+    checkedFieldsMap: cloneDeep(curComponent.value.checkedFieldsMap)
+  }
+}
+const handleRelationshipChart = (index, initShip = false) => {
+  if (curComponent.value.treeCheckedList?.length && !initShip) {
+    curComponent.value.treeCheckedList[relationshipChartIndex.value] = {
+      checkedFields: [...curComponent.value.checkedFields],
+      checkedFieldsMap: cloneDeep(curComponent.value.checkedFieldsMap)
+    }
+  }
+  relationshipChartIndex.value = index
+  if (!curComponent.value?.treeCheckedList?.length && !curComponent.value.oldTreeLoad) {
+    curComponent.value.treeCheckedList = curComponent.value.treeFieldList.map(ele => {
+      return {
+        checkedFields: [...curComponent.value.checkedFields],
+        checkedFieldsMap: curComponent.value.checkedFields.reduce((pre, next) => {
+          pre[next] = ele.id
+          return pre
+        }, {})
+      }
+    })
+  } else if (!curComponent.value?.treeCheckedList?.length && curComponent.value.oldTreeLoad) {
+    curComponent.value.treeCheckedList = curComponent.value.treeFieldList.map(() => {
+      return {
+        checkedFields: [...curComponent.value.checkedFields],
+        checkedFieldsMap: cloneDeep(curComponent.value.checkedFieldsMap)
+      }
+    })
+  }
+  if (!curComponent.value?.treeCheckedList[index]) return
+  const { checkedFields, checkedFieldsMap } = curComponent.value?.treeCheckedList[index]
+  curComponent.value.checkedFields = checkedFields
+  curComponent.value.checkedFieldsMap = checkedFieldsMap
+  const checkedCount = checkedFields?.length
+  checkAll.value = checkedCount === fields.value?.length
+  isIndeterminate.value = checkedCount > 0 && checkedCount < fields.value?.length
+}
+
+const addOperation = (cmd, condition, index) => {
+  switch (cmd) {
+    case 'del':
+      renameInput.value = []
+      conditions.value.splice(index, 1)
+      curComponent.value = null
+      break
+    case 'rename':
+      clearTimeout(fastDbClickId)
+      renameInput.value = []
+      Object.assign(activeConditionForRename, condition)
+      fastDbClickId = setTimeout(() => {
+        nextTick(() => {
+          renameInput.value[0].focus()
+        })
+      }, 400)
+      break
+    default:
+      break
+  }
+}
+const dsSelectProps = {
+  label: 'name',
+  children: 'children',
+  value: 'id',
+  isLeaf: node => !node.children?.length
+}
+
+const dfs = arr => {
+  return (arr || []).filter(ele => {
+    if (!!ele.children?.length && !ele.leaf) {
+      ele.children = dfs(ele.children) || []
+      return !!ele.children?.length
+    }
+    return ele.leaf
+  })
+}
+
+const renameInputBlur = () => {
+  if (activeConditionForRename.name.trim() === '') {
+    ElMessage.error(t('v_query.cannot_be_empty_name'))
+    renameInput.value[0]?.focus()
+    return
+  }
+  conditions.value.some(ele => {
+    if (activeConditionForRename.id === ele.id) {
+      ele.name = activeConditionForRename.name
+      return true
+    }
+    return false
+  })
+  activeConditionForRename.id = ''
+}
+
+const addQueryCriteria = () => {
+  relationshipChartIndex.value = 0
+  conditions.value.push(parameterCompletion(addQueryCriteriaConfig()))
+}
+
+const addQueryCriteriaAndSelect = () => {
+  addQueryCriteria()
+  handleCondition(conditions.value[conditions.value.length - 1])
+}
+
+const addCriteriaConfig = () => {
+  addQueryCriteria()
+  return conditions.value[conditions.value.length - 1].id
+}
+
+defineExpose({
+  setCondition,
+  addCriteriaConfig,
+  setConditionOut
+})
+</script>
+
+<template>
+  <el-dialog
+    class="query-condition-configuration"
+    v-model="dialogVisible"
+    width="1200px"
+    :title="t('v_query.query_condition_setting')"
+    @click.stop
+    :before-close="handleBeforeClose"
+    @mousedown.stop
+    @mousedup.stop
+  >
+    <div class="container" @click="handleDialogClick">
+      <div class="query-condition-list">
+        <div class="title">
+          {{ t('v_query.query_condition') }}
+          <el-icon @click="addQueryCriteriaAndSelect">
+            <Icon name="icon_add_outlined"><icon_add_outlined class="svg-icon" /></Icon>
+          </el-icon>
+        </div>
+        <draggable tag="div" :list="conditions" handle=".handle">
+          <template #item="{ element, index }">
+            <div
+              :key="element.id"
+              @dblclick.stop="handleFastDbClick('rename', element, index)"
+              @click.stop="handleFastClick(element)"
+              class="list-item_box"
+              :style="{
+                marginBottom: element.treeFieldList
+                  ? element.treeFieldList.slice(1).length * 40 + 'px'
+                  : 0
+              }"
+            >
+              <div
+                class="list-item_primary"
+                :class="element.id === activeCondition && relationshipChartIndex === 0 && 'active'"
+              >
+                <el-icon class="handle">
+                  <Icon name="icon_drag_outlined"><icon_drag_outlined class="svg-icon" /></Icon>
+                </el-icon>
+                <div class="label flex-align-center icon" :title="element.name">
+                  <el-icon
+                    v-if="!element.auto && element.showError"
+                    style="font-size: 16px; color: #f54a45"
+                  >
+                    <icon name="icon_warning_filled"><icon_warning_filled class="svg-icon" /></icon>
+                  </el-icon>
+                  {{ element.name }}
+                </div>
+                <div class="condition-icon flex-align-center">
+                  <handle-more
+                    @handle-command="cmd => addOperation(cmd, element, index)"
+                    :menu-list="typeList"
+                    :icon-name="more_v"
+                    placement="bottom-end"
+                  ></handle-more>
+                  <el-icon
+                    class="hover-icon"
+                    @click.stop="element.visible = !element.visible"
+                    v-if="element.visible"
+                  >
+                    <Icon name="icon_visible_outlined"
+                      ><icon_visible_outlined class="svg-icon"
+                    /></Icon>
+                  </el-icon>
+                  <el-icon
+                    class="hover-icon"
+                    @click.stop="element.visible = !element.visible"
+                    v-else
+                  >
+                    <Icon name="de_pwd_invisible"><de_pwd_invisible class="svg-icon" /></Icon>
+                  </el-icon>
+                </div>
+                <div @click.stop v-if="activeConditionForRename.id === element.id" class="rename">
+                  <el-input
+                    @blur="renameInputBlur"
+                    :ref="setRenameInput"
+                    v-model="activeConditionForRename.name"
+                  ></el-input>
+                </div>
+              </div>

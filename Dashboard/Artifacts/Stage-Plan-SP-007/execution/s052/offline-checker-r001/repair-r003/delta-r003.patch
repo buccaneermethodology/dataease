@@ -1,0 +1,289 @@
+--- r002/evidence_check.py
++++ r003/evidence_check.py
+@@ -49,8 +49,13 @@
+     return decoded
+ 
+ 
++def valid_identity(value):
++    return not isinstance(value, bool) and isinstance(value, (str, int)) and str(value) != ''
++
++
+ def identity(value, label):
+-    if isinstance(value, bool) or not isinstance(value, (str, int)) or str(value) == '':
++    # 输入信封的必需身份不足属于2；可读业务字段不足用valid_identity+require返回1。
++    if not valid_identity(value):
+         raise InputError('INPUT_ID_MISSING: ' + label)
+     return str(value)
+ 
+@@ -79,7 +84,8 @@
+     return left == right
+ 
+ 
+-def decode_wires(events, selection):
++def decode_wires(events):
++    """只解析必要输入结构；此阶段不作HTTP、捕获错误等业务拒绝。"""
+     result = []
+     for index, raw in enumerate(events['wire']):
+         if not isinstance(raw, dict):
+@@ -102,38 +108,41 @@
+         if route == 'getData':
+             identity(request.get('sceneId'), 'query.sceneId')
+             identity(request.get('tableId'), 'query.tableId')
++        elif route == 'updateCanvas':
++            request['canvasViewInfo'] = json_object(request.get('canvasViewInfo'), 'saved.canvasViewInfo')
+         if type(raw.get('status')) is int and raw['status'] == 200 and type(body.get('code')) is int and body['code'] == 0:
+             if route in ['getData', 'findById']:
+                 data = json_object(body.get('data'), 'response.data')
++                body['data'] = data
+                 identity(data.get('id'), 'response.id')
+                 if route == 'getData':
+                     identity(data.get('sceneId'), 'response.sceneId')
+                     identity(data.get('tableId'), 'response.tableId')
+-                    json_object(data.get('data'), 'query.data.data')
++                    data['data'] = json_object(data.get('data'), 'query.data.data')
+                 else:
+-                    json_object(data.get('canvasViewInfo'), 'loaded.canvasViewInfo')
+-            else:
+-                json_object(request.get('canvasViewInfo'), 'saved.canvasViewInfo')
++                    data['canvasViewInfo'] = json_object(data.get('canvasViewInfo'), 'loaded.canvasViewInfo')
+         result.append({'index': index, 'route': route, 'request': request, 'body': body, 'status': raw.get('status')})
+-    # 全部必需输入先解析完，不能让前面的HTTP/code错误遮住后面的坏JSON或缺响应。
+-    for wire in result:
++    return result
++
++
++def validate_wire_business(wires, selection):
++    """调用前所有必要结构已解析；这里只返回可读证据的业务拒绝。"""
++    for wire in wires:
+         request, body, route = wire['request'], wire['body'], wire['route']
+         require(type(wire['status']) is int and wire['status'] == 200, 'HTTP_FAILURE')
+         require(type(body.get('code')) is int and body['code'] == 0, 'BUSINESS_FAILURE')
+         if route == 'getData':
+-            data = json_object(body.get('data'), 'query.data')
+-            require(identity(request.get('sceneId'), 'query.sceneId') == selection['resource_id'], 'QUERY_RESOURCE_MISMATCH')
+-            require(identity(data.get('sceneId'), 'response.sceneId') == selection['resource_id'], 'QUERY_RESOURCE_MISMATCH')
+-            require(identity(data.get('id'), 'response.id') == identity(request.get('id'), 'query.id'), 'QUERY_CHART_MISMATCH')
++            data = body['data']
++            require(str(request['sceneId']) == selection['resource_id'], 'QUERY_RESOURCE_MISMATCH')
++            require(str(data['sceneId']) == selection['resource_id'], 'QUERY_RESOURCE_MISMATCH')
++            require(str(data['id']) == str(request['id']), 'QUERY_CHART_MISMATCH')
+             require(data.get('type') == request.get('type'), 'QUERY_TYPE_MISMATCH')
+-            require(identity(request.get('tableId'), 'query.tableId') == selection['dataset_id'], 'QUERY_DATASET_MISMATCH')
+-            require(identity(data.get('tableId'), 'response.tableId') == selection['dataset_id'], 'QUERY_DATASET_MISMATCH')
++            require(str(request['tableId']) == selection['dataset_id'], 'QUERY_DATASET_MISMATCH')
++            require(str(data['tableId']) == selection['dataset_id'], 'QUERY_DATASET_MISMATCH')
+         else:
+-            require(identity(request.get('id'), route + '.id') == selection['resource_id'], 'LOAD_RESOURCE_MISMATCH' if route == 'findById' else 'SAVE_RESOURCE_MISMATCH')
++            require(str(request['id']) == selection['resource_id'], 'LOAD_RESOURCE_MISMATCH' if route == 'findById' else 'SAVE_RESOURCE_MISMATCH')
+             if route == 'findById':
+-                data = json_object(body.get('data'), 'load.data')
+-                require(identity(data.get('id'), 'load.data.id') == selection['resource_id'], 'LOAD_RESOURCE_MISMATCH')
+-    return result
++                require(str(body['data']['id']) == selection['resource_id'], 'LOAD_RESOURCE_MISMATCH')
+ 
+ 
+ def load_csv(path):
+@@ -178,8 +187,10 @@
+     require(subtree.get('logic') == 'or' and isinstance(shops, list) and len(shops) == 1 and isinstance(shops[0], dict), 'FILTER_UNSUPPORTED')
+     shop = shops[0]
+     require('amount' in mapping and 'shop' in mapping, 'FIELD_MAPPING_MISSING')
+-    require(identity(amount.get('fieldId'), 'amount.fieldId') == identity(mapping['amount'].get('id'), 'amount metadata.id'), 'FILTER_FIELD_MISMATCH')
+-    require(identity(shop.get('fieldId'), 'shop.fieldId') == identity(mapping['shop'].get('id'), 'shop metadata.id'), 'FILTER_FIELD_MISMATCH')
++    for name, leaf in [('amount', amount), ('shop', shop)]:
++        field_id, metadata_id = leaf.get('fieldId'), mapping[name].get('id')
++        require(valid_identity(field_id) and valid_identity(metadata_id), 'FILTER_FIELD_ID_INVALID')
++        require(str(field_id) == str(metadata_id), 'FILTER_FIELD_MISMATCH')
+     allowed = shop.get('enumValue')
+     require(shop.get('type') == 'item' and shop.get('subTree') is None
+             and shop.get('filterType') == 'enum' and isinstance(allowed, list)
+@@ -191,7 +202,7 @@
+ 
+ def check_query(wire, rows, selection):
+     request = wire['request']
+-    data = json_object(wire['body']['data'].get('data'), 'query.data.data')
++    data = wire['body']['data']['data']
+     mapping = field_mapping(data)
+     names = ['longitude', 'latitude'] + (['end_longitude', 'end_latitude'] if request['type'] == 'flow-map' else [])
+     require(all(name in mapping for name in names + ['amount', 'shop', 'id']), 'FIELD_MAPPING_MISSING')
+@@ -214,7 +225,9 @@
+             detail = details[0]
+             # 真实detail只投影id/shop/聚合额；坐标由该ID的独立CSV行与分组核对。
+             require(all(mapping[name]['dataeaseName'] in detail for name in ['id', 'shop', 'amount']), 'REPRESENTATIVE_MISMATCH')
+-            rid = identity(detail[mapping['id']['dataeaseName']], 'representative.id')
++            rid_value = detail[mapping['id']['dataeaseName']]
++            require(valid_identity(rid_value), 'REPRESENTATIVE_MISMATCH')
++            rid = str(rid_value)
+             candidates = [r for r in eligible if r['id'] == rid]
+             require(len(candidates) == 1, 'REPRESENTATIVE_MISMATCH')
+             source = candidates[0]
+@@ -255,15 +268,15 @@
+         if identity(spec.get('chart_id'), 'fixture.chart_id') not in component_ids:
+             raise InputError('INPUT_SHAPE_INVALID: selected chart outside component identities')
+     rows = load_csv(csv_path)
++    wires = decode_wires(events)
++    # 到这里必要输入结构已全部可读，之后只做可读证据的业务判断。
+     require(bool(events['wire']), 'OBSERVATION_EMPTY')
+     for key in ['pageErrors', 'errors']:
+         require(not events.get(key), 'CAPTURE_ERRORS_PRESENT')
+-    wires = decode_wires(events, selection)
++    validate_wire_business(wires, selection)
+     require(len({row['id'] for row in rows}) == len(rows), 'CSV_DUPLICATE_ID')
+     selected_marks = []
+     for spec in selection['marks']:
+-        if not isinstance(spec, dict) or not isinstance(spec.get('name'), str):
+-            raise InputError('INPUT_SHAPE_INVALID: mark selection')
+         matches = [m for m in events['marks'] if isinstance(m, dict) and m.get('name') == spec['name']]
+         require(len(matches) == 1, 'REQUIRED_MARK_MISSING_OR_DUPLICATE')
+         mark = matches[0]
+@@ -285,14 +298,14 @@
+             require(not any(w['route'] == 'findById' for w in window), 'SAVE_LOAD_ORDER_INVALID')
+             raise EvidenceRejected('SAVE_LOAD_PAIR_MISSING')
+         load = loads[0]
+-        saved = json_object(save['request'].get('canvasViewInfo'), 'saved.canvasViewInfo')
+-        loaded = json_object(load['body']['data'].get('canvasViewInfo'), 'loaded.canvasViewInfo')
++        saved = save['request']['canvasViewInfo']
++        loaded = load['body']['data']['canvasViewInfo']
+         for cid in selection['component_ids']:
+             require(cid in saved and cid in loaded and isinstance(saved[cid], dict) and isinstance(loaded[cid], dict), 'PERSISTED_COMPONENT_MISSING')
+             require('customFilter' in saved[cid] and 'customFilter' in loaded[cid], 'PERSISTED_TREE_MISSING')
+             require(same_json(saved[cid]['customFilter'], loaded[cid]['customFilter']), 'PERSISTED_TREE_MISMATCH')
+         matches = [w for w in window if w['route'] == 'getData' and w['index'] > load['index']
+-                   and identity(w['request'].get('id'), 'query.id') == identity(spec.get('chart_id'), 'fixture.chart_id')
++                   and str(w['request']['id']) == str(spec['chart_id'])
+                    and w['request'].get('type') == spec.get('type')]
+         require(bool(matches), 'MARK_QUERY_MISSING')
+         matched = matches[-1]
+@@ -305,9 +318,9 @@
+             aggregate_wires[matched['index']] = matched
+         previous = end
+     if mode == 'symbolic-csv':
+-        chart_ids = {identity(spec.get('chart_id'), 'fixture.chart_id') for spec in selection['marks']}
++        chart_ids = {str(spec['chart_id']) for spec in selection['marks']}
+         aggregate_wires = {w['index']: w for w in wires if w['route'] == 'getData' and w['request'].get('type') == 'symbolic-map'
+-                           and identity(w['request'].get('id'), 'query.id') in chart_ids}
++                           and str(w['request']['id']) in chart_ids}
+     require(bool(aggregate_wires), 'MATCHING_QUERY_MISSING')
+     checks = [check_query(wire, rows, selection) for _, wire in sorted(aggregate_wires.items())]
+     notes = events.get('driverFailures', [])
+--- r002/README.md
++++ r003/README.md
+@@ -27,3 +27,7 @@
+ 原94+10矩阵全绿后，独立验证仍发现三类误判，现有实现及test_boundaries.py分别修复并约束：完整JSON树比较区分0/false，字典忽略键序、数组保序；固定amount/shop叶与中间tree节点必须为支持的类型，额外子树不能被忽略；所有必需wire结构先解析，缺响应/坏JSON等输入不足不会被前面的HTTP/code业务错误遮住。
+ 
+ boundary-fixtures.zip及其SHA清单保留独立首轮四个触发条件和正控的精确输入，普通/-O共10次；另有16次同类边界调用，覆盖mark/query的类型差、键序/数组序、数值表示、三个节点位置、额外子树及未知字段映射的明确拒绝。每轮合计130次CLI调用属于离线数据保护，重复运行不增加产品场景。原r004 fixture及94次调用不改，未知metadata形状不再以未结构化TypeError退出。
++
++第二轮独立复核还发现capture错误会遮住结构错误。当前已明确分成“全部必要结构解析”和“业务证据判断”两个阶段：捕获错误单独仍拒绝1，遇到后续坏JSON/缺响应则先报2；HTTP/code/身份也遵守这个顺序。请求信封必需身份不足为2，可读响应中的字段映射/过滤字段值/代表ID不足为证据拒绝1，业务阶段不会再调用会抛输入错误的身份解析。
++
++priority-fixtures.zip与清单保留第二轮六组原字节探针，普通/-O共12次；另16次同类验证覆盖capture单独拒绝、其它必要结构和可读业务身份字段。当前每轮共158次CLI调用（原130＋28），标准输入/旧反例未改，也未新增产品/UI运行。
+--- /dev/null
++++ r003/tests/test_priority.py
+@@ -0,0 +1,109 @@
++"""结构输入错误与可读业务证据错误的优先级回归。"""
++import hashlib
++import json
++import os
++from pathlib import Path
++import subprocess
++import sys
++import tempfile
++import unittest
++import zipfile
++
++
++BUSINESS = Path(__file__).resolve().parents[1]
++FIXTURES = BUSINESS / 'fixtures'
++MANIFEST_SHA = '9bfd2a5660568943d39b70036befee61c45d79e7a46536aabb2a18ee878505a2'
++
++
++class PriorityTest(unittest.TestCase):
++    def invoke(self, files, mode, expected, label, observations):
++        with tempfile.TemporaryDirectory(prefix='s052-priority-regression-') as temporary:
++            root = Path(temporary)
++            for name, data in files.items():
++                (root / name).write_bytes(data)
++            argv = [sys.executable] + (['-O'] if mode == 'O' else []) + [str(BUSINESS / 'evidence_check.py'),
++                    '--mode', 'symbolic-csv', '--events', str(root / 'events.json'), '--csv', str(root / 'fixture.csv'),
++                    '--fixture', str(root / 'fixture.json')]
++            run = subprocess.run(argv, cwd=root, capture_output=True, text=True, encoding='utf-8', timeout=15,
++                                 env={'PATH': os.defpath, 'LANG': 'en_US.UTF-8', 'TZ': 'UTC', 'PYTHONDONTWRITEBYTECODE': '1'})
++            result = json.loads(run.stdout if run.returncode == 0 else run.stderr)
++            observations.append({'case': label, 'mode': mode, 'exit': run.returncode, 'reason': result.get('reason')})
++            self.assertEqual(run.returncode, expected, run.stdout + run.stderr)
++            self.assertEqual(result['classification'], {1: 'evidence_rejected', 2: 'input_error'}[expected])
++
++    def test_independent_priority_cases(self):
++        raw = (FIXTURES / 'priority-manifest.json').read_bytes()
++        self.assertEqual(hashlib.sha256(raw).hexdigest(), MANIFEST_SHA)
++        manifest = json.loads(raw)
++        self.assertEqual(hashlib.sha256((FIXTURES / 'priority-fixtures.zip').read_bytes()).hexdigest(), manifest['archive_sha256'])
++        observations = []
++        with zipfile.ZipFile(FIXTURES / 'priority-fixtures.zip') as archive:
++            for case in manifest['cases']:
++                files = {name: archive.read(source['entry']) for name, source in case['inputs'].items()}
++                for name, data in files.items():
++                    self.assertEqual(hashlib.sha256(data).hexdigest(), case['inputs'][name]['sha256'])
++                for mode in case['python_modes']:
++                    with self.subTest(case=case['case_id'], mode=mode):
++                        self.invoke(files, mode, case['expected_exit'], case['case_id'], observations)
++        self.assertEqual(len(observations), 12)
++        print(json.dumps({'independent_priority_invocations': len(observations), 'results': observations}))
++
++    def test_priority_family(self):
++        raw = (FIXTURES / 'boundary-manifest.json').read_bytes()
++        self.assertEqual(hashlib.sha256(raw).hexdigest(), '74d54d05c60cd99bca3accd849a146eda0bdf07890d53d52aa1f9d11b9d4075c')
++        manifest = json.loads(raw)
++        base_case = next(case for case in manifest['cases'] if case['case_id'] == 'baseline')
++        with zipfile.ZipFile(FIXTURES / 'boundary-fixtures.zip') as archive:
++            base = {name: archive.read(source['entry']) for name, source in base_case['inputs'].items()}
++        cases = [('page_error_only', 1), ('capture_error_only', 1), ('capture_bad_request_json', 2),
++                 ('capture_bad_load_canvas_json', 2), ('http_bad_save_canvas_json', 2),
++                 ('missing_metadata_field_id', 1), ('missing_filter_field_id', 1), ('invalid_representative_id', 1)]
++        observations = []
++        for name, expected in cases:
++            events = json.loads(base['events.json'])
++            if name == 'page_error_only':
++                events['pageErrors'] = ['S052-PAGE-ERROR']
++            elif name == 'capture_error_only':
++                events['errors'] = ['S052-CAPTURE-ERROR']
++            elif name == 'capture_bad_request_json':
++                events['pageErrors'] = ['S052-PAGE-ERROR']
++                events['wire'][2]['request'] = '{bad-json'
++            elif name == 'capture_bad_load_canvas_json':
++                events['errors'] = ['S052-CAPTURE-ERROR']
++                body = json.loads(events['wire'][1]['body'])
++                body['data']['canvasViewInfo'] = '{bad-json'
++                events['wire'][1]['body'] = json.dumps(body)
++            elif name == 'http_bad_save_canvas_json':
++                events['wire'][0]['status'] = 500
++                request = json.loads(events['wire'][0]['request'])
++                request['canvasViewInfo'] = '{bad-json'
++                events['wire'][0]['request'] = json.dumps(request)
++            elif name == 'missing_metadata_field_id':
++                body = json.loads(events['wire'][2]['body'])
++                for group in ['sourceFields', 'fields', 'detailFields']:
++                    for field in body['data']['data'][group]:
++                        if field.get('originName') == 'amount':
++                            field.pop('id', None)
++                events['wire'][2]['body'] = json.dumps(body)
++            elif name == 'missing_filter_field_id':
++                request = json.loads(events['wire'][2]['request'])
++                request['customFilter']['items'][0]['fieldId'] = None
++                events['wire'][2]['request'] = json.dumps(request)
++                events['marks'][0]['diagnostic']['source']['tree']['items'][0]['fieldId'] = None
++            else:
++                body = json.loads(events['wire'][2]['body'])
++                data = body['data']['data']
++                fields = data['sourceFields'] + data['fields'] + data['detailFields']
++                key = next(field['dataeaseName'] for field in fields if field['originName'] == 'id')
++                data['tableRow'][0]['details'][0][key] = False
++                events['wire'][2]['body'] = json.dumps(body)
++            files = {**base, 'events.json': json.dumps(events, ensure_ascii=False).encode('utf-8')}
++            for mode in ['normal', 'O']:
++                with self.subTest(case=name, mode=mode):
++                    self.invoke(files, mode, expected, name, observations)
++        self.assertEqual(len(observations), 16)
++        print(json.dumps({'priority_family_invocations': len(observations), 'results': observations}))
++
++
++if __name__ == '__main__':
++    unittest.main()

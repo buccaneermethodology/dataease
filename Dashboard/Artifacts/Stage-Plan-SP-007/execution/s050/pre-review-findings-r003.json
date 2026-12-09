@@ -1,0 +1,249 @@
+{
+  "schema_version": "de_quality_s050_pre_review_v3",
+  "session_id": "DE-EXEC-S050",
+  "reviewer": "/root/s050_pre_review",
+  "role": "semantic",
+  "mode": "delta",
+  "artifact_identity": "DE-EXEC-S050",
+  "review_round": 3,
+  "max_rounds": 3,
+  "remaining_rounds": 0,
+  "reviewed_at_utc": "2026-11-19T04:16:53.732541+00:00",
+  "parent_review": {
+    "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/pre-review-findings-r002.json",
+    "sha256": "248989ca4f3d62a4cb93c762edf07801abb0bedc7393cc2fcaf452ff23e1cecd"
+  },
+  "narrow_rebaseline_reason": "实施后S048入口发生已授权单行依赖复制演进，原S049固定源77f2与当前e153不兼容。新增输入身份和维护库存事实在第二轮设计审查后产生，当前沿同工件第3轮处理。",
+  "card": {
+    "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/pre-review-package-r003/card.json",
+    "canonical_sha256": "a121158e70dd506a23cdef1fade6ea29026910b1bea7510d4ed69730d3dd7d2e",
+    "validation": "pass"
+  },
+  "package_checks": {
+    "pre-review-package-r003": "pass",
+    "source-binding-design-package-r001": "pass",
+    "source-binding-routing-package-r001": "pass"
+  },
+  "bound_artifacts": [
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/source-binding-design-r001.md",
+      "serialization": "raw_bytes",
+      "sha256": "e52731a82cfd1fdf2e3ccd67ccf73c259e4b70e290277860a47f5392cdef254e"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/source-binding-cases-r001.json",
+      "serialization": "raw_bytes",
+      "sha256": "6cefafd4b1e66b549e6e97eb1a294446f754f685c19f2308a35411367fc1a87d"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/source-binding-source-trace-r001.json",
+      "serialization": "raw_bytes",
+      "sha256": "b32a52c5b306a81e3ec5ae0aed0ee311e43b6e2def3306b056b2883b96fc20a5"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/source-binding-output-r001/delivery-manifest.json",
+      "serialization": "raw_bytes",
+      "sha256": "066d580feb05d6a42259c4f0d2a4fd94669c74eb4f7401516c12fc6773f495c6"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/source-binding-output-r001/probe-index.json",
+      "serialization": "raw_bytes",
+      "sha256": "4fe2643757ebd16c0f35696e4034accdc700fcbbbe09e3af51a89337059c2dce"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/source-binding-routing-addendum-r001.md",
+      "serialization": "raw_bytes",
+      "sha256": "fe36cb0df0cd3ac37ed868b98884db55909eb0e6c683effca1d4a1b851cfd2c0"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/source-binding-routing-output-r001/routing-witness.json",
+      "serialization": "raw_bytes",
+      "sha256": "a3399ad81170659f5d1d5526cd78f5144ab98e5b0e53e0c05bf34a6de244fd67"
+    }
+  ],
+  "design_freeze_validity": {
+    "verdict": "PASS WITH FINDINGS",
+    "scope": "精确S048维护源版本设计及同轮默认路由补充",
+    "reason": "固定旧/新字节、唯一单行演进、父身份只读、实际source_refs、23正反例及默认调用均有独立有界证据。N02为局部finally覆盖整理，需由Builder修复。"
+  },
+  "implementation_entry_readiness": {
+    "verdict": "PASS",
+    "scope": "原七个局部测试维护路径",
+    "admission_granted": false,
+    "conditions": [
+      "按补充在既有S048回归分支一次执行23控制，测试对象为实际维护helper，保留失败及持久source_refs传播。",
+      "修复S050-PR3-N02，确保mkdtemp成功后的realpath/初始化/前置读均有finally保护，原ENOENT/退出与23oracle保持。",
+      "独立执行缺helper零残留定向验证，保留原290/733/39/184/9分母和固定record/registry/业务oracle。",
+      "实际实现后重跑相关公开run、重放输入及完整57/733，由独立Validation核实际diff和最终状态。"
+    ],
+    "reason": "剩余修改为已明确的控制runner清理位置和定向验证，原七维护写域足够，无需重新设计版本语义或增加registry入口。"
+  },
+  "overall_verdict": "PASS_WITH_MINOR_FIX",
+  "blocking_design_finding_ids": [],
+  "new_findings": [
+    {
+      "id": "S050-PR3-N02",
+      "priority": "P2",
+      "blocking": false,
+      "classification": "temporary_resource_initialization_outside_finally",
+      "surface": [
+        "L3",
+        "L5"
+      ],
+      "title": "控制runner在try外前置读取失败时遗留临时目录",
+      "observed": "controller先mkdtemp/realpath，再于try外构造sourceRefs并读取实际helper。直接控制函数入口缺helper时，readFile抛ENOENT，观察到1个控制temp目录未删除。",
+      "source": {
+        "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/source-binding-routing-output-r001/controller-source.mjs",
+        "sha256": "d0b26e5660f315dfc0e57e659b4b23f02d77477052e35ab15651769ac9f2753a"
+      },
+      "independent_probe": {
+        "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/pre-review-probes-r003/review-missing-helper-cleanup.mjs",
+        "evidence": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/pre-review-probes-r003/missing-helper-cleanup-result.json",
+        "execution_verdict": "ok",
+        "reviewer_cleanup_completed": true
+      },
+      "minimum_fix": "先完成持久读取，再保留mkdtemp原路径并立即用try/finally覆盖realpath、初始化和其余读取，或等价扩大finally。补缺helper零残留定向验证。",
+      "unchanged_oracles": [
+        "原23案例及expected",
+        "原ENOENT及退出传播",
+        "版本接受集合",
+        "原290/733/39/184/9"
+      ],
+      "why_new_this_round": "该controller由本轮默认路由补充新增，先前两轮及原source-binding交付无此模块。",
+      "admission_effect": "作为Builder明确局部修复与验证条件，不单独阻断设计或实现入口，不开启第四轮。",
+      "owner": "后续匹配准入的维护Builder及独立Validator"
+    }
+  ],
+  "resolved_during_round": [
+    {
+      "id": "default-control-routing-gap",
+      "observed": "初版仅把23入口加入readTestSources并提供手工命令，相关默认trace未执行控制。独立弱化helper加非法换行源仍通过真实39链，23入口却拒绝SB004。",
+      "resolution": "同轮addendum在既有S048 trace的checkChild一次await控制，成功后原39链，失败经executeTrace/run退出2并保留控制结果和持久source_refs。",
+      "independent_evidence": "实际维护目录的公开run健康23/23+39/184/9退出0，弱化实际helper及同一非法源时SB004目标拒绝退出2。",
+      "status": "resolved_in_current_design_input",
+      "not_a_new_original_CR": true
+    }
+  ],
+  "original_live_blocker": {
+    "id": "S050-V-B01",
+    "status": "live实现修复及独立验收待执行",
+    "latest_actual_full_run": {
+      "entries_passed": 56,
+      "entries_total": 57,
+      "S049_passed": 732,
+      "S049_total": 733,
+      "business_red": 0
+    },
+    "closure_granted": false
+  },
+  "deterministic_precheck": {
+    "source_refs": 56,
+    "design_delivery_refs": 27,
+    "current_candidate_files_preserved": 22,
+    "digest_mismatches": 0,
+    "original_source_sha": "77f257b4767f11beef33c1918aa5e77c9095902c9c8e74a346751cca47757c09",
+    "authorized_source_sha": "e153448473e1be73efc0f5ed4a54f979f6ee88f8fdc5b2dc849cfd9b6e35dacc",
+    "unique_one_line_reconstruction": true,
+    "source_archive_files": 2568,
+    "source_archive_paths_unique_complete": true,
+    "routing_protected_refs": 84,
+    "routing_reference_checks": 246,
+    "routing_drift": []
+  },
+  "maintenance_controls": {
+    "stable_ids": 23,
+    "positive": 3,
+    "negative": 20,
+    "passed_expected_results": 23,
+    "parent_object_unchanged": true,
+    "target_ref_rechecks": "actual current file bytes",
+    "source_ref_conflict": false
+  },
+  "independent_probe_summary": {
+    "runs": 8,
+    "baseline_real_child": {
+      "contract": "valid",
+      "execution": "ok",
+      "behavior": "pass",
+      "S048_cases": 39,
+      "subtraces": 184,
+      "dependency_controls": 9,
+      "parent_unchanged": true,
+      "actual_source_refs_verified": true
+    },
+    "mutant_unhooked": "真实39链仍pass且actual refs无漂移，证明初版控制路由缺口。",
+    "mutant_hooked": "相同弱化helper和非法换行源在SB004拒绝，run exit2，execution error/business_red=false。",
+    "healthy_hooked": "23/23控制及原39/184/9通过，public run exit0。",
+    "replay_input_group_files": 13,
+    "replay_identity_roots_verified": 2,
+    "missing_helper_cleanup": "复现1个未删除temp目录，Reviewer恢复并清理，列N02交Builder。"
+  },
+  "suggested_write_scope": [
+    "core/core-frontend/tests/quality/s049-paste-reliability/check.mjs",
+    "core/core-frontend/tests/quality/s049-paste-reliability/s048-source-binding.mjs",
+    "core/core-frontend/tests/quality/s049-paste-reliability/s048-source-evolution-r001.json",
+    "core/core-frontend/tests/quality/s049-paste-reliability/check-s048-source-binding.mjs",
+    "core/core-frontend/tests/quality/create-replay.py",
+    "core/core-frontend/tests/quality/replay-inputs-r001.json",
+    "core/core-frontend/tests/quality/README.md"
+  ],
+  "write_exclusions": [
+    "生产7路径",
+    "当前S048 e153单行源",
+    "原290身份及fixtures/expected",
+    "原S049 registry/r005/materializer/readback及89/733/147/51",
+    "旧RED/报告/状态/其它Skill差异",
+    "本设计三件及source-binding-output-r001/"
+  ],
+  "original_denominators_preserved": {
+    "S048_cases": 39,
+    "top_level_subtraces": 184,
+    "dependency_evolution_negative_controls": 9,
+    "inner_saved_owner_cases": 40,
+    "historical_red": "原QUALITY-EXTENSION规则保持",
+    "S050_stable_ids": 290,
+    "S049_cases": 89,
+    "S049_traces": 733,
+    "S049_slots": 147,
+    "S049_fixtures": 51,
+    "default_entries": 57
+  },
+  "retained_followup": {
+    "id": "S050-V-N01",
+    "disposition": "原重复关联/额外Map键before-current残余由既定后续候选承担，未纳入23维护控制或原290分母。"
+  },
+  "not_executed": [
+    "完整57入口",
+    "完整733轨迹",
+    "原290全量重跑",
+    "浏览器/真实网络/保存重开/服务器持久化/权限/数据库及DEV49"
+  ],
+  "not_executed_reason": "本轮为源身份演进与默认控制接线窄预审，既有生产及原290/733独立实施证据按版本引用，完整修复验证由后续统一执行。",
+  "scope_delta_candidates": [],
+  "goal_state_preserved": {
+    "closed_CR": 14,
+    "closed_QAC": [
+      "QAC-02",
+      "QAC-04"
+    ],
+    "goal_status": "active",
+    "s050_original_cr_closed": false
+  },
+  "next_owner": "root绑定原源身份三设计、默认路由addendum和本报告，冻结匹配七维护路径与N02条件的admission，Builder实现后交独立Validation。",
+  "probe_index": {
+    "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/pre-review-probes-r003/index.json",
+    "serialization": "raw_bytes",
+    "sha256": "48290a5536e23913d8a06802e6b8ff54b574dc0edcdf41fb978a763c4ef0a397"
+  },
+  "report": {
+    "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/pre-review-r003.md",
+    "serialization": "raw_bytes",
+    "sha256": "0b7c58c5289ceb2242e4fba65c91c587a8ff47df40043b9b670eebd6d9698deb"
+  },
+  "write_scope_observed": [
+    "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/pre-review-r003.md",
+    "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/pre-review-findings-r003.json",
+    "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/pre-review-probes-r003"
+  ],
+  "stop_after_delivery": true
+}

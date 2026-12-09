@@ -1,0 +1,11 @@
+--- a/core/core-frontend/tests/quality/s049-paste-reliability/README.md
++++ b/core/core-frontend/tests/quality/s049-paste-reliability/README.md
+@@ -20,7 +20,7 @@
+ 
+ 默认入口按冻结顺序汇总733条轨迹。多轨迹执行为每条启动独立Node进程，汇总端核对返回的trace ID、fixture SHA、registry SHA和实际退出码。单条入口执行对应的真实调用链。`--output`目录包含进度和最终结果，未知、重复或缺少参数的选项会使入口失败。
+ 
+-每条结果分别记录合同、执行、行为和错误指纹。每个原谓词独立记录 `pass`、`fail` 或 `not_observed`，实际观察保存在具名字段及其来源指针中。存在真实违例时行为为 `fail`，当前适用义务缺证时为 `not_observed`。退出码0表示所选序列适用观察及其政策覆盖通过，退出码1表示真实断言失败、适用观察或政策缺证、阶段类型结构缺口，退出码2表示装载、fixture、子进程、执行或源码摘要核对失败。完整有效RED的认定交由独立核对完成。
++每条结果分别记录合同、执行、行为和错误指纹。每个原谓词独立记录 `pass`、`fail` 或 `not_observed`，实际观察保存在具名字段及其来源指针中。存在真实违例时行为为 `fail`，当前适用义务缺证时为 `not_observed`。单轨迹命令在当前序列适用观察通过时可以返回0，跨场景政策仍在 `overall_verdict` 和 `policy_coverage` 中保留 `not_observed`。完整多轨迹维护入口同时核对政策覆盖，政策缺证时返回非零。退出码1表示真实断言失败、适用观察或政策缺证、阶段类型结构缺口，退出码2表示装载、fixture、子进程、执行或源码摘要核对失败。完整有效RED的认定交由独立核对完成。
+ 
+ 扁平expected中的条件政策保留原身份。本条没有制造vendor内部异常时，两个跨场景completion/未知保留政策记为本条未贡献，关联同源U02真实内部异常及生产终结报告。单条timeout只贡献其真实创建timer的边界记录，完整8项政策表由同源22条记录关联。局部通过结果标记 `current_sequence_only`，完整维护入口仍将整体政策缺证列为非通过。实际错误指纹由具名违例集合摘要生成，冻结合同标签单独保留。
+ 

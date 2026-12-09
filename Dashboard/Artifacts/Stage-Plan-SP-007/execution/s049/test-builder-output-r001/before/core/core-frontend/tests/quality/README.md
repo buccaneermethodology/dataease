@@ -1,0 +1,51 @@
+# 当前可信测试入口
+
+本目录维护 S047/CR17–20 的测试基础设施。结果仅是实际执行的纯 helper、隔离组件、类型及 runner 证据，不等于真实浏览器、真实权限、后端供应商数据库或独立验收。
+
+在 `core/core-frontend` 执行，前提为 Node 24 和既有安装的 `node_modules`。本入口不安装依赖、不启动服务。运行：
+
+```sh
+npm run test:quality
+npm run test:quality:types
+npm run test:quality:harness
+npm run test:quality:runner
+node tests/quality/run.mjs --group unit
+node tests/quality/run.mjs --group component --output /private/tmp/quality-component-logs
+```
+
+默认逐一运行冻结原清单的 49 个 Node 当前入口和 1 个 TypeScript 编译入口，再运行新增的 2 个基础设施合同检查，共 52 个子入口。清单内原 56 个源码全部保留归属：49 Node、1 types、4 browser、1 support、1 原 S044 deferred。三个 picture revision 文件不带 baseline 时执行当前生产代码，因此都在当前默认分母。三个 saved-owner 使用 `--mode green` 两参数。子检查失败、缺依赖或 fixture、未知选项、清单遗漏/换序/命令改变均非零退出；错误结果不会被最后一个成功入口覆盖。输出目录可保存每项 stdout/stderr 与完整结果。源码/fixture 的 SHA 和可得性另见候选包 manifest。
+
+`inventory-r001.json` 是从冻结 `inventory-r003.json` 建立的维护版本，保留原 56 项与来源摘要，并追加新工具/支持模块。`run.mjs` 固定原路径/分组/命令的有序 fingerprint，以及新增两个检查的 fingerprint。不得用新清单移除原分母。`check-types.mjs` 真正调用 TypeScript compiler API，不使用 Node 原生 TS 的执行代替类型检查；合法正例、仅 snapshot/binding 品牌不同的负例及无关形态负例均编译，并分别在内存去除一个品牌约束，要求只有对应 expect-error 变为 unused。
+
+`pure-observer.mjs` 把实际 helper 构建成 CJS，在 VM 执行真实导出和全部失败 fixtures。输入在 VM 内创建，避免跨 realm 原型影响生产 JSON 检查。正常路径实际观察请求、Store、snapshot 为 0；同一检查必须拒绝三个内存源污染变体。原 fixture.expected 计数仅为 schema 断言，独立保留，不能当实际行为证据。
+
+两个主 harness 的 `runHarness(options)` 可在同进程导入；CLI 失败为非零。唯一临时目录、挂载前登记 app、定时器归属、逐实例卸载、descriptor 恢复和目录删除在统一收尾中执行。主错误与 cleanup 错误分别保留。未知 mock `.vue`/`.svg` 或 observation 未声明 import 拒绝，不能用空对象后备。`check-harness.mjs` 覆盖真实 import 缺失、加载执行错误、挂载中途错误、cleanup 抛错、同进程 descriptor 回读和两进程并发；其中多资源 cleanup probe 另外证明首个卸载错误不跳过后续资源。
+
+浏览器 4 源文件保留 `browser` 分组。显式 `--group browser` 检查 Playwright 能力后要求独立服务器/driver 流程，不启动环境，也不冒充浏览器已通过。`support` 是模块而非执行入口。`--group deferred` 可运行原 S044 的 line-stage 合同，原延期责任/失败预算保持。历史模式须按每个源码实际解析单独调用；owner 的 RED 是 `--mode red` 两参数，source-handler 为 `--mode=red`；`--baseline` 仅限源码明确支持且有冻结来源的入口。历史结果不混入默认通过数。
+
+## 候选包与干净重放
+
+`replay-inputs-r001.json` 列出实际当前检查读取的合成 fixtures/contracts 和必要后端输入。`trace-inputs.mjs` 仅帮助发现实际文件读取，不改变测试 oracle。`create-replay.py` 把 frontend src/tests/package/tsconfig 的当前交付字节、逐项 fixtures，以及后端已有源码/cases 写入全新目录和源码 tar.gz，逐份记录 SHA、Git 跟踪/ignored 状态；它不复制整个 Dashboard、不复制配置密钥、jar 或 node_modules。主工作区本轮生产源未改，当前 tracked 源为 HEAD 字节加明确 Builder 候选改动；新/ignored 文件通过候选归档交付，不假称已在 Git 中。
+
+例：在仓库根目录执行，三个输出位置应为新的任务自有路径；node_modules 是显式已安装依赖：
+
+```sh
+python3 core/core-frontend/tests/quality/create-replay.py --output /private/tmp/dataease-quality-replay --manifest-output /private/tmp/dataease-quality-package.json --archive-output /private/tmp/dataease-quality-source.tar.gz --node-modules "$PWD/core/core-frontend/node_modules"
+cd /private/tmp/dataease-quality-replay/core/core-frontend
+node tests/quality/run.mjs --output /private/tmp/dataease-quality-replay-logs
+node tests/quality/check-types.mjs
+```
+
+从归档恢复时解压到空目录，校验 manifest 中每份 SHA，显式链接兼容的已安装 node_modules，然后执行同样命令。只挂载包依赖；fixtures 与源码必须来自候选包本身，不能通过相对路径偷用原工作区。可先移走候选副本中的所需 fixture，确认实际入口非零，再恢复原 SHA 字节；勿改原冻结 fixtures。
+
+后端输入共 7 个当前生产 Java 源、现有 `SymbolicMapFilterRegression.java`、现有 Python runner 和 11-case JSON。后两源码目前 ignored/untracked，归档必须包含其实际字节，不能只写“本地存在”。runner 使用显式 `--case-file`、`--runtime-jar`、`--support-classes`、`--output-dir`；源码自身给出 javac/java classpath 和临时编译实现。jar 来自后端既有 `target/CoreApplication.jar`，support classes 来自既有 `target/classes`，均为预备构建产物，候选 manifest 列版本/哈希（classes 逐类 SHA），不宣称干净源码自带。在具备隔离开发依赖时，可按仓库 POM 的 standalone 构建流程准备父 POM、SDK、core 产物；完整构建含前端资源处理等副作用，S047 不执行安装或构建。实际后端运行前须核对 jar/classes 与源码版本、Java 21、runner 参数和 manifest 的 jar SHA；候选可得性不替代后端运行，更不替代 S053 的数据库/Provider/真实权限评估。
+
+## S048 生命周期与保存扩展
+
+原 56 个源条目、50 个当前检查及 2 个维护入口保持原顺序与 fingerprint。`extensions_r001` 追加 S048 的 1 个默认 component 入口，因此当前默认共 53 个入口。`node tests/quality/s048-lifecycle-save/check.mjs` 运行冻结的 39 案身份；request 是明确边界，真实生产 API wrapper、Pinia、snapshot、owner、canvasUtils 和从原 template AST 编译的确认按钮执行。它不证明浏览器保存重开、认证 header 的真实发送、数据库持久化或最终独立验收，后续由 S053 负责。
+
+S048 历史原字节基线不随默认测试修改；`--baseline` 仅供治理工作区读取明确备份回放，不在干净候选包中充当隐藏依赖。默认及干净候选运行只读取已列出的四份冻结输入和合成 carrier fixture。新 harness 复用 `harness-scope.mjs`，未知导入 fail closed，临时目录和 mount/global/timer 按作用域清理。
+
+S048 首轮独立复验后的维护矩阵继续使用原 39 个 case ID：先检查每个条件的公共 displayType/deType 类型，再做窄/普通分流；普通形态的额外字段保持兼容，窄 carrier 的未知字段仍拒绝。保存错误按实际 request/local 阶段报告，scope 的旧 pending/unknown/ACK 与当前应用状态分开，覆盖五轴跨范围及同范围 ABA/乱序保护。
+
+当前报告中 `RED` 仅表示断言失败。只有携带显式原按钮/实际保存终态证据的 `business_oracle_failure` 才作为本轮业务反例；结构缺项、未分类 witness 断言和执行错误分开，不能从 ctx 存在或 ERR_ASSERTION 推导全部历史案例均有可信业务 RED。历史报告和归档不重写。

@@ -1,0 +1,300 @@
+{
+  "schema_version": "s052_minimal_runtime_completion_contract_v1",
+  "at": "2026-11-26T04:12:41.786993+00:00",
+  "status": "design_candidate_not_admission",
+  "authority_ref": {
+    "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/goal-r001.md",
+    "sha256": "24ecad601989a34cf67559601a20deb9b18ddbec9c4ffde3e8df5a1539b721f4"
+  },
+  "goal_denominator": {
+    "CR": 24,
+    "QAC": 11,
+    "Sessions": 7,
+    "closed_CR": 20
+  },
+  "first_builder_slice": {
+    "id": "RUNTIME-SMOKE",
+    "status": "design_candidate_not_admitted",
+    "purpose": "只证明本机公开Chrome channel在任务自有HTTP页面的能力；不证明DataEase/CR21",
+    "builder_write_files": [
+      "core/core-frontend/tests/quality/s052-tooling/runtime-smoke/playwright.config.mjs",
+      "core/core-frontend/tests/quality/s052-tooling/runtime-smoke/runtime-smoke.fixture.mjs",
+      "core/core-frontend/tests/quality/s052-tooling/runtime-smoke/runtime-smoke.spec.mjs",
+      "core/core-frontend/tests/quality/s052-tooling/runtime-smoke/README.md"
+    ],
+    "builder_artifacts_root": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-browser-r001/run-r001",
+    "artifact_root_policy": "本轮匹配准入创建唯一不存在的0700目录；若已存在fail closed并由root分配新revision，禁止删旧证据重跑",
+    "fixed_command": {
+      "cwd": "/Users/xiaomei/Documents/projects/dataease",
+      "argv": [
+        "/Users/xiaomei/.nvm/versions/node/v24.21.0/bin/node",
+        "core/core-frontend/tests/quality/s052-tooling/node_modules/@playwright/test/cli.js",
+        "test",
+        "--config",
+        "core/core-frontend/tests/quality/s052-tooling/runtime-smoke/playwright.config.mjs",
+        "--workers=1",
+        "--retries=0"
+      ],
+      "env": {
+        "S052_SMOKE_ARTIFACT_ROOT": "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-browser-r001/run-r001"
+      },
+      "environment_policy": "保留成熟工具正常父环境，不输出env；只固定任务业务输入。CLI/config禁止自动install或复用用户profile"
+    },
+    "configuration": {
+      "testMatch": "runtime-smoke.spec.mjs",
+      "workers": 1,
+      "retries": 0,
+      "forbidOnly": true,
+      "globalTimeout_ms": 60000,
+      "timeout_ms": 20000,
+      "viewport": {
+        "width": 640,
+        "height": 360
+      },
+      "deviceScaleFactor": 1,
+      "headless": true,
+      "channel": "chrome",
+      "reporters": [
+        "list",
+        "json in owned artifacts root"
+      ],
+      "outputDir": "owned artifacts root/test-results"
+    },
+    "fixture": {
+      "server": "标准test.extend fixture内node:http，127.0.0.1:0，同一worker内固定HTML和两个固定route；不添加进程manager",
+      "normal_route": "/smoke",
+      "counter_route": "/wrong-identity",
+      "normal_identity": "s052-runtime-smoke-v1",
+      "counter_identity": "wrong-runtime-fixture",
+      "ui": "可访问button名字加一，output初始0，click后1",
+      "browser": "chromium.launchPersistentContext：userDataDir由mkdtemp在owned artifacts root下新建；不连接现有窗口/CDP；该目录只属于此case",
+      "network": "只为自有loopback HTTP route；其它page请求显式拒绝并记录。此设置不声称OS级阻断Chrome全部后台网络",
+      "cleanup": "finally逐项close context(关闭其browser)、关闭自身HTTP连接/server，监听disconnected；移除本case新建profile/temp目录，保留report/screenshots。Playwright fixture teardown错误传播，保留主业务错误，不使用通配kill或process组平台"
+    },
+    "cases": [
+      {
+        "id": "SM01",
+        "given": "固定/ smoke页面、任务新profile及标准Chrome channel",
+        "when": "读取身份、点击加一、拍PNG",
+        "then": [
+          "identity精确为s052-runtime-smoke-v1",
+          "点击前output0，点击后output1",
+          "browser.version为非空实际值且记录与元数据版本差异",
+          "可见页面截图存在，PNG解码尺寸640×360，文件摘要与路径绑定；不以自比较证明画面正确",
+          "context关闭后isConnected/disconnected观察与profile/server清理有记录"
+        ],
+        "expected_exit": "标准CLI 0，仅在SM02及teardown亦符合时"
+      },
+      {
+        "id": "SM02",
+        "given": "同browser/同验证函数但/wrong-identity返回wrong-runtime-fixture且HTTP200",
+        "when": "真实页面调用与SM01完全相同的identity核验",
+        "then": [
+          "同核验函数必须拒绝，fingerprint为S052-SMOKE-IDENTITY_MISMATCH",
+          "spec用标准expect(...).rejects匹配该具体fingerprint，同时断言实际marker是wrong-runtime-fixture",
+          "浏览器缺失、超时、坏JSON、断连等无关失败不得作为此正向拒绝成功",
+          "该技术负控不构成产品缺陷RED或DataEase通过"
+        ]
+      }
+    ],
+    "red": {
+      "status": "not_run",
+      "qualification": "未来同固定身份核验对错误身份HTTP200页面发生预期fingerprint拒绝；缺浏览器/缺文件不算可信RED",
+      "green": "同核验对正常页面及真实点击截图通过；不改固定身份或交互预期"
+    },
+    "required_evidence": [
+      "标准Playwright JSON/list日志、实际工具版本与browser.version",
+      "正常页面marker/交互前后值、PNG原件/摘要/尺寸",
+      "错误身份实际值、同函数拒绝fingerprint",
+      "自有context断连、server关闭/profile删除及清理失败保留记录",
+      "独立Validator回读实际源文件、原合同、完整本片diff和执行证据"
+    ],
+    "forbidden": [
+      "访问TCO file页面/用户profile/现有Chrome/CDP",
+      "安装/下载/升级依赖",
+      "启动DataEase/JAR/H2/Redis/Vite产品服务",
+      "改锁文件/父产品src/当前webserver与退出见证4文件",
+      "生成通用浏览器/进程平台",
+      "以2技术用例关闭CR21/产品/Session/Goal"
+    ]
+  },
+  "later_slices": [
+    {
+      "id": "CURRENT-SOURCE",
+      "depends_on": [],
+      "scope": "独立新card核当前源码到后端SDK/前端运行来源；不等待smoke才能静态准备",
+      "proposed_output_root": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-source-r001",
+      "selected_route": "完整当前SDK与core-backend的隔离源码树正常Maven；当前前端独立Vite DEV",
+      "reject_shortcut": "S047七源javac运行SymbolicMapFilterRegression合成main，未编译Spring全控制器/SDK/迁移；不能证明整个应用为当前源码，禁止覆盖旧Jar二进制",
+      "future_commands": [
+        {
+          "cwd": "runtime-source-r001/source",
+          "argv": [
+            "mvn",
+            "-o",
+            "-B",
+            "-f",
+            "pom.xml",
+            "install",
+            "-Dmaven.test.skip=true",
+            "-Dmaven.repo.local=<task-private-seeded-m2>"
+          ]
+        },
+        {
+          "cwd": "runtime-source-r001/source",
+          "argv": [
+            "mvn",
+            "-o",
+            "-B",
+            "-f",
+            "core/core-backend/pom.xml",
+            "package",
+            "-Pdesktop",
+            "-Dmaven.test.skip=true",
+            "-Dmaven.repo.local=<task-private-seeded-m2>"
+          ]
+        }
+      ],
+      "conditions": [
+        "新card冻结源清单和精确临时root，复制当前源码不复制target/dist/resources/static/用户settings/真实.env",
+        "私有m2只由已存在依赖artifact/POM白名单校验复制，不复制用户settings凭据；若offline缺项，记录具体坐标及标准依赖准入材料，不升级/自动联网",
+        "后端Maven desktop会move frontend dist，故仅在隔离源树创建明确空dist目录供资源阶段，不能复制旧static；当前前端由Vite DEV提供，Jar不声明前端交付",
+        "若需要前端打包，另用本地vite --mode base直接构建且审插件副作用，不调用带npm i的build:flush",
+        "原tests skipped明确记录；新后端class/SDK Jar及最终运行产物SHA绑定实际源码和生成输入；禁止以编译当行为通过"
+      ]
+    },
+    {
+      "id": "PRIVATE-H2",
+      "depends_on": [
+        "CURRENT-SOURCE"
+      ],
+      "scope": "由独立Builder在runtime-private-r001准备home/work/null/config/metadata/engine/cache/log/resources；首个启动为新的匹配准入",
+      "paths": {
+        "root": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-private-r001/run-r001",
+        "home": "home",
+        "work": "work",
+        "hardcoded_tmp": "work/null",
+        "config_for_ConfigUtils": "home/opt/dataease3.0/config/application.yml",
+        "spring_config": "config/application.yml",
+        "metadata": "metadata/meta",
+        "engine": "engine/data",
+        "jcache": "cache",
+        "logs": "logs",
+        "owned_resources": [
+          "data",
+          "excel",
+          "report",
+          "font",
+          "share-secret",
+          "drivers",
+          "custom-drivers",
+          "static-resource",
+          "exportData"
+        ]
+      },
+      "requirements": [
+        "单一spring.profiles.active=desktop，JVM -Duser.home指向task home；ConfigUtils固定文件与Spring任务配置同时生成",
+        "文件型H2 metadata/engine不同文件，MODE及大小写保留，单进程候选关闭AUTO_SERVER；实际验证再判断支持",
+        "JCache私有目录，不启动Redis；若需Redis路线另一个标准任务独有实例且不借现有DB",
+        "server loopback新端口，H2 console关闭，initSql/DDL/演示数据/调度/引擎连接预期写目标逐项回读",
+        "私有工作目录容纳主类硬写tmp=null；不谎称-Dtmp覆盖生效",
+        "当前前端Vite新配置复用原common/pages/dev，只覆写loopback/新端口/strictPort/cacheDir/envDir与两个API代理；VITE_FILTER_COPY_DEV_VALIDATION=true且必须DEV，保持DEV桩边界",
+        "记录当前两个端口值和identity在owned-runtime.json；不使用现有7070/8100/8110；无归属时fail closed",
+        "所有清理由标准Playwright webServer/fixture+自有进程精确句柄执行，不新造manager；退出见证独立lane结果另绑定不重写"
+      ]
+    },
+    {
+      "id": "CR21-ENTRY",
+      "depends_on": [
+        "RUNTIME-SMOKE",
+        "CURRENT-SOURCE",
+        "PRIVATE-H2"
+      ],
+      "scope": "最小Playwright Test DataEase业务POM/fixture/三个明确spec，保留56映射",
+      "proposed_files": [
+        "core/core-frontend/tests/quality/s052-tooling/e2e/playwright.config.mjs",
+        "core/core-frontend/tests/quality/s052-tooling/e2e/fixtures/owned-dataease.fixture.mjs",
+        "core/core-frontend/tests/quality/s052-tooling/e2e/pages/editor-page.mjs",
+        "core/core-frontend/tests/quality/s052-tooling/e2e/numeric-gauge.spec.mjs",
+        "core/core-frontend/tests/quality/s052-tooling/e2e/history.spec.mjs",
+        "core/core-frontend/tests/quality/s052-tooling/e2e/save-failure.spec.mjs",
+        "core/core-frontend/tests/quality/s052-tooling/e2e/README.md"
+      ],
+      "first_actual_business_case": "OBS-NUMERIC-GAUGE",
+      "following_cases": [
+        "OBS-PASTE-HISTORY",
+        "OBS-SAVE-FAILURE"
+      ],
+      "frozen_refs": [
+        {
+          "scenario_id": "OBS-NUMERIC-GAUGE",
+          "contract_path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/design-output-r004/business/business-scenarios-r004.json",
+          "json_pointer": "/scenarios/26",
+          "source_ref": {
+            "path": "Dashboard/Artifacts/DT_DM-478391 【2026年8月】仪表盘-功能优化合集/S02-F01/MVP-20261027/runtime-state-tools/observe-numeric-gauge-r001.js",
+            "sha256": "b1875a6f61db91ab5c353b902585a9cd77d26ec7bdba30848947edd838f092af",
+            "serialization": "raw_bytes",
+            "runtime_dependency": false
+          },
+          "expected_sha256": "5e1d3dc62d81f4383b7191807d951a6e2d3fe20d5da386155b325e0d0874ce56",
+          "action_contract_sha256": "c5d7072391c44364a51c1181a3e686b8ed14f8d329540690bad1c0d487b8fb21",
+          "status": "not_run",
+          "permissions_layer": "dev_stub"
+        },
+        {
+          "scenario_id": "OBS-PASTE-HISTORY",
+          "contract_path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/design-output-r004/business/business-scenarios-r004.json",
+          "json_pointer": "/scenarios/28",
+          "source_ref": {
+            "path": "Dashboard/Artifacts/DT_DM-478391 【2026年8月】仪表盘-功能优化合集/S02-F01/MVP-20261027/runtime-state-tools/observe-paste-history-r001.js",
+            "sha256": "7e98cf5028d617c0c5a78599f53c083d09ec7a72ac640ba53b76f80eb30bda20",
+            "serialization": "raw_bytes",
+            "runtime_dependency": false
+          },
+          "expected_sha256": "f6b12b822f17c03e79bd23b98ae8e33453c18549348ea48f530d182126b660e3",
+          "action_contract_sha256": "dbc3921416426938d39ddfe7e6988c56fa2fd3478032ca4a41c1c58065ce7fd0",
+          "status": "not_run",
+          "permissions_layer": "dev_stub"
+        },
+        {
+          "scenario_id": "OBS-SAVE-FAILURE",
+          "contract_path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/design-output-r004/business/business-scenarios-r004.json",
+          "json_pointer": "/scenarios/44",
+          "source_ref": {
+            "path": "Dashboard/Artifacts/DT_DM-478391 【2026年8月】仪表盘-功能优化合集/S02-F01/MVP-20261027/runtime-state-tools/observe-save-failure-r002.js",
+            "sha256": "4c77654cd03a6dfc7a776844507cf251d0c177bac856ff60f588eb02e917c07f",
+            "serialization": "raw_bytes",
+            "runtime_dependency": false
+          },
+          "expected_sha256": "307ab1eaf7ca13fc12690302d2f67459bd3b0db1932df4e1fd224569dd7969c4",
+          "action_contract_sha256": "6fd20a0510b0a5911b97ff2ec3f79d2d64e0b4f4258c27ef03dae9d149c6ce53",
+          "status": "not_run",
+          "permissions_layer": "dev_stub"
+        }
+      ],
+      "fixture_gate": [
+        "必须先绑定私有instance/resource/chart/dataset/字段ID映射与原期望语义；不对历史ID直接写",
+        "原始数据seed来源、聚合6761/5093、字段编码和全树必须可追溯；默认演示库不自动当相同数据，来源未知则setup_failure不运行产品动作",
+        "用真实API创建或在私有fixture中导入可追溯资源，不以page.evaluate改Store替代UI；API仅setup/readback，copy/paste/undo/save走真实UI",
+        "所有setup请求与业务save分账：gauge业务save仅1成功1；history业务save0；save-failure业务attempt1成功0且不重试",
+        "non_normative_provenance不作为runtime输入；expected/action_contract唯一，完整过滤树/角色/数据维度不能降为首叶阈值"
+      ]
+    },
+    {
+      "id": "RESTRAINED-REGRESSION",
+      "depends_on": [
+        "CR21-ENTRY"
+      ],
+      "selection": "先上述3案；DEV49逐影响选择，不默认56全新UI",
+      "retain_56_mapping": true,
+      "categories": [
+        "实际重跑",
+        "同SHA/同相关层证据复用且说明理由",
+        "not_run或Unknown及原因/后续责任"
+      ],
+      "no_scope_closure": "未跑的原义务仍未完成；不是把3案替代56/DEV49/原Goal分母"
+    }
+  ],
+  "max_claim": "最小可执行设计候选；所有runtime结果not_run，不签准入或CR/Session/Goal完成",
+  "review_required": "独立预审通过并由root生成匹配最小首片admission后，独立Builder才能写实现/运行；宿主权限按工具规则，业务授权不重复请求"
+}

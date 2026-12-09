@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
+import { checkPurePollution } from '../quality/pure-observer.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
 const featureRoot = path.join(
@@ -162,7 +163,7 @@ check('deep-freeze-source-and-detached-output', () => {
   assert.deepEqual(input, successCase.input)
 })
 
-check('failure-has-no-side-effect-surfaces', () => {
+check('fixture-schema-declares-failure-expectations', () => {
   const failuresOnly = fixture.cases.filter(
     (item: any) => item.expected.status && item.expected.status !== 'OK'
   )
@@ -173,6 +174,28 @@ check('failure-has-no-side-effect-surfaces', () => {
     assert.equal(item.expected.partialOutputOnFailure, false, item.case_id)
   }
 })
+
+const failureCases = fixture.cases.filter(
+  (item: any) => item.verification?.mode !== 'compile-time' && item.expected.status !== 'OK'
+)
+try {
+  const observation = await checkPurePollution(sourceBefore, sourcePath, failureCases)
+  checks += 4
+  console.log(
+    JSON.stringify({
+      case_ids: [
+        'S047-PURE-FAILURE-OBSERVED',
+        'S047-PURE-REQUEST-POLLUTION',
+        'S047-PURE-STORE-POLLUTION',
+        'S047-PURE-SNAPSHOT-POLLUTION'
+      ],
+      observation
+    })
+  )
+} catch (error) {
+  failures++
+  console.error(error)
+}
 
 console.log(
   JSON.stringify({

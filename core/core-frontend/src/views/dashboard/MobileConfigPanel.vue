@@ -227,8 +227,8 @@ const hanedleMessage = event => {
 }
 
 const saveCanvasWithCheckFromMobile = () => {
-  snapshotStore.resetStyleChangeTimes()
   canvasSave(() => {
+    snapshotStore.resetStyleChangeTimes()
     ElMessage.success(t('visualization.save_success'))
   })
 }

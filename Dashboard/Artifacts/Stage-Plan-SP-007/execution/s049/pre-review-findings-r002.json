@@ -1,0 +1,310 @@
+{
+  "schema_version": "de_quality_s049_pre_review_v2",
+  "session_id": "DE-EXEC-S049",
+  "reviewer": "/root/s049_pre_review",
+  "role": "semantic",
+  "mode": "delta",
+  "review_round": 2,
+  "max_rounds": 3,
+  "remaining_rounds": 1,
+  "artifact_identity": "DE-EXEC-S049/design-r001",
+  "reviewed_at_utc": "2026-11-16T02:50:50.160939+00:00",
+  "card": {
+    "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/pre-review-package-r002/card.json",
+    "sha256": "9700b7463d02012e4354a12e65063df68d7d4a310f77708c83d639fd85ea5a98",
+    "verdict": "pass"
+  },
+  "bound_artifacts": [
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/design-r002.md",
+      "sha256": "34f833918789f8080a3b012ffedfe73594c66e68ccf115b014ed907c1ff7c8ea"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/cases-r002.json",
+      "sha256": "02003e36d1ea7a4dbd7e58d75c3b2b1aea31d79249fb20ef5b3d62e3f4d9924f"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/source-trace-r002.json",
+      "sha256": "e12ce7c1a2eb41fbb464410dc71e46e8d0d5a2e3fe67acaa3e93ab5bba1cd704"
+    }
+  ],
+  "design_freeze_validity": {
+    "verdict": "NEEDS_REPAIR",
+    "blocking_ids": [
+      "S049-PR2-F01",
+      "S049-PR2-F02"
+    ]
+  },
+  "implementation_entry_readiness": {
+    "verdict": "NOT_READY",
+    "admission_granted": false,
+    "test_harness_only": {
+      "ready": false,
+      "target": "repo://dataease/SP-007/S049/test-harness",
+      "reason": "冻结fixture输入矛盾与恢复oracle需先修。"
+    },
+    "production": {
+      "ready": false,
+      "remaining_dependencies": [
+        "冻结修订及最后一轮Delta核对",
+        "测试阶段匹配准入",
+        "未修生产基线正式可信RED",
+        "独立RED核对",
+        "生产修改匹配准入"
+      ]
+    }
+  },
+  "prior_dispositions": [
+    {
+      "id": "S049-PR1-F01",
+      "result": "partially_resolved_new_policy_gap",
+      "residual": "S049-PR2-F02"
+    },
+    {
+      "id": "S049-PR1-F02",
+      "result": "resolved_at_design_level"
+    },
+    {
+      "id": "S049-PR1-F03",
+      "result": "resolved_at_design_level"
+    },
+    {
+      "id": "S049-PR1-F04",
+      "result": "source_scope_and_slots_resolved_at_design_level",
+      "execution_input_residual": "S049-PR2-F01"
+    },
+    {
+      "id": "S049-PR1-N01",
+      "result": "accepted_simplification"
+    },
+    {
+      "id": "S049-PR1-N02",
+      "result": "identity_and_counts_expanded_fixture_semantics_not_consistent",
+      "residual": "S049-PR2-F01"
+    }
+  ],
+  "findings": [
+    {
+      "id": "S049-PR2-F01",
+      "priority": "P2",
+      "blocking": true,
+      "classification": "new_frozen_fixture_semantic_conflict",
+      "title": "新冻结fixture与case的library和初态条件冲突",
+      "related_prior_findings": [
+        "S049-PR1-N02",
+        "S049-PR1-F04"
+      ],
+      "sources": [
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/cases-r002.json",
+          "json_pointer": "/fixture_definitions"
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/cases-r002.json",
+          "json_pointer": "/traces"
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/cases-r002.json",
+          "json_pointer": "/cases/19"
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/cases-r002.json",
+          "json_pointer": "/cases/35"
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/pre-review-output-r002/structural-audit-r002.json"
+        }
+      ],
+      "observations": {
+        "conflicting_traces": 48,
+        "kinds": {
+          "write_library_vs_fixture": 32,
+          "dirty_case_vs_fixture": 3,
+          "unmanaged_case_vs_fixture": 3,
+          "prepare_off_case_vs_fixture": 3,
+          "positive_library_vs_fixture": 7
+        },
+        "minimum_direct_branch_or_initial_state_conflicts": 26,
+        "formal_business_red_claimed": false
+      },
+      "examples": [
+        "ADOPT-W08/W09/W10 rich、W11 picture、W12 g2 origin的10条before/after输入selector为wrapper-s2。",
+        "OWNER-DIRTY三条dirty=false；OWNER-UNMANAGED三条saveActive=true；OWNER-PREPARE-OFF三条dataPrepareState=true。",
+        "7条非S2正例selector仍为wrapper-s2。"
+      ],
+      "impact": "遵守fixture可能无法到达真实分支，按case偷偷覆盖输入会违反已冻结fixture SHA；当前无法固定诚实的RED输入身份。",
+      "minimum_fix": [
+        "明确case/trace参数到实际fixture的唯一解析和优先级，物化实际library及dirty/saveActive/dataPrepareState初态。",
+        "修全部48条同类冲突，重算受影响fixture SHA及trace引用并加确定性一致性检查。",
+        "dataPrepareState=false轨迹观察真实snapshot no-op和W18-W20写计数0，不能把未命中当业务失败。",
+        "保留全部原case ID、有效失败及历史原件，按最小可达fixture复用数据。"
+      ],
+      "why_not_reasonably_discoverable_in_round_1": "637个带selector和initial_owner的独立冻结fixture及对应727trace为r002新增，r001尚无这些具体字段之间的实际冲突。",
+      "human_decision_required": false,
+      "design_freeze_effect": "blocking",
+      "test_harness_entry_effect": "blocking_until_frozen_inputs_consistent"
+    },
+    {
+      "id": "S049-PR2-F02",
+      "priority": "P2",
+      "blocking": true,
+      "classification": "new_compensation_save_state_oracle_regression",
+      "title": "先ACK临时文档再补偿时无条件保留事件后clean状态失真",
+      "related_prior_findings": [
+        "S049-PR1-F01"
+      ],
+      "sources": [
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/design-r002.md",
+          "line": 49
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/cases-r002.json",
+          "json_pointer": "/traces"
+        },
+        {
+          "path": "core/core-frontend/src/utils/canvasUtils.ts",
+          "line": 1076
+        },
+        {
+          "path": "core/core-frontend/src/custom-component/filter-copy/query-single-select-session.ts",
+          "line": 864
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/pre-review-output-r002/save-compensation-result-r002.json"
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/pre-review-output-r002/sync-owner-ack-result-r002.json"
+        }
+      ],
+      "observations": {
+        "ack_after_compensation": "真实canvasUtils重算currentIntentDigest，application=none且dirty=true，初步怀疑不成立。",
+        "ack_before_compensation_policy_replay": "真实owner先ACK临时北京payload为clean，按r002政策恢复上海且保留事件后owner，dirty仍false。",
+        "synchronous_declared_event": "同一同步栈真实capture/markSent/settle动作加候选字段补偿政策回放可得到同一false-clean。",
+        "candidate_coordinator_executed": false,
+        "natural_async_http_ack_interleaving_proven": false,
+        "formal_business_cases_executed": 0
+      },
+      "impact": "r002已声明支持的同步owner事件中，补偿后的当前文档与已确认捕获文档不同却仍clean，错误的event_after oracle可使后续测试求绿。",
+      "minimum_fix": [
+        "保留G-SAVE保存事实，单独登记补偿造成的当前文档变化。",
+        "当前同一owner且补偿改变已确认保存对应文档时，推进适当文档代次并保持dirty，不能无条件等于event_after owner。",
+        "owner已替换时不写新画布；pending/unknown/ACK/scope不回退。",
+        "正式轨迹覆盖已证实的有限先ACK/后ACK顺序，保留后ACK实时digest保护的反证，不要求任意时钟或无限外部代码保证。"
+      ],
+      "why_not_reasonably_discoverable_in_round_1": "G-SAVE变化后仍补偿文档且无条件保留event_after dirty的具体政策与相应oracle是r002修F01时新增。",
+      "human_decision_required": false,
+      "design_freeze_effect": "blocking",
+      "test_harness_entry_effect": "blocking_until_recovery_oracle_corrected"
+    }
+  ],
+  "blocking_finding_ids": [
+    "S049-PR2-F01",
+    "S049-PR2-F02"
+  ],
+  "nonblocking_new_finding_ids": [],
+  "coverage": {
+    "old_source_refs_sha_matched": 57,
+    "delta_refs_sha_matched": 49,
+    "candidate_paths_matched": 41,
+    "case_ids_preserved": 89,
+    "declared_traces": 727,
+    "fixture_hashes_matched": 637,
+    "resource_slots_checked": 147,
+    "c2_cases_bound": 50,
+    "c2_normal_preserved": 32,
+    "c2_failure_evolved": 18,
+    "c2_evolution_traces": 86,
+    "resource_history_total_traces": 90,
+    "formal_traces_executed": 0,
+    "owner_probe_rerun_rows": 4,
+    "independent_policy_probe_rows": 3
+  },
+  "regression_protection": {
+    "original_CR_denominator": 24,
+    "original_QAC_denominator": 11,
+    "prior_closed_CR_count": 10,
+    "prior_closed_QAC": [
+      "QAC-02"
+    ],
+    "S048_cases": 39,
+    "S048_traces": 184,
+    "current_entries": 53,
+    "original_prefix": 52,
+    "owner": 40,
+    "shape": 7,
+    "evolution": 9,
+    "negative_controls": 4,
+    "validateInventory_noarg_sources": 57,
+    "original_DEV49_and_deferred_boundaries_preserved": true
+  },
+  "evidence": [
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/pre-review-output-r002/structural-audit-r002.json",
+      "sha256": "22f221baf2b195013a9af23823b8da5087e624aa86773e89ee5714274d806133"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/pre-review-output-r002/owner-guard-probe-r001.mjs",
+      "sha256": "205ffe0c9025a2453a673cb31b7e421d1f18a821ccda58b256d188b3825219d0"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/pre-review-output-r002/owner-guard-result-r001.json",
+      "sha256": "8f07e939fa368b351b1d3a653b771d1968413a22f22824d7b2b75471e5e3a392"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/pre-review-output-r002/save-compensation-probe-r002.mjs",
+      "sha256": "db47be893b298bb44ef65259c6003ebfcddc2fab77155d34430199bc572202cf"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/pre-review-output-r002/save-compensation-result-r002.json",
+      "sha256": "2680993506f04e30b237c27f6e6e696df0316db311d158e57e7797676edbf034"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/pre-review-output-r002/sync-owner-ack-probe-r002.mjs",
+      "sha256": "4e532cf592cee61defc644240f94a193a7efb9316343204fe9456425489ca452"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/pre-review-output-r002/sync-owner-ack-result-r002.json",
+      "sha256": "38d14b3d10d2da894395300f08e9f0c897f6333a6ce4308c5407c99f982ab58f"
+    }
+  ],
+  "additional_source_readback": [
+    {
+      "path": "core/core-frontend/src/utils/canvasUtils.ts",
+      "sha256": "f332e53a0c7337ce6b4bf4dc8e58d4046617e4d3e7e1ad3b9a1baeb4eb9b4743"
+    },
+    {
+      "path": "core/core-frontend/src/custom-component/filter-copy/query-single-select-session.ts",
+      "sha256": "0278e8dcd270d3ce99839d7ca99719bd348c4e7279cefce4ab94c89e7bb3007c"
+    }
+  ],
+  "new_human_decisions_required": [],
+  "scope_expansion_required": false,
+  "reviewer_decisions": [
+    "按r002新增具体fixture逐字段检查，区分48绑定矛盾与其中26直接分支或初态矛盾。",
+    "对root提示的补偿后ACK实际链补证并保留反证，同时检查相邻先ACK政策。",
+    "政策回放不声明候选实现或自然HTTP同步交错已复现。"
+  ],
+  "not_executed": [
+    {
+      "scope": "正式727轨迹",
+      "reason": "正式harness未存在，当前为设计Delta审查。"
+    },
+    {
+      "scope": "原53入口/S048184/40owner7shape9演进/c2现行全量GREEN",
+      "reason": "生产/原测试未变，本轮检查保护合同，留待获准后的实际回归。"
+    },
+    {
+      "scope": "真实SDK构造/浏览器/GPU/权限/数据库/保存重开/DEV49",
+      "reason": "仅受控隔离链与方法/政策回放，原后续责任保留。"
+    }
+  ],
+  "next_review": "同一身份第3轮只核R2-F01/R2-F02及必要fixture/trace/guard影响，不重置预算或重启完整架构审查。",
+  "write_scope_observed": [
+    "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/pre-review-r002.md",
+    "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/pre-review-findings-r002.json",
+    "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/pre-review-output-r002/"
+  ],
+  "production_existing_tests_frozen_cases_dashboard_modified": false,
+  "claim_ceiling": "独立设计Delta预审与受控政策/真实模块证据。未授准入，未执行正式GREEN，未关闭CR/QAC或Goal。"
+}

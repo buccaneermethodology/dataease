@@ -1,0 +1,502 @@
+--- d41e93/core/core-frontend/tests/quality/s049-paste-reliability/wrapper-traces.mjs
++++ 003bba/core/core-frontend/tests/quality/s049-paste-reliability/wrapper-traces.mjs
+@@ -1,11 +1,10 @@
+ import assert from 'node:assert/strict'
+-import { readFile } from 'node:fs/promises'
+ import { createControlledClock } from './controlled-clock.mjs'
+ import { evaluatePredicates, recordPredicateCheck } from './observation-evidence.mjs'
+ import { cloneDeep } from 'lodash-es'
+ import { createRequire } from 'node:module'
+ import path from 'node:path'
+-import { frontend, root, canonicalSha, sha } from './registry.mjs'
++import { frontend, canonicalSha, sha } from './registry.mjs'
+ import { createStoreHarness, drain } from './harness.mjs'
+ 
+ const require = createRequire(path.join(frontend, 'package.json'))
+@@ -550,13 +549,10 @@
+           prepareFilterPaste: async (...args) => {
+             options.onPrepare?.(child)
+             child.isCurrent = args[2]
+-            let ready
++            let ready, preparedInput
+             try {
+-              ready = await child.component.prepareFilterPaste(
+-                child.hydrateInput(args[0]),
+-                args[1],
+-                args[2]
+-              )
++              preparedInput = child.hydrateInput(args[0])
++              ready = await child.component.prepareFilterPaste(preparedInput, args[1], args[2])
+             } catch (error) {
+               child.prepareError = { message: error.message, stack: error.stack }
+               throw error
+@@ -573,7 +569,9 @@
+                 return returned
+               }
+             }
+-            return options.readyTransform ? options.readyTransform(ready) : ready
++            return options.readyTransform
++              ? options.readyTransform(ready, { input: preparedInput, child })
++              : ready
+           }
+         })
+       },
+@@ -2151,8 +2149,141 @@
+   return result
+ }
+ 
++export async function observeMetadataIdentity(fixture, options = {}) {
++  let harness,
++    primary,
++    result,
++    recording = false
++  let queryIdentityValid
++  const events = []
++  const record = event => {
++    if (recording) events.push(Object.freeze({ sequence: events.length + 1, ...event }))
++  }
++  try {
++    harness = await createWrapperHarness(fixture, {
++      instrumentSource: options.instrumentSource,
++      query(input, response) {
++        if (options.invalidResponseIdentity) response.id = 'controlled-invalid-response-identity'
++        queryIdentityValid =
++          response.id === input.id &&
++          response.type === input.type &&
++          response.render === input.render
++        record({ boundary: 'query_outcome_return', identity_fields_match: queryIdentityValid })
++        return { ok: true, value: response }
++      },
++      onPrepare() {
++        record({ boundary: 'actual_prepare_entry' })
++      },
++      readyTransform(ready, context) {
++        record({ boundary: 'actual_ready_return', ok: ready.ok, prepared_kind: context.input.kind })
++        if (!ready.ok) return ready
++        const descriptor = Object.getOwnPropertyDescriptor(ready.handle, 'metadata')
++        assert.ok(descriptor?.configurable, 'METADATA_GETTER_OBSERVER_DESCRIPTOR_UNAVAILABLE')
++        Object.defineProperty(ready.handle, 'metadata', {
++          configurable: true,
++          enumerable: descriptor.enumerable,
++          get() {
++            record({
++              boundary: 'production_metadata_get',
++              response_identity_fields_match: queryIdentityValid
++            })
++            const metadata = descriptor.get ? descriptor.get.call(this) : descriptor.value
++            return { ...metadata, kind: 'wrong' }
++          }
++        })
++        return ready
++      }
++    })
++    recording = true
++    await harness.run()
++    await drain(harness.api)
++    recording = false
++    const frozenEvents = Object.freeze([...events])
++    const metadataReads = frozenEvents.filter(event => event.boundary === 'production_metadata_get')
++    const prepares = frozenEvents.filter(event => event.boundary === 'actual_prepare_entry')
++    const readyReturns = frozenEvents.filter(event => event.boundary === 'actual_ready_return')
++    result = {
++      invalid_response_identity: options.invalidResponseIdentity === true,
++      response_identity_fields_match: queryIdentityValid,
++      events: frozenEvents,
++      metadata_get_count: metadataReads.length,
++      actual_prepare_count: prepares.length,
++      actual_ready_count: readyReturns.length,
++      result: clone(harness.settlements[0]),
++      query_count: harness.queries.length,
++      valid_identity_reaches_metadata:
++        queryIdentityValid === true &&
++        prepares.length > 0 &&
++        readyReturns.some(event => event.ok) &&
++        metadataReads.length > 0 &&
++        metadataReads.every(event => event.response_identity_fields_match === true),
++      invalid_identity_rejected_before_ready:
++        queryIdentityValid === false &&
++        prepares.length === 0 &&
++        readyReturns.length === 0 &&
++        metadataReads.length === 0 &&
++        harness.settlements[0]?.reason === 'paste_response_invalid',
++      recording_closed_before_diagnostics: recording === false,
++      source_refs: harness.source_refs,
++      scope:
++        '真实请求/prepare/ready/metadata属性访问边界。query字段匹配记录事实，先拒绝性由实际未到达ready/getter对照检验'
++    }
++  } catch (error) {
++    primary = error
++  } finally {
++    recording = false
++    if (harness) {
++      try {
++        await harness.cleanup(primary)
++      } catch (error) {
++        primary = error
++      }
++    }
++  }
++  if (primary) throw primary
++  result.cleanup = harness.scope.report
++  return result
++}
++
++async function runMetadataIdentityTrace(trace, fixture) {
++  const valid = await observeMetadataIdentity(fixture)
++  const invalid = await observeMetadataIdentity(fixture, { invalidResponseIdentity: true })
++  const observations = {
++      metadata_identity_controls: { valid, invalid },
++      settlements: [valid.result],
++      query_calls: valid.query_count
++    },
++    violations = []
++  recordPredicateCheck(
++    observations,
++    violations,
++    'metadata_mismatch_refused',
++    valid.result?.reason,
++    'paste_response_invalid'
++  )
++  recordPredicateCheck(
++    observations,
++    violations,
++    'response_identity_before_metadata_check',
++    valid.valid_identity_reaches_metadata && invalid.invalid_identity_rejected_before_ready,
++    true
++  )
++  return {
++    observations,
++    violations,
++    injection: {
++      planned: trace.parameters,
++      hit_count: valid.metadata_get_count,
++      sites: ['真实ready返回后的metadata getter wrong-kind', '真实query返回无效身份']
++    },
++    cleanup: { valid: valid.cleanup, invalid: invalid.cleanup },
++    source_refs: [...valid.source_refs, ...invalid.source_refs]
++  }
++}
++
+ async function runCapabilityTrace(trace, fixture) {
+   if (trace.case_id === 'S049-CAPABILITY-TIMEOUT') return runTimeoutTrace(trace, fixture)
++  if (trace.variant_id === 'metadata-mismatch') return runMetadataIdentityTrace(trace, fixture)
+   let harness, primary, result, control
+   const observations = {},
+     violations = [],
+@@ -2161,16 +2292,7 @@
+     recordPredicateCheck(observations, violations, predicate, actual, expected)
+   }
+   try {
+-    harness = await createWrapperHarness(fixture, {
+-      readyTransform(ready) {
+-        if (trace.variant_id === 'metadata-mismatch' && ready.ok) {
+-          injection.hit_count++
+-          injection.sites.push('real-ready-metadata')
+-          ready.handle.metadata = { kind: 'wrong' }
+-        }
+-        return ready
+-      }
+-    })
++    harness = await createWrapperHarness(fixture)
+     if (trace.case_id === 'S049-CAPABILITY-DEV-PERMISSION') {
+       const saved = harness.api.canvasSaveWithCompletion(null, () => {
+         return undefined
+@@ -2227,31 +2349,12 @@
+         observations.production_permission_service_calls > 0,
+         false
+       )
+-      const boundarySources = [
+-        [
+-          'core/core-frontend/src/views/chart/components/editor/filter/useChartFilterCopyMvp.ts',
+-          'b760fffb47db4a8a187cc3dc996d6ddffb5f2b187038da625c5c8e0839d87e5d'
+-        ],
+-        [
+-          'core/core-frontend/src/views/chart/components/views/components/FilterPasteRenderer.vue',
+-          '1c6708ef48bfa466c2d167fba010183792815f2dc7926ff9d163c19abb9fa985'
+-        ]
+-      ]
+-      observations.capability_boundary_source_readback = []
+-      for (const [relative, expectedSha] of boundarySources) {
+-        const actualSha = sha(await readFile(path.join(root, relative)))
+-        observations.capability_boundary_source_readback.push({
+-          path: relative,
+-          expected_sha256: expectedSha,
+-          actual_sha256: actualSha,
+-          matched: actualSha === expectedSha
+-        })
+-      }
+-      check(
+-        'capability_boundary_sources_preserved',
+-        observations.capability_boundary_source_readback.every(item => item.matched),
+-        true
+-      )
++      observations.capability_source_versions = harness.source_refs.map(({ path, sha256 }) => ({
++        path,
++        sha256
++      }))
++      observations.capability_source_version_role =
++        '当前装载版本事实，实际模块/能力分派与请求仅贡献其Node层级'
+       harness.port.route.path = '/closed'
+     } else {
+       const originalResultMode = harness.canonical.resultMode
+@@ -2310,34 +2413,6 @@
+             harness.canonical.calParams.find(item => item.id === 'p')?.value,
+             'server'
+           )
+-          break
+-        case 'metadata-mismatch':
+-          check(
+-            'metadata_mismatch_refused',
+-            harness.settlements[0]?.reason,
+-            'paste_response_invalid'
+-          )
+-          {
+-            const source = await readFile(
+-              path.join(root, 'core/core-frontend/src/views/chart/components/views/index.vue'),
+-              'utf8'
+-            )
+-            const identityGuard = source.indexOf('response.id !== wireRequest.id')
+-            const metadataRead = source.indexOf('const metadata = ready.handle.metadata')
+-            observations.response_identity_source_order = {
+-              identity_guard: identityGuard,
+-              metadata_read: metadataRead,
+-              source_sha256: sha(source),
+-              scope: '原wrapper源码顺序及本条真实metadata拒绝路径，非自然HTTP交错证明'
+-            }
+-            check(
+-              'response_identity_before_metadata_check',
+-              identityGuard >= 0 &&
+-                metadataRead > identityGuard &&
+-                harness.settlements[0]?.reason === 'paste_response_invalid',
+-              true
+-            )
+-          }
+           break
+         default:
+           throw Error('UNKNOWN_QUERY_ADAPTER_TRACE')
+--- d41e93/core/core-frontend/tests/quality/s049-paste-reliability/observation-evidence.mjs
++++ 003bba/core/core-frontend/tests/quality/s049-paste-reliability/observation-evidence.mjs
+@@ -121,6 +121,9 @@
+     'terminal_report_preserves_unconfirmed'
+   ]
+   for (const predicate of result.predicate_results || []) {
++    const sourceConstraint =
++      trace.case_id === 'S049-CAPABILITY-DEV-PERMISSION' &&
++      predicate.predicate === 'deferred_modules_wired'
+     const u02Untriggered =
+       trace.case_id === 'S049-U02' &&
+       trace.parameters.outcome !== 'partial-internal-throw' &&
+@@ -141,6 +144,35 @@
+         : 'current_sequence'
+     predicate.required_in_current_sequence =
+       sharedCaseVariants[trace.case_id]?.[predicate.predicate]?.includes(trace.variant_id) === true
++    if (sourceConstraint) {
++      predicate.evidence_role = 'source_constraint'
++      predicate.applicability = 'source_constraint'
++      predicate.required_in_current_sequence = false
++      predicate.status = 'not_observed'
++      delete predicate.actual
++      predicate.actual_source = null
++      predicate.gap_kind = 'independent_source_review_pending'
++      predicate.reason =
++        '原非扩范围约束由实际source/diff/接线独立审查承担，当前Node只贡献实际装载、能力分派与请求事实'
++      predicate.source_constraint_status = 'pending_independent_source_review'
++      predicate.authority_refs = [
++        'Dashboard/Artifacts/Stage-Plan-SP-007/source-request.md',
++        'Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/source-constraint-role-clarification-r001.md'
++      ]
++      predicate.review_owner = 'S049生产准入及最终独立source/diff/接线审查，S053完整包对账'
++      predicate.review_checkpoints = [
++        'S049生产实现准入及最终独立核对',
++        '每次生产源码变更后重新绑定',
++        'S053完整包对账'
++      ]
++      predicate.node_contribution_fields = [
++        '$.observations.actual_dispatch_count',
++        '$.observations.production_permission_service_calls',
++        '$.observations.capability_source_versions'
++      ]
++      predicate.future_entry = '同一原约束的当前源码、实际diff和相关接线独立结论'
++      result.violations = result.violations.filter(item => item.predicate !== predicate.predicate)
++    }
+     if (policyFields.includes(predicate.predicate) || u02Untriggered) {
+       predicate.status = 'not_observed'
+       delete predicate.actual
+@@ -149,7 +181,9 @@
+       result.violations = result.violations.filter(item => item.predicate !== predicate.predicate)
+     }
+     predicate.contribution =
+-      predicate.status === 'not_observed'
++      predicate.evidence_role === 'source_constraint'
++        ? 'node_runtime_facts_only_source_review_pending'
++        : predicate.status === 'not_observed'
+         ? predicate.applicability === 'current_sequence'
+           ? 'not_observed_in_this_sequence'
+           : 'not_contributed_by_this_sequence'
+@@ -164,8 +198,12 @@
+     item => item.status === 'not_observed'
+   )
+   result.policy_obligations = (result.predicate_results || []).filter(
+-    item => item.applicability !== 'current_sequence'
++    item => item.applicability !== 'current_sequence' && item.applicability !== 'source_constraint'
+   )
++  const sourceConstraints = (result.predicate_results || []).filter(
++    item => item.evidence_role === 'source_constraint'
++  )
++  if (sourceConstraints.length) result.source_constraints = sourceConstraints
+   return result
+ }
+ 
+@@ -216,6 +254,8 @@
+     const currentRows = rows.filter(row => row.case_id === caseId)
+     if (!currentRows.length) continue
+     for (const [predicate, variants] of Object.entries(fields)) {
++      if (caseId === 'S049-CAPABILITY-DEV-PERMISSION' && predicate === 'deferred_modules_wired')
++        continue
+       const witnesses = currentRows.flatMap(row => {
+         const identity = registry.traces.find(value => value.id === row.id)
+         const result =
+@@ -345,8 +385,8 @@
+   return {
+     scope:
+       selected.length === registry.traces.length
+-        ? 'full_frozen_contract'
+-        : 'selected_sequences_and_available_policy_witnesses',
++        ? 'full_frozen_runtime_contract'
++        : 'selected_runtime_sequences_and_available_policy_witnesses',
+     entries: coverage,
+     unobserved: coverage.filter(item => item.status === 'not_observed'),
+     failures: coverage.filter(item => item.status === 'fail'),
+@@ -379,9 +419,6 @@
+       : {}),
+     ...(trace.case_id === 'S049-CAPABILITY-QUERY-ADAPTER'
+       ? { calParams_truthy_semantics: 'falsy_parameter_uses_server' }
+-      : {}),
+-    ...(trace.case_id === 'S049-CAPABILITY-DEV-PERMISSION'
+-      ? { deferred_modules_wired: 'capability_boundary_sources_preserved' }
+       : {}),
+     ...(trace.case_id === 'S049-U02' ? { infinite_recovery_promised: 'bounded_recovery' } : {}),
+     ...(trace.case_id === 'S049-REGRESSION-S048' ? { traces: 'original_184_subtrace_count' } : {}),
+--- d41e93/core/core-frontend/tests/quality/s049-paste-reliability/README.md
++++ 003bba/core/core-frontend/tests/quality/s049-paste-reliability/README.md
+@@ -42,13 +42,19 @@
+ 
+ 后继代timer同时保存真实handle身份和捕获时的running/destroyed原始值，比较使用保存的标量。实际清除同一timer身份也会触发违例。wrapper的delegate/body进入计数、同资源SDK实际销毁次数分别展示，原cleanup item预算和释放完成在缺真实item登记时保留结构未知。
+ 
+-查询适配、DEV权限、negative-controls和历史回归共享表按同run/source关联各variant的具名check。原expected描述、实际值、check比较oracle及来源指针分列。DEV未新增接线边界使用实际请求计数和原hook/renderer来源摘要核对，保留其源码与seam层级。原40owner、7shape和9项依赖演进负控分别关联当前child报告，39 case/184轨迹总分母独立保留。
++查询适配、DEV权限、negative-controls和历史回归共享表按同run/source关联各variant的具名check。原expected描述、实际值、check比较oracle及来源指针分列。DEV分支保留实际模块、分派、权限请求和当前来源版本事实。deferred_modules_wired保留原expected=false及case身份，单列source_constraint，状态为pending_independent_source_review。其负责方、原Goal来源及S049生产准入/最终source-diff接线审查、生产改动后重绑定和S053完整包对账时点均随报告记录。来源摘要承担版本绑定，源约束由对应实际diff和接线独立结论检验。原40owner、7shape和9项依赖演进负控分别关联当前child报告，39 case/184轨迹总分母独立保留。
+ 
+ infinite_recovery_promised保留原有限政策，并接受实际有界恢复check见证。收集器的合成控制覆盖有界终态、超预算、无界调度和缺证，仅证明测试接线可达性。当前生产若缺同资源有限预算、终态与待调度量的联合事实，继续记录not_observed及具体后续入口。
+ 
+ 每次运行持有独立临时目录。finally负责卸载已登记组件、清理本次timer、恢复全局描述符、移除本次bundle的CommonJS父引用和缓存，并移除该Vue副本登记的全局setter。Pinia实例身份及清理后的Store集合进入清理报告。
+ 
+ `check-harness.mjs` 的受控子进程覆盖并发、未知import、装载、挂载、断言、清理、报告写入失败、指定退出码、缺fixture和轨迹遗漏、重复、未知。原始错误与清理错误分别保存。请求、Store及snapshot污染负控调用实际观察入口，并要求错误断言在子进程中产生非零退出码。
++
++## 运行门与源约束
++
++behavior_verdict、overall_verdict及退出码限定Node适用运行行为和运行政策，报告的evidence_scope显式声明该范围。源约束在source_constraints中保留独立状态，原expected和后续负责方继续存在。DEV运行行为及运行矩阵全部满足时可以pass/exit0，同时源约束仍待独立source/diff/接线审查。运行0不关闭源约束、CR/QAC或Goal。
++
++metadata顺序通过真实query返回、实际prepare/ready和metadata getter观察。合法响应身份必须真实到达getter并保留wrong-kind拒绝，无效响应身份必须在ready/getter前拒绝。事件仅在实际run窗口记录，结束后冻结，再做诊断/JSON读取。query字段匹配只记录响应事实，先拒绝性由实际未到达对照证明。隔离副本的guard省略负控必须触发实际提前getter读取并被运行谓词拒绝。注释或等价空格变化只产生来源版本差异。
+ 
+ ## 阶段类型与证据边界
+ 
+--- d41e93/core/core-frontend/tests/quality/s049-paste-reliability/check.mjs
++++ 003bba/core/core-frontend/tests/quality/s049-paste-reliability/check.mjs
+@@ -474,6 +474,8 @@
+       ? 'current_sequence_only'
+       : 'current_sequence'
+     Object.assign(row, result)
++    if (result.source_constraints?.length)
++      row.evidence_scope = 'runtime_behavior_and_runtime_policy_with_separate_source_constraints'
+     assert.equal(canonicalSha(fixture), trace.fixture_sha256, 'DRIVER_MUTATED_FROZEN_FIXTURE')
+   } catch (error) {
+     row.execution_verdict = 'error'
+@@ -609,6 +611,27 @@
+     ...Object.entries(frozen).map(([relative, digest]) => ({ path: relative, sha256: digest }))
+   )
+   return refs
++}
++
++export function runtimeGate(report) {
++  const executionError = report.execution_errors || report.source_drift.length
++  const failure = report.business_red || report.policy_failures
++  const observationGap = report.structural_gaps || report.applicable_observation_gap_traces
++  return {
++    overall_verdict: executionError
++      ? 'execution_error'
++      : failure
++      ? 'fail'
++      : observationGap || report.policy_unobserved
++      ? 'not_observed'
++      : 'pass',
++    exit: executionError
++      ? 2
++      : failure || observationGap || (report.selected > 1 && report.policy_unobserved)
++      ? 1
++      : 0,
++    evidence_scope: 'runtime_behavior_and_runtime_policy'
++  }
+ }
+ 
+ export async function run(argv = process.argv.slice(2)) {
+@@ -719,6 +742,21 @@
+     policy_coverage: policyCoverage,
+     policy_unobserved: policyCoverage.unobserved.length,
+     policy_failures: policyCoverage.failures.length,
++    evidence_scope: 'runtime_behavior_and_runtime_policy',
++    source_constraints: {
++      state: results.some(row => row.source_constraints?.length)
++        ? 'pending_independent_source_review'
++        : 'none_declared_in_selected_sequences',
++      items: results.flatMap(row =>
++        (row.source_constraints || []).map(item => ({
++          trace_id: row.id,
++          run_id: row.run_id,
++          test_source_fingerprint: row.test_source_fingerprint,
++          ...item
++        }))
++      ),
++      completion_authority: 'S049生产准入/最终独立source-diff接线审查及S053完整对账'
++    },
+     fixture_state_gaps: results.filter(row => row.fixture_state_gap).length,
+     execution_errors: results.filter(row => row.execution_verdict === 'error').length,
+     source_drift,
+@@ -727,35 +765,15 @@
+     results,
+     claim_ceiling: '正式测试候选与未修基线观察，待独立核对，CR/QAC/S049/Goal均未关闭'
+   }
+-  report.overall_verdict =
+-    report.execution_errors || source_drift.length
+-      ? 'execution_error'
+-      : report.business_red || report.policy_failures
+-      ? 'fail'
+-      : report.structural_gaps ||
+-        report.applicable_observation_gap_traces ||
+-        report.policy_unobserved
+-      ? 'not_observed'
+-      : 'pass'
++  const gate = runtimeGate(report)
++  report.overall_verdict = gate.overall_verdict
+   if (options.output)
+     await writeFile(
+       path.join(options.output, 'results.json'),
+       JSON.stringify(report, null, 2) + '\n'
+     )
+   console.log(JSON.stringify(report, null, 2))
+-  return {
+-    report,
+-    exit:
+-      report.execution_errors || source_drift.length
+-        ? 2
+-        : report.business_red ||
+-          report.policy_failures ||
+-          report.structural_gaps ||
+-          results.some(row => row.applicable_observation_gaps?.length) ||
+-          (selected.length > 1 && report.policy_unobserved)
+-        ? 1
+-        : 0
+-  }
++  return { report, exit: gate.exit }
+ }
+ if (isDirectExecution(import.meta.url)) {
+   try {

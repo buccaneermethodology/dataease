@@ -1,0 +1,101 @@
+{
+  "at": "2026-11-26T04:19:40.000378+00:00",
+  "kind": "root_design_readback_not_product_test",
+  "sources": [
+    {
+      "path": "Dashboard/Artifacts/DT_DM-478391 【2026年8月】仪表盘-功能优化合集/S02-F01/MVP-20261027/runtime-fixtures/TeaMaterialExtended-r001.csv",
+      "sha256": "abc8bed0862129d58724bcefff2563862e48d1ea057365ae8d5d2c853e64472b"
+    },
+    {
+      "path": "Dashboard/Artifacts/DT_DM-478391 【2026年8月】仪表盘-功能优化合集/S02-F01/MVP-20261027/runtime-fixtures/TeaMaterialSource-r001.json",
+      "sha256": "a793963711459110cf6a1c921398d7d376999453b3c52af79116babe73b35d11"
+    },
+    {
+      "path": "Dashboard/Artifacts/DT_DM-478391 【2026年8月】仪表盘-功能优化合集/S02-F01/MVP-20261027/runtime-fixtures/RuntimeOracle-r001.json",
+      "sha256": "4caa318b01266011c27eedefdf6df7c597fde6f5ad7879668fdbbc00016c9fb8"
+    },
+    {
+      "path": "Dashboard/Artifacts/DT_DM-478391 【2026年8月】仪表盘-功能优化合集/S02-F01/MVP-20261027/runtime-fixtures/RuntimeFixturePlan-r001.md",
+      "sha256": "827abf86b4297004ecdbcd01dd97af6cb94125f0eba275f8ec91fbf816e3d5f4"
+    }
+  ],
+  "csv_rows": 30,
+  "columns": [
+    "id",
+    "date",
+    "shop",
+    "amount",
+    "purpose",
+    "province",
+    "city",
+    "longitude",
+    "latitude",
+    "end_city",
+    "end_longitude",
+    "end_latitude",
+    "series",
+    "open",
+    "close",
+    "high",
+    "low",
+    "target",
+    "quantity"
+  ],
+  "base_five_columns_match_source_rows": true,
+  "shop_enum": [
+    "果元店",
+    "南都店",
+    "香橙店",
+    "乐园店",
+    "红叶店",
+    "水围店"
+  ],
+  "calculations": [
+    {
+      "threshold": "200",
+      "operator": "amount > threshold AND shop IN six declared values",
+      "rows": 14,
+      "sum_amount": "6761",
+      "matching_ids": [
+        3,
+        5,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        20,
+        21,
+        23,
+        25
+      ]
+    },
+    {
+      "threshold": "500",
+      "operator": "amount > threshold AND shop IN six declared values",
+      "rows": 8,
+      "sum_amount": "5093",
+      "matching_ids": [
+        3,
+        5,
+        11,
+        13,
+        16,
+        18,
+        21,
+        25
+      ]
+    }
+  ],
+  "method": "Python标准csv.DictReader(utf-8-sig)与Decimal，逐行独立过滤和求和；未调用被测API或新checker",
+  "conclusion": "原始fixture种子已定位，按声明过滤条件独立算得6761/5093，与原数值oracle一致；不是构造数据反推期望。尚未导入私有产品环境，不证明真实字段ID/聚合/保存重开。",
+  "remaining": [
+    "私有dataset/resource/chart ID映射与native字段目录",
+    "隔离环境中UI导入与真实图表配置",
+    "当前后端/前端来源及正常运行",
+    "原完整过滤树与真实API数值一致性"
+  ]
+}

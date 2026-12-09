@@ -1,0 +1,36 @@
+--- runtime-state-tools/observe-area-missing-columns-r005.js
++++ runtime-state-tools/observe-area-missing-columns-r006.js
+@@ -3,9 +3,9 @@
+ const crypto = await import('node:crypto')
+ const evidenceRoot = String(globalThis.lifeArtifact || '').replace(/\/+$/, '') + '/'
+ if (!evidenceRoot.includes('/MVP-20261027/evidence/')) throw Error('EVIDENCE_ROOT_REFUSED')
+-const driverPath = evidenceRoot.replace(/evidence\/$/, 'runtime-state-tools/') + 'observe-area-missing-columns-r005.js'
+-const outputPath = evidenceRoot + 'AreaMissingColumns-events-r005.json'
+-const shots = Object.fromEntries(['before', 'after', 'reopened'].map(name => [name, evidenceRoot + 'AreaMissingColumns-' + name + '-r005.png']))
++const driverPath = evidenceRoot.replace(/evidence\/$/, 'runtime-state-tools/') + 'observe-area-missing-columns-r006.js'
++const outputPath = evidenceRoot + 'AreaMissingColumns-events-r006.json'
++const shots = Object.fromEntries(['before', 'after', 'reopened'].map(name => [name, evidenceRoot + 'AreaMissingColumns-' + name + '-r006.png']))
+ for (const file of [outputPath, ...Object.values(shots)]) if (fs.existsSync(file)) throw Error('SLOT_USED:' + file.split('/').pop())
+ const hash = value => crypto.createHash('sha256').update(value).digest('hex')
+ const startedHash = hash(fs.readFileSync(driverPath))
+@@ -13,7 +13,7 @@
+ const ids = { source500: '7520741153101058048', source200: '7521402539875504128', target: '7520752064427724800', dataset: '1312472054565572608', resource: '1312476889213964288' }
+ const r = {
+   schema_version: 's02_area_missing_columns_observation_v1',
+-  case_id: 'S02-AREA-MISSING-COLUMNS-r005', kind: 'Builder实际观察；非独立验收',
++  case_id: 'S02-AREA-MISSING-COLUMNS-r006', kind: 'Builder实际观察；非独立验收',
+   startedAt: new Date().toISOString(), driverPath, driverSha256Start: startedHash,
+   ids, type: 'area', declaredWriteScope: '专用target正常UI切area/轴配置/paste/显式save；不写源码/DB/Store',
+   api: [], wire: [], directories: [], stages: [], pageErrors: [],
+@@ -85,8 +85,9 @@
+ const select = async id => {
+   const tile = page.locator('#enlarge-inner-shape-' + id)
+   await tile.waitFor({ state: 'visible', timeout: 15000 })
+-  if (id === ids.source200) await tile.click({ position: { x: 8, y: 8 } })
+-  else await tile.locator('..').locator('.de-drag-top').click()
++  const overlay = tile.locator('..').locator('.de-drag-top')
++  if (await overlay.count() === 1 && await overlay.isVisible()) await overlay.click()
++  else await tile.click({ position: { x: 8, y: 8 } })
+   await page.getByRole('combobox', { name: '权限测试桩', exact: true }).selectOption({ label: '允许（测试）' })
+   await page.waitForFunction(() => {
+     const element = document.querySelector('[data-testid="chart-filter-copy-diagnostic"] pre')

@@ -1,0 +1,469 @@
+{
+  "schema_version": "s049_production_vendor_repair_results_v1",
+  "candidate_id": "SP007-S049-production-vendor-repair-r001",
+  "production_candidate_version": "r003",
+  "created_at": "2026-11-17T02:48:47.810233+00:00",
+  "state": "frozen_single_file_candidate_method_controls_pass_pending_matched_sfc_and_independent_validation",
+  "claim_ceiling": "单Rich公共Manager入口候选及实际SFC callback/真实SDK方法层自验，完整SFC/SDK init/浏览器及独立验证待进行",
+  "card": {
+    "id": "SP007-S049-PRODUCTION-VENDOR-REPAIR-r001",
+    "canonical_sha256": "6ecaf9956ccf07a525b4299dcb0573943d0c664d6c1ed81c50c720619a751db3",
+    "card_verified": true,
+    "admission_verified": true,
+    "action": "builder",
+    "target": "repo://dataease/SP-007/S049/production"
+  },
+  "candidate_files_sha256": "9c744b0309418d7a59403f5f925c3b5f1115e8afc6dce91ee0cd331f129b40c8",
+  "production_archive": {
+    "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/production-vendor-repair-output-r001/production-candidate-source-r003.tar.gz",
+    "sha256": "4eceb37f4672c4b026217b937ff67be59d93cb6c479794d6dabb06853e98896d",
+    "source_count": 2334,
+    "fingerprint": "8af3b16a3ec2c2146f53a9f34bc3da847223f0d078c2887016c0495d7c05c728"
+  },
+  "minimal_diff": {
+    "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/production-vendor-repair-output-r001/vendor-repair-r001.diff",
+    "sha256": "923f08e0643f6433ea1345e50112e6ec794532116262bc9a9fe13abac35f1f9b",
+    "lines": 11
+  },
+  "full_goal_diff": {
+    "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/production-vendor-repair-output-r001/candidate-full-r003.diff",
+    "sha256": "d588cd5511de0fcdfd9ccf08b5ca6ff51e58757e6ce03cb56a3bb3e16fa6d290",
+    "lines": 2967
+  },
+  "implementation": {
+    "file": "core/core-frontend/src/custom-component/rich-text/DeRichTextView.vue",
+    "old_expression": "editor.remove()",
+    "new_expression": "editor.editorManager.remove(editor)",
+    "enterVendor": "原rich:sdk callback紧邻实际公共Manager调用，源码未移动",
+    "scope_budget": "同一richCleanup、同rich:sdk、原两轮策略和entered异常unknown处理",
+    "normal_and_absent_registry_completion": "api_returned",
+    "manager_event_exception": "partial_unknown，即使Editor API尚未进入",
+    "actual_id_source": {
+      "tinymce_id": "tinymce-view- + element.id + suffixId + showPosition",
+      "paste_suffix": "wrapper template :suffix-id=node.key",
+      "node_key": "filter-paste-${candidate.id}-${op.id}，pasteSequence为wrapper局部代次",
+      "scope": "有源码身份来源，未推导跨wrapper生命周期永不重用ID"
+    }
+  },
+  "validation": [
+    {
+      "id": "actual_sfc_callback_method_before_after",
+      "ref": "method-before-after-r002.json",
+      "script": "method-controls-r004.mjs",
+      "script_sha256": "05219670ddb552cbd0d4b2477b48f404db06835d8f96f70ffc24f59681e7477a",
+      "layer": "实际DeRichTextView.disposeRich、cleanupEditor/cleanupEditors及editor remove回调，真实Tiny Vue onBeforeUnmount函数、TinyMCE Editor.remove与Manager.get/add/remove/removeEditorFromList方法体，真实cleanup scope。registry/DOM/event/waiter为具名受控seam。完整SFC挂载/SDK init/浏览器未执行。",
+      "before": {
+        "archive": {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/production-repair-output-r001/production-candidate-source-r002.tar.gz",
+          "sha256": "45c73318c43dfcd57afe5e9ff97ba3f1807b8821213510732b896174d4c2d3dc"
+        },
+        "exit_code": 1,
+        "primary_fingerprint": "PARTIAL_TINY_EDITOR_REINVOKED",
+        "actual": 1,
+        "expected": 0,
+        "tmp_removed": true
+      },
+      "after": {
+        "exit_code": 0,
+        "control_count": 14,
+        "report": "method-controls-after-final-r001.json"
+      },
+      "summary": [
+        {
+          "id": "save-prefix-owner-first",
+          "status": "pass",
+          "editor_entries": 1,
+          "framework_top_level_editor_entries": 0,
+          "owned_sdk": {
+            "id": "rich:sdk",
+            "attempts": 1,
+            "callEntered": true,
+            "completion": "partial_unknown",
+            "firstErrorCode": "cleanup_failed"
+          },
+          "old_editor": {
+            "removed": false,
+            "destroyed": false,
+            "controlledNativeUnbound": false
+          },
+          "final_registry": [],
+          "framework_errors": []
+        },
+        {
+          "id": "normal-owner-first",
+          "status": "pass",
+          "editor_entries": 1,
+          "framework_top_level_editor_entries": 0,
+          "owned_sdk": {
+            "id": "rich:sdk",
+            "attempts": 1,
+            "callEntered": true,
+            "completion": "api_returned"
+          },
+          "old_editor": {
+            "removed": true,
+            "destroyed": true,
+            "controlledNativeUnbound": true
+          },
+          "final_registry": [],
+          "framework_errors": []
+        },
+        {
+          "id": "unbind-owner-first",
+          "status": "pass",
+          "editor_entries": 1,
+          "framework_top_level_editor_entries": 0,
+          "owned_sdk": {
+            "id": "rich:sdk",
+            "attempts": 1,
+            "callEntered": true,
+            "completion": "partial_unknown",
+            "firstErrorCode": "cleanup_failed"
+          },
+          "old_editor": {
+            "removed": true,
+            "destroyed": false,
+            "controlledNativeUnbound": false
+          },
+          "final_registry": [],
+          "framework_errors": []
+        },
+        {
+          "id": "unbind-after-effect-owner-first",
+          "status": "pass",
+          "editor_entries": 1,
+          "framework_top_level_editor_entries": 0,
+          "owned_sdk": {
+            "id": "rich:sdk",
+            "attempts": 1,
+            "callEntered": true,
+            "completion": "partial_unknown",
+            "firstErrorCode": "cleanup_failed"
+          },
+          "old_editor": {
+            "removed": true,
+            "destroyed": false,
+            "controlledNativeUnbound": true
+          },
+          "final_registry": [],
+          "framework_errors": []
+        },
+        {
+          "id": "no-registration",
+          "status": "pass",
+          "editor_entries": 0,
+          "framework_top_level_editor_entries": 0,
+          "owned_sdk": {
+            "id": "rich:sdk",
+            "attempts": 1,
+            "callEntered": true,
+            "completion": "api_returned"
+          },
+          "old_editor": {
+            "removed": false,
+            "destroyed": false,
+            "controlledNativeUnbound": false
+          },
+          "final_registry": [],
+          "framework_errors": []
+        },
+        {
+          "id": "remove-editor-event-owner-first",
+          "status": "pass",
+          "editor_entries": 0,
+          "framework_top_level_editor_entries": 0,
+          "owned_sdk": {
+            "id": "rich:sdk",
+            "attempts": 1,
+            "callEntered": true,
+            "completion": "partial_unknown",
+            "firstErrorCode": "cleanup_failed"
+          },
+          "old_editor": {
+            "removed": false,
+            "destroyed": false,
+            "controlledNativeUnbound": false
+          },
+          "final_registry": [],
+          "framework_errors": []
+        },
+        {
+          "id": "normal-owner-unmount-first",
+          "status": "pass",
+          "editor_entries": 1,
+          "framework_top_level_editor_entries": 0,
+          "owned_sdk": {
+            "id": "rich:sdk",
+            "attempts": 1,
+            "callEntered": true,
+            "completion": "api_returned"
+          },
+          "old_editor": {
+            "removed": true,
+            "destroyed": true,
+            "controlledNativeUnbound": true
+          },
+          "final_registry": [],
+          "framework_errors": []
+        },
+        {
+          "id": "save-prefix-owner-unmount-first",
+          "status": "pass",
+          "editor_entries": 1,
+          "framework_top_level_editor_entries": 0,
+          "owned_sdk": {
+            "id": "rich:sdk",
+            "attempts": 1,
+            "callEntered": true,
+            "completion": "partial_unknown",
+            "firstErrorCode": "cleanup_failed"
+          },
+          "old_editor": {
+            "removed": false,
+            "destroyed": false,
+            "controlledNativeUnbound": false
+          },
+          "final_registry": [],
+          "framework_errors": []
+        },
+        {
+          "id": "normal-framework-first",
+          "status": "pass",
+          "editor_entries": 1,
+          "framework_top_level_editor_entries": 1,
+          "owned_sdk": null,
+          "old_editor": {
+            "removed": true,
+            "destroyed": true,
+            "controlledNativeUnbound": true
+          },
+          "final_registry": [],
+          "framework_errors": []
+        },
+        {
+          "id": "save-prefix-framework-first",
+          "status": "pass",
+          "editor_entries": 1,
+          "framework_top_level_editor_entries": 1,
+          "owned_sdk": {
+            "id": "rich:sdk",
+            "attempts": 1,
+            "callEntered": true,
+            "completion": "api_returned"
+          },
+          "old_editor": {
+            "removed": false,
+            "destroyed": false,
+            "controlledNativeUnbound": false
+          },
+          "final_registry": [],
+          "framework_errors": [
+            {
+              "sameFault": true,
+              "message": "CONTROLLED_save"
+            }
+          ]
+        },
+        {
+          "id": "unbind-framework-first",
+          "status": "pass",
+          "editor_entries": 1,
+          "framework_top_level_editor_entries": 1,
+          "owned_sdk": {
+            "id": "rich:sdk",
+            "attempts": 1,
+            "callEntered": true,
+            "completion": "api_returned"
+          },
+          "old_editor": {
+            "removed": true,
+            "destroyed": false,
+            "controlledNativeUnbound": false
+          },
+          "final_registry": [],
+          "framework_errors": [
+            {
+              "sameFault": true,
+              "message": "CONTROLLED_unbind"
+            }
+          ]
+        },
+        {
+          "id": "same-id-successor-during-normal-event",
+          "status": "pass",
+          "editor_entries": 3,
+          "framework_top_level_editor_entries": 1,
+          "owned_sdk": {
+            "id": "rich:sdk",
+            "attempts": 1,
+            "callEntered": true,
+            "completion": "api_returned"
+          },
+          "old_editor": {
+            "removed": true,
+            "destroyed": true,
+            "controlledNativeUnbound": true
+          },
+          "final_registry": [
+            {
+              "id": "controlled-editor",
+              "role": "successor"
+            }
+          ],
+          "framework_errors": []
+        },
+        {
+          "id": "same-id-successor-during-save-failure-event",
+          "status": "pass",
+          "editor_entries": 3,
+          "framework_top_level_editor_entries": 1,
+          "owned_sdk": {
+            "id": "rich:sdk",
+            "attempts": 1,
+            "callEntered": true,
+            "completion": "partial_unknown",
+            "firstErrorCode": "cleanup_failed"
+          },
+          "old_editor": {
+            "removed": true,
+            "destroyed": true,
+            "controlledNativeUnbound": true
+          },
+          "final_registry": [
+            {
+              "id": "controlled-editor",
+              "role": "successor"
+            }
+          ],
+          "framework_errors": []
+        },
+        {
+          "id": "same-id-successor-after-save-failure",
+          "status": "pass",
+          "editor_entries": 3,
+          "framework_top_level_editor_entries": 1,
+          "owned_sdk": {
+            "id": "rich:sdk",
+            "attempts": 1,
+            "callEntered": true,
+            "completion": "partial_unknown",
+            "firstErrorCode": "cleanup_failed"
+          },
+          "old_editor": {
+            "removed": true,
+            "destroyed": true,
+            "controlledNativeUnbound": true
+          },
+          "final_registry": [
+            {
+              "id": "controlled-editor",
+              "role": "successor"
+            }
+          ],
+          "framework_errors": []
+        }
+      ],
+      "sources": [
+        {
+          "name": "view",
+          "path": "/Users/xiaomei/Documents/projects/dataease/core/core-frontend/src/custom-component/rich-text/DeRichTextView.vue",
+          "sha256": "fd96275e199ad1090fd7bb99b6aac3489bfc6eed7cc3f64d45660df4288a5700"
+        },
+        {
+          "name": "cleanup",
+          "path": "/Users/xiaomei/Documents/projects/dataease/core/core-frontend/src/custom-component/filter-copy/mvp-filter-paste-cleanup.ts",
+          "sha256": "cbe8bcdb33128c921987e618e9b1461bec40469ad25ab84ec257e04fb7292f0c"
+        },
+        {
+          "name": "vendor",
+          "path": "/Users/xiaomei/Documents/projects/dataease/core/core-frontend/node_modules/tinymce/tinymce.js",
+          "sha256": "3b1db86434c03194e4c6fe051e14af0311fe38db1659f01f0141d77fc881b2f3"
+        },
+        {
+          "name": "vue",
+          "path": "/Users/xiaomei/Documents/projects/dataease/core/core-frontend/node_modules/@tinymce/tinymce-vue/lib/es2015/main/ts/components/Editor.js",
+          "sha256": "e181756cb995886b543176272632f665227ad669b5e93477345206de195459d9"
+        }
+      ],
+      "extracted_methods_sha256": {
+        "disposeRich": "d50dd50846271352dbfec6ac57f29846e4ee5ced8b904ef8d57f8b1833dc8b13",
+        "sdkCallback": "0d7bda56fe221ce646c0fb4561cd82cb00bcdc983f83183ee60c69e91ee1bb1f",
+        "editorRemove": "b1fdd89e3c4096625f79716c6aec8282184db62a43fed6c47d4c30928dbbfa39",
+        "managerGet": "93c6e570fa45129d60e8b12af17372cb9590d09f157936b9c43a06e078fe39db",
+        "managerAdd": "55aefb8424df23e4a82812d6b0070c6219f7f11cce67d70ce36afb69751c58a9",
+        "managerRemove": "d40d972b8bab01ef4d033d1b03d26c7bbf8b833276e527bbfca076c0918e0a9e",
+        "removeEditorFromList": "92d22d8faa041aa802927ecf03ac144075400cb8186a13244cb9b32d5b085220",
+        "vueUnmount": "9db2c212d16bfeeb545e3f540f718ee13a494684b31f3b74cfa3ca435a0d0dd3"
+      },
+      "source_drift": []
+    },
+    {
+      "id": "syntax_r001",
+      "layer": "22完整候选修改路径的SFC compileScript与esbuild TS语法",
+      "argv": [
+        "node",
+        "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/production-output-r001/verify-syntax-r001.mjs"
+      ],
+      "exit_code": 0,
+      "report": "syntax-r001.json"
+    },
+    {
+      "id": "rich_targeted_lint",
+      "layer": "单Rich生产文件定向ESLint",
+      "exit_code": 0,
+      "errors": 0,
+      "warnings": 0,
+      "command": "eslint-r001-command.json",
+      "report": "eslint-r001.json"
+    },
+    {
+      "id": "actual_sdk_callback_strict_type",
+      "layer": "从实际SFC抽取rich:sdk callback，使用真实RichEditor与CleanupScope类型、strict/noEmit",
+      "exit_code": 0,
+      "command": "sdk-callback-types-r001-command.json",
+      "claim_ceiling": "实际抽取SFC rich:sdk回调在真实RichEditor/ CleanupScope类型下通过，完整SFC语义类型未检查"
+    }
+  ],
+  "identity_and_unknown_boundaries": {
+    "normal_owner_first": "Manager先去登记和事件，再Editor API一次，后续Tiny Vue callback进入旧Editor为0，scope api_returned",
+    "no_registration": "Editor API0、scope api_returned",
+    "save_and_unbind_faults": "owner-first scope attempt1/partial_unknown，原Error identity保留，第一方继续",
+    "framework_first": "正常路径实际SFC remove事件先清本地richEditor，之后本scope可能没有rich:sdk项。框架先失败时owner公共Manager正常返回仍仅api_returned，框架原错误分列",
+    "same_id_successor": "三组受控时点均保留新对象登记、active/focused且新remove0。旧Editor总入口3，含depth2与独立framework入口，scope原partial_unknown保持；这些全API次数与对象身份事实逐条保留",
+    "controlled_after_unbind": "额外一组实际Editor.remove方法跨越具名native-unbind受控副作用后抛错，scope partial_unknown。该seam未执行完整SDK native解绑实现"
+  },
+  "selfcheck_script_correction": {
+    "first_attempt": "method-controls-r001执行时抽取cleanupEditor仍含TS可选参数注解，new Function产生SyntaxError/exit1",
+    "retained": "method-controls-current-r001.stderr.log",
+    "correction": "控制脚本对抽取SFC函数组合进行TypeScript转译，生产代码仍只有同一行替换",
+    "final_reports": [
+      "method-controls-current-r002.json",
+      "method-controls-current-r003.json",
+      "method-controls-after-final-r001.json"
+    ]
+  },
+  "remaining": [
+    "匹配更新observer的真实SFC/资源U02及reentrancy执行",
+    "完整733同身份GREEN与原回归",
+    "vendor完整内部资源持有图及完整Tiny Vue/浏览器",
+    "整SFC语义类型及最终DEV源约束source/diff/接线",
+    "独立Validation及S053原责任"
+  ],
+  "scope": {
+    "CR": 24,
+    "QAC": 11,
+    "sessions": 7,
+    "cases": 89,
+    "traces": 733,
+    "slots": 147,
+    "fixtures": 51,
+    "no_new_closure": true,
+    "original_closed_collection": "10/24 CR和QAC02沿原独立证据"
+  },
+  "preservation": {
+    "other_production_sources_unchanged": 2333,
+    "old_r001_r002_artifacts": "baseline-bindings记录逐SHA复验，旧原件未写",
+    "tests_runner_oracle_writes": false,
+    "git_write_operations": false
+  }
+}

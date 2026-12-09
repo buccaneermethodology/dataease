@@ -1,0 +1,76 @@
+{
+  "schema_version": "s049_od2_independent_findings_v1",
+  "verdict": "partial",
+  "production_entry_readiness": "not_ready_for_full_scope",
+  "blocking": [
+    {
+      "id": "S049-OD2-F01",
+      "priority": "P1",
+      "title": "可修改生产源码的字节/字面布局被映射为业务接线与顺序谓词",
+      "affected_trace_count": 6,
+      "affected_trace_ids": [
+        "S049-CAPABILITY-QUERY-ADAPTER/metadata-mismatch",
+        "S049-CAPABILITY-DEV-PERMISSION/production",
+        "S049-CAPABILITY-DEV-PERMISSION/dev-flag-false",
+        "S049-CAPABILITY-DEV-PERMISSION/unknown",
+        "S049-CAPABILITY-DEV-PERMISSION/deny",
+        "S049-CAPABILITY-DEV-PERMISSION/all-allow"
+      ],
+      "source_locations": [
+        "wrapper-traces.mjs:2230-2254",
+        "wrapper-traces.mjs:2325-2338",
+        "observation-evidence.mjs:384"
+      ],
+      "actual_counterexamples": [
+        {
+          "control": "source-comment-control-r001.json",
+          "mutation": "仅在useChartFilterCopyMvp.ts末尾追加注释",
+          "before": "all-allow pass，dispatch=1",
+          "after": "dispatch仍1，capability_boundary_sources_preserved和deferred_modules_wired变fail",
+          "meaning": "两个旧SHA保持不能作为未接延期模块的充分业务见证，更不能把允许修改路径冻结为不可变前置。"
+        },
+        {
+          "control": "source-layout-control-r001.json",
+          "mutation": "response.id !== wireRequest.id表达式只增加一个空格",
+          "before": "metadata-mismatch pass，paste_response_invalid",
+          "after": "同paste_response_invalid结果，只有response_identity_before_metadata_check变fail",
+          "meaning": "原语义和顺序保持，只是字面查找失败，属于测试映射/执行版本定位问题，不能记为真实业务顺序违例。"
+        }
+      ],
+      "minimum_repair": "哈希和定位锚点仅记录来源及映射有效性。deferred_modules_wired按原非扩范围约束绑定实际source/diff/接线审查，所选运行的模块/调用/能力分派和请求数按其层级贡献，不造新API或框架、不填固定false。身份先于metadata读取应使用既有请求/metadata getter或副作用边界观察顺序。缺定位时报告映射未观察并重新绑定，不新增生产格式/注释/旧SHA不变条件。原expected/ID/范围保持。",
+      "role_analysis": {
+        "deferred_modules_wired": "原Goal主要是不得自动接入延期模块的变更范围约束。所选运行分支的调用/能力分派及permission请求仅贡献相应有界事实。scope约束应由实际source/diff/接线审查绑定，并保留其它入口未验责任。",
+        "response_identity_before_metadata_check": "是原请求链中的适用运行顺序义务，版本锚点只负责定位观察面。"
+      }
+    }
+  ],
+  "original_od_dispositions": [
+    {
+      "id": "S049-OD-F01",
+      "status": "resolved_by_independent_delta",
+      "meaning": "timer before原始值已capture，独立真实同identity clear拒绝。无timer的family不冒称运行停止负控。"
+    },
+    {
+      "id": "S049-OD-F02",
+      "status": "resolved_by_independent_delta",
+      "meaning": "合成有界见证可达、预算/调度违例拒绝、缺证unknown，1坏+23好仍fail。真实预算/终态/调度联合事实尚缺，保留未来结构待验。"
+    },
+    {
+      "id": "S049-OD-F03",
+      "status": "partially_resolved",
+      "meaning": "14alias、wrapper delegate/item分层及shared matrix接线修正有效。新增源码形式映射错误见本轮F01，未来复合义务透明保留。"
+    }
+  ],
+  "non_blocking": [
+    {
+      "id": "S049-OD2-N01",
+      "title": "rich-compare oracle采用真实before",
+      "meaning": "fixture未给值，真实before canonical与wire均all。捕获发生于run前，preserved原expected未改。"
+    },
+    {
+      "id": "S049-OD2-N02",
+      "title": "evolution9为固定S048子轨迹中的九个拒绝试验",
+      "meaning": "待正式完整run逐项读回，不将其当九个独立业务case，不取最后九行。"
+    }
+  ]
+}

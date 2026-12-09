@@ -1,0 +1,563 @@
+# Repo evidence: core/core-frontend/tests/quality/s048-lifecycle-save/check.mjs
+import assert from 'node:assert/strict'
+import { readFile, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+import { createHash } from 'node:crypto'
+import {
+  createHarness,
+  clone,
+  deferred,
+  drain,
+  frontend,
+  root,
+  extractSfcFunction
+} from './harness.mjs'
+const casesPath = path.join(
+  root,
+  'Dashboard/Artifacts/Stage-Plan-SP-007/execution/s048/cases-r002.json'
+)
+const casesBytes = await readFile(casesPath)
+assert.equal(
+  createHash('sha256').update(casesBytes).digest('hex'),
+  '930e7362dfd5c56378a5dc27102baabec37d964dc402ff658b4435337ed3341d',
+  'FROZEN_CASE_DRIFT'
+)
+const cases = JSON.parse(casesBytes).cases
+const fixtures = JSON.parse(
+  await readFile(new URL('./fixtures-r001.json', import.meta.url), 'utf8')
+)
+assert.equal(
+  createHash('sha256')
+    .update(await readFile(path.join(root, fixtures.source)))
+    .digest('hex'),
+  fixtures.source_sha256
+)
+assert.equal(
+  fixtures.source_sha256,
+  '03613abf4395405162baa736a7592dcaa1bc5be706b7b56960cd96860d93e371'
+)
+assert.deepEqual(
+  fixtures.query,
+  JSON.parse(await readFile(path.join(root, fixtures.source), 'utf8')).cases[0].input,
+  'S048_FIXTURE_LINEAGE_DRIFT'
+)
+const tests = new Map()
+const frozenIds = cases.map(c => c.id)
+assert.equal(new Set(frozenIds).size, 39, 'FROZEN_CASE_DUPLICATE')
+const registerCase = (registry, id, fn) => {
+  assert.ok(frozenIds.includes(id), 'UNKNOWN_CASE_ID:' + id)
+  assert.ok(!registry.has(id), 'DUPLICATE_CASE_ID:' + id)
+  registry.set(id, fn)
+}
+const test = (id, fn) => registerCase(tests, 'S048-' + id, fn)
+const validateCaseRegistry = registry =>
+  assert.deepEqual([...registry.keys()], frozenIds, 'CASE_IDENTITY_OR_ORDER_MISMATCH')
+const saveRequests = ctx =>
+  ctx.port.requests.filter(x => /\/(saveCanvas|updateCanvas)$/.test(x.url))
+const state = ctx => ctx.dv.querySingleSelectLifecycleState()
+const start = (ctx, cb = () => {}, params = null) =>
+  ctx.api.canvasSaveWithCompletion
+    ? ctx.api.canvasSaveWithCompletion(params, cb)
+    : { publicCompletion: ctx.api.canvasSaveWithParams(params, cb), terminal: null }
+const finish = async execution => {
+  let value, error
+  try {
+    value = await execution.publicCompletion
+  } catch (e) {
+    error = e
+  }
+  const terminal = execution.terminal ? await execution.terminal : null
+  return { value, error, terminal }
+}
+const prepareHistory = ctx => {
+  ctx.snapshot.recordSnapshot('one')
+  ctx.dv.componentData[0].style.width = 580
+  ctx.snapshot.recordSnapshot('two')
+}
+const edit = (ctx, kind) => {
+  if (kind === 'CONFIRM') {
+    ctx.confirm()
+  } else if (kind === 'STYLE-EDIT') {
+    ctx.dv.componentData[0].style.width = 777
+    ctx.dv.markQuerySingleSelectDocumentEdited()
+  } else {
+    ctx.snapshot.snapshotDisableTime = 0
+    ctx.snapshot[kind.toLowerCase()]()
+  }
+}
+const captured = ctx =>
+  ctx.dv.captureQuerySingleSelectSave({
+    componentData: clone(ctx.dv.componentData),
+    canvasStyleData: clone(ctx.dv.canvasStyleData),
+    canvasViewInfo: clone(ctx.dv.canvasViewInfo),
+    appData: null,
+    queryDesignOverlay: null,
+    dvInfo: clone(ctx.dv.dvInfo),
+    checkVersion: null,
+    contentId: 'captured-content'
+  })
+const makeUpdate = async ctx => {
+  const e = start(ctx)
+  await finish(e)
+  assert.equal(ctx.dv.dvInfo.id, 'server-id')
+  ctx.dv.markQuerySingleSelectDocumentEdited()
+  ctx.snapshot.styleChangeTimes = 4
+}
+test('PINIA-UNDO', async ctx => {
+  prepareHistory(ctx)
+  const n = ctx.snapshot.snapshotData.length
+  ctx.snapshot.undo()
+  assert.equal(state(ctx).phase, 'open')
+  assert.equal(ctx.dv.componentData[0].style.width, 550)
+  assert.equal(ctx.dv.readQuerySingleSelectDesign(ctx.dv.componentData[0]).ok, true)
+  assert.equal(ctx.dv.querySingleSelectAllows(ctx.dv.componentData[0]), true)
+  ctx.snapshot.redo()
+  assert.equal(state(ctx).phase, 'open')
+  assert.equal(ctx.dv.componentData[0].style.width, 580)
+  assert.equal(ctx.snapshot.snapshotData.length, n)
+})
+test('HISTORY-PUBLISHED-ROOT', async ctx => {
+  ctx.snapshot.recordSnapshot('one')
+  const p = ctx.dv.prepareQuerySingleSelectHistory(
+    ctx.api.toRaw(ctx.snapshot.snapshotData[0]),
+    ctx.dv.dvInfo
+  )
+  assert.equal(p.ok, true)
+  let events
+  ctx.dv.commitQuerySingleSelectHistory(p, {
+    moveIndex() {},
+    publishSnapshot: v => {
+      events = ctx.snapshot.snapshotPublish(v, true)
+    },
+    publishSelection() {},
+    publishEvents: () => events?.()
+  })
+  assert.equal(ctx.api.toRaw(ctx.dv.curComponent), ctx.api.toRaw(ctx.dv.componentData[0]))
+  assert.equal(ctx.dv.querySingleSelectAllows(ctx.dv.componentData[0]), true)
+  assert.equal(ctx.dv.readQuerySingleSelectDesign(ctx.dv.componentData[0]).ok, true)
+})
+test('MANIFEST-OWNERSHIP', async ctx => {
+  ctx.snapshot.recordSnapshot('one')
+  const before = state(ctx).revision
+  ctx.snapshot.undo()
+  ctx.snapshot.redo()
+  assert.equal(state(ctx).revision, before)
+  const raw = {
+    componentData: clone(ctx.dv.componentData),
+    dvInfo: { id: 'fake', contentId: 'fake' },
+    canvasStyleData: { width: 9 }
+  }
+  assert.equal(ctx.dv.recordQuerySingleSelectManifest(raw, false), false)
+  const p = ctx.dv.prepareQuerySingleSelectHistory(clone(raw), ctx.dv.dvInfo)
+  assert.equal(p.reason, 'MANIFEST_UNAVAILABLE')
+  assert.equal(p.fallback.dvInfo.id, null)
+  assert.equal(p.fallback.dvInfo.contentId, 'old-content')
+})
+for (const kind of ['DATE', 'MULTIPLE', 'MULTI-CONDITION', 'MANAGED-POSITIVE', 'MANAGED-REJECT'])
+  test('CONFIRM-' + kind, async ctx => {
+    const q = clone(fixtures.query.propValue)
+    if (kind === 'DATE') {
+      q[0].displayType = '1'
+      q[0].field.deType = 1
+      q[0].defaultValueCheck = false
+    }
+    if (kind === 'MULTIPLE') {
+      q[0].multiple = true
+      q[0].defaultValueCheck = false
+      q[0].defaultMapValue = []
+    }
+    if (kind === 'MULTI-CONDITION') {
+      q.push({ ...clone(q[0]), id: 'query-condition-2' })
+    }
+    if (kind === 'MANAGED-REJECT') q[0].unknownCandidateField = 'reject'
+    const mounted = ctx.mount(q)
+    const before = clone(ctx.dv.componentData),
+      cache = ctx.snapshot.snapshotCacheTimes
+    mounted.click()
+    await drain(ctx.api)
+    if (kind === 'MANAGED-REJECT') {
+      assert.equal(mounted.state.dialogVisible, true)
+      assert.deepEqual(clone(ctx.dv.componentData), before)
+      assert.equal(ctx.port.events.length, 0)
+      assert.ok(ctx.port.messages.length > 0)
+      mounted.click()
+      await drain(ctx.api)
+      assert.deepEqual(clone(ctx.dv.componentData), before)
+      assert.equal(ctx.port.events.length, 0)
+    } else {
+      assert.equal(mounted.state.dialogVisible, false)
+      assert.equal(ctx.snapshot.snapshotCacheTimes, cache + 1)
+      assert.deepEqual(ctx.port.events, ['reRenderAll', 'queryData'])
+      if (kind === 'DATE') assert.equal(ctx.dv.componentData[0].propValue[0].displayType, '1')
+      if (kind === 'MULTIPLE') assert.equal(ctx.dv.componentData[0].propValue[0].multiple, true)
+      if (kind === 'MULTI-CONDITION') assert.equal(ctx.dv.componentData[0].propValue.length, 2)
+      if (kind === 'MANAGED-POSITIVE') {
+        assert.equal(state(ctx).phase, 'open')
+        assert.equal(ctx.dv.readQuerySingleSelectDesign(ctx.dv.componentData[0]).ok, true)
+      }
+    }
+    mounted.unmount()
+  })
+for (const kind of ['CONFIRM', 'UNDO', 'REDO'])
+  test('PRECHECK-' + kind, async ctx => {
+    prepareHistory(ctx)
+    if (kind === 'REDO') ctx.snapshot.undo()
+    ctx.dv.appData = { datasetFolderPid: 'folder', datasetFolderName: 'datasets' }
+    const gate = deferred()
+    const original = ctx.port.request
+    ctx.port.request = o => (o.url.endsWith('/appCanvasNameCheck') ? gate.promise : original(o))
+    let callbacks = 0
+    const e = start(ctx, () => callbacks++)
+    edit(ctx, kind)
+    const rootBefore = clone(ctx.dv.componentData)
+    gate.resolve({ data: 'success' })
+    await finish(e)
+    assert.equal(saveRequests(ctx).length, 1)
+    assert.notDeepEqual(JSON.parse(saveRequests(ctx)[0].data.componentData), [])
+    assert.deepEqual(state(ctx).pending, [])
+    assert.equal(callbacks, 0)
+    assert.equal(state(ctx).dirty, true)
+    assert.deepEqual(clone(ctx.dv.componentData), rootBefore)
+    assert.equal(ctx.dv.dvInfo.id, 'server-id')
+    assert.equal(state(ctx).targetId, 'server-id')
+  })
+test('CREATE-SCALAR', async ctx => {
+  let callbacks = 0
+  const e = start(ctx, () => callbacks++)
+  const r = await finish(e)
+  assert.equal(callbacks, 1)
+  assert.equal(ctx.dv.dvInfo.id, 'server-id')
+  assert.equal(state(ctx).targetId, 'server-id')
+  assert.deepEqual(state(ctx).pending, [])
+  assert.deepEqual(state(ctx).outcomeUnknown, [])
+  assert.equal(state(ctx).dirty, false)
+  assert.notEqual(ctx.dv.dvInfo.contentId, 'old-content')
+  ctx.dv.markQuerySingleSelectDocumentEdited()
+  await finish(start(ctx))
+  assert.equal(saveRequests(ctx)[1].url, '/dataVisualization/updateCanvas')
+  assert.equal(state(ctx).dirty, false)
+  if (e.terminal) assert.equal(r.terminal.application, 'clean')
+})
+for (const kind of ['CONFIRM', 'UNDO', 'STYLE-EDIT'])
+  test('INFLIGHT-CREATE-' + kind, async ctx => {
+    prepareHistory(ctx)
+    const gate = deferred()
+    ctx.port.request = o => {
+      ctx.port.requests.push(clone(o))
+      return gate.promise
+    }
+    let callbacks = 0
+    const e = start(ctx, () => callbacks++)
+    await drain(ctx.api)
+    assert.equal(saveRequests(ctx).length, 1)
+    edit(ctx, kind)
+    const current = clone(ctx.dv.componentData)
+    gate.resolve({ data: 'server-id' })
+    await finish(e)
+    assert.equal(ctx.dv.dvInfo.id, 'server-id')
+    assert.equal(state(ctx).targetId, 'server-id')
+    assert.equal(ctx.dv.dvInfo.contentId, 'old-content')
+    assert.equal(callbacks, 0)
+    assert.equal(state(ctx).dirty, true)
+    assert.deepEqual(clone(ctx.dv.componentData), current)
+    ctx.port.request = async o => {
+      ctx.port.requests.push(clone(o))
+      return { data: { status: 2 } }
+    }
+    await finish(start(ctx))
+    assert.equal(saveRequests(ctx)[1].url, '/dataVisualization/updateCanvas')
+  })
+for (const mode of ['CREATE', 'UPDATE']) {
+  test('UNSENT-' + mode, async ctx => {
+    if (mode === 'UPDATE') await makeUpdate(ctx)
+    ctx.dv.appData = { datasetFolderPid: 'x', datasetFolderName: 'x' }
+    let callbacks = 0
+    const before = saveRequests(ctx).length
+    ctx.port.request = async () => ({ data: 'repeat' })
+    await finish(start(ctx, () => callbacks++))
+    assert.equal(saveRequests(ctx).length, before)
+    assert.deepEqual(state(ctx).pending, [])
+    assert.deepEqual(state(ctx).outcomeUnknown, [])
+    assert.equal(state(ctx).dirty, true)
+    assert.equal(callbacks, 0)
+  })
+  test('UNKNOWN-' + mode, async ctx => {
+    if (mode === 'UPDATE') await makeUpdate(ctx)
+    ctx.port.request = async o => {
+      ctx.port.requests.push(clone(o))
+      if (o.url.endsWith('nameCheck')) return { data: 'success' }
+      throw Error('controlled transport failure')
+    }
+    let callbacks = 0
+    await finish(start(ctx, () => callbacks++))
+    assert.deepEqual(state(ctx).pending, [])
+    assert.equal(state(ctx).outcomeUnknown.length, 1)
+    assert.equal(state(ctx).dirty, true)
+    assert.equal(callbacks, 0)
+    if (mode === 'CREATE') {
+      const before = saveRequests(ctx).length
+      await finish(start(ctx))
+      assert.equal(saveRequests(ctx).length, before)
+    }
+  })
+  test('DEFINITE-FAILURE-' + mode, async ctx => {
+    if (mode === 'UPDATE') await makeUpdate(ctx)
+    const p = captured(ctx)
+    assert.equal(p.ok, true)
+    assert.equal(ctx.dv.markQuerySingleSelectSaveSent(p.token), true)
+    assert.equal(
+      ctx.dv.settleQuerySingleSelectSave(p.token, { status: 'definitely_not_written' }).ok,
+      true
+    )
+    assert.deepEqual(state(ctx).pending, [])
+    assert.deepEqual(state(ctx).outcomeUnknown, [])
+    assert.equal(state(ctx).dirty, true)
+    await finish(start(ctx))
+    assert.equal(state(ctx).dirty, false)
+  })
+}
+test('CREATE-MISSING-ID', async ctx => {
+  ctx.port.request = async o => {
+    ctx.port.requests.push(clone(o))
+    return { data: { id: 'malformed' } }
+  }
+  let callbacks = 0
+  await finish(start(ctx, () => callbacks++))
+  assert.equal(ctx.dv.dvInfo.id, null)
+  assert.equal(state(ctx).targetId, null)
+  assert.equal(state(ctx).outcomeUnknown.length, 1)
+  assert.equal(callbacks, 0)
+  assert.ok(ctx.port.messages.length > 0)
+})
+// Identity trajectories use a known update seed to isolate ABA from the independent create-ID defect.
+const seedUpdate = ctx => {
+  const p = captured(ctx)
+  assert.equal(p.ok, true)
+  ctx.dv.settleQuerySingleSelectSave(
+    p.token,
+    { status: 'success', resourceId: 'seed-id' },
+    p.capture.intentDigest
+  )
+  ctx.dv.updateCurDvInfo({ ...clone(ctx.dv.dvInfo), id: 'seed-id', optType: null })
+  ctx.dv.markQuerySingleSelectDocumentEdited()
+}
+for (const axis of ['TARGET', 'OPTTYPE', 'IDENTITY', 'UNMOUNT'])
+  for (const timing of ['PRECHECK', 'INFLIGHT'])
+    test(timing + '-' + axis, async ctx => {
+      seedUpdate(ctx)
+      const gate = deferred()
+      let callbacks = 0
+      const original = ctx.port.request
+      ctx.dv.appData =
+        timing === 'PRECHECK' ? { datasetFolderPid: 'folder', datasetFolderName: 'datasets' } : null
+      ctx.port.request = o => {
+        if (
+          (timing === 'PRECHECK' && o.url.endsWith('/appCanvasNameCheck')) ||
+          (timing === 'INFLIGHT' && o.url.endsWith('/updateCanvas'))
+        ) {
+          ctx.port.requests.push(clone(o))
+          return gate.promise
+        }
+        return original(o)
+      }
+      const e = start(ctx, () => callbacks++)
+      await drain(ctx.api)
+      const oldInfo = clone(ctx.dv.dvInfo),
+        oldRoot = clone(ctx.dv.componentData),
+        content = ctx.dv.dvInfo.contentId
+      if (axis === 'TARGET') {
+        ctx.dv.dvInfo.id = 'foreign-id'
+        ctx.dv.dvInfo.id = oldInfo.id
+      }
+      if (axis === 'OPTTYPE') {
+        ctx.dv.dvInfo.optType = 'copy'
+        ctx.dv.dvInfo.optType = oldInfo.optType
+      }
+      if (axis === 'IDENTITY') {
+        ctx.user.setUid('user-b')
+        ctx.user.setUid('user-a')
+        ctx.user.setOid('org-b')
+        ctx.user.setOid('org-a')
+      }
+      if (axis === 'UNMOUNT') ctx.dv.invalidateQuerySingleSelectSession()
+      gate.resolve({ data: timing === 'PRECHECK' ? 'success' : { status: 2 } })
+      await finish(e)
+      assert.equal(callbacks, 0)
+      assert.deepEqual(state(ctx).pending, [])
+      assert.deepEqual(clone(ctx.dv.componentData), oldRoot)
+      assert.equal(ctx.dv.dvInfo.contentId, content)
+      if (timing === 'PRECHECK') assert.equal(saveRequests(ctx).length, 0)
+      if (timing === 'INFLIGHT' && axis !== 'UNMOUNT')
+        assert.ok(state(ctx).archivedAckSeqs.length > 0)
+    })
+test('UPDATE-OVERLAP-ORDERS', async ctx => {
+  await makeUpdate(ctx)
+  const gates = [deferred(), deferred()]
+  let n = 0,
+    callbacks = 0
+  ctx.port.request = o => {
+    ctx.port.requests.push(clone(o))
+    return o.url.endsWith('/updateCanvas')
+      ? gates[n++].promise
+      : Promise.resolve({ data: 'success' })
+  }
+  const a = start(ctx, () => callbacks++),
+    b = start(ctx, () => callbacks++)
+  await drain(ctx.api)
+  assert.equal(n, 2)
+  gates[1].resolve({ data: { status: 2 } })
+  await finish(b)
+  gates[0].resolve({ data: { status: 2 } })
+  await finish(a)
+  assert.equal(callbacks, 0)
+  assert.equal(state(ctx).dirty, true)
+  assert.equal(state(ctx).saveOrderUncertain, true)
+  assert.deepEqual(state(ctx).pending, [])
+  ctx.port.request = async () => ({ data: { status: 2 } })
+  await finish(start(ctx, () => callbacks++))
+  assert.equal(callbacks, 1)
+  assert.equal(state(ctx).dirty, false)
+})
+test('UNKNOWN-LATE-ACK', async ctx => {
+  const p = captured(ctx)
+  ctx.dv.markQuerySingleSelectSaveSent(p.token)
+  ctx.dv.settleQuerySingleSelectSave(p.token, { status: 'unknown' })
+  const before = state(ctx).outcomeUnknown
+  const r = ctx.dv.settleQuerySingleSelectSave(p.token, {
+    status: 'success',
+    resourceId: 'late-id'
+  })
+  assert.equal(r.ok, false)
+  assert.deepEqual(state(ctx).outcomeUnknown, before)
+  assert.equal(ctx.dv.dvInfo.id, null)
+  assert.equal(state(ctx).blocksCreate, true)
+})
+test('TOKEN-REPLAY', async ctx => {
+  const p = captured(ctx)
+  ctx.dv.markQuerySingleSelectSaveSent(p.token)
+  assert.equal(
+    ctx.dv.settleQuerySingleSelectSave(
+      { ...p.token, intentDigest: 'forged' },
+      { status: 'success', resourceId: 'bad' }
+    ).ok,
+    false
+  )
+  assert.deepEqual(state(ctx).pending, [p.token.seq])
+  assert.equal(
+    ctx.dv.settleQuerySingleSelectSave(
+      p.token,
+      { status: 'success', resourceId: 'good' },
+      p.capture.intentDigest
+    ).ok,
+    true
+  )
+  const before = clone(state(ctx))
+  assert.equal(
+    ctx.dv.settleQuerySingleSelectSave(p.token, { status: 'success', resourceId: 'bad' }).ok,
+    false
+  )
+  assert.deepEqual(clone(state(ctx)), before)
+})
+test('UNKNOWN-SCOPE', async ctx => {
+  ctx.api.ensureCanvasSaveActivation?.(ctx.dv, ctx.user)
+  const p = captured(ctx)
+  ctx.dv.markQuerySingleSelectSaveSent(p.token)
+  ctx.dv.settleQuerySingleSelectSave(p.token, { status: 'unknown' })
+  const unknown = state(ctx).outcomeUnknown
+  ctx.dv.createInit('dashboard', null, 'folder', null, 'Probe')
+  assert.equal(state(ctx).blocksCreate, true)
+  ctx.user.clear()
+  assert.deepEqual(state(ctx).outcomeUnknown, unknown)
+  assert.equal(state(ctx).blocksCreate, true)
+  ctx.user.setUid('another-user')
+  assert.equal(state(ctx).blocksCreate, false)
+  ctx.user.setUid('user-a')
+  assert.equal(state(ctx).blocksCreate, true)
+})
+test('LOCAL-THROW', async ctx => {
+  let callbacks = 0
+  const e = start(ctx, () => {
+    callbacks++
+    throw Error('controlled local failure')
+  })
+  const r = await finish(e)
+  assert.ok(r.error)
+  assert.equal(callbacks, 1)
+  assert.deepEqual(state(ctx).pending, [])
+  assert.deepEqual(state(ctx).outcomeUnknown, [])
+  assert.equal(state(ctx).targetId, 'server-id')
+  assert.ok(ctx.port.messages.length > 0)
+  if (e.terminal) {
+    assert.equal(r.terminal.remote, 'success')
+    assert.equal(r.terminal.local, 'error')
+  }
+})
+test('SAVE-COMPATIBILITY', async ctx => {
+  const gate = deferred(),
+    callbackGate = deferred()
+  const original = ctx.port.request
+  ctx.port.request = o => (o.url.endsWith('/saveCanvas') ? gate.promise : original(o))
+  let callbackStarted = 0,
+    publicDone = false,
+    terminalDone = false
+  const e = start(ctx, () => {
+    callbackStarted++
+    return callbackGate.promise
+  })
+  e.publicCompletion.then(() => {
+    publicDone = true
+  })
+  e.terminal?.then(() => {
+    terminalDone = true
+  })
+  await drain(ctx.api)
+  assert.equal(publicDone, false)
+  gate.resolve({ data: 'server-id' })
+  await drain(ctx.api)
+  assert.equal(publicDone, true)
+  assert.equal(callbackStarted, 1)
+  assert.equal(terminalDone, false)
+  callbackGate.resolve()
+  const r = await finish(e)
+  assert.equal(r.value.data, 'server-id')
+  assert.equal(r.terminal?.application, 'clean')
+})
+test('TOOLBAR-CALLER-EFFECTS', async ctx => {
+  let lease = 0,
+    releases = 0,
+    publish = 0,
+    nav = 0
+  ctx.snapshot.styleChangeTimes = 5
+  ctx.dv.appData = { datasetFolderPid: 'folder', datasetFolderName: 'datasets' }
+  ctx.port.request = async () => ({ data: 'repeat' })
+  const file = 'src/components/dashboard/DbToolbar.vue'
+  const ports = {
+    wsCache: { delete() {} },
+    dvInfo: {
+      get value() {
+        return ctx.dv.dvInfo
+      }
+    },
+    styleChangeTimes: { value: 5 },
+    dvMainStore: ctx.dv,
+    queryList: { value: [] },
+    useEmitt: () => ({ emitter: { emit() {} } }),
+    permissionStore: { getCurrentPath: 'isolated' },
+    tryShowLoading: () => {
+      lease++
+    },
+    tryHideLoading: () => {
+      lease--
+      releases++
+    },
+    canvasSaveWithParams: ctx.api.canvasSaveWithParams,
+    canvasSaveWithCompletion: ctx.api.canvasSaveWithCompletion,
+    snapshotStore: ctx.snapshot,
+    embeddedStore: { baseUrl: null },
+    router: {
+      replace: async () => {
+        nav++
+      }
+    },
+    appData: { value: null },
+    initCanvasData() {},

@@ -1,0 +1,125 @@
+{
+  "schema_version": "s052_fi_backend_preparation_collector_independent_validation_findings.v1",
+  "at_utc": "2026-11-27T06:18:31.136447+00:00",
+  "reviewer": "/root/s052_webserver_api_pre_review",
+  "mode": "delta",
+  "backend_preparation_verdict": "PASS_BOUNDED_BACKEND_PREPARATION_STAT_AND_NONSECRET",
+  "runtime_entry_verdict": "BLOCKED_CURRENT_COLLECTOR",
+  "overall_verdict": "PARTIAL_BACKEND_PREP_PASS_RUNTIME_ENTRY_BLOCKED",
+  "blocking_count": 3,
+  "nonblocking_count": 0,
+  "findings": [
+    {
+      "id": "S052-FI-BACKEND-VAL1-B01",
+      "blocking": true,
+      "scope": "当前collector/runtime入口，不否定已审固定spec和后端准备",
+      "kind": "incomplete_fixed_observation_predicate",
+      "file": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-frontend-identity-r001/backend-preparation-output-r001/fixed-host-command.py",
+      "lines": [
+        168,
+        188
+      ],
+      "title": "candidate未合取FI02真实拒绝资格和固定观察必要shape",
+      "evidence": "172 allow_wrong只用于日志豁免；184-187只查case.actualResult字符串、统计与fixture；report.errors未查",
+      "static_counterexample": "FI02仅actualResult=pass，无login拒绝资格；其它CLI/stats/fixture/无ERROR条件成立时passed分支仍可为真",
+      "source_chain_limit": "固定spec SHA及request链已核，正常spec自己执行完整assert；这是collector处理缺损持久观察的缺口，不称真实fixture已漏绿",
+      "minimum_repair": "有限当前schema/caseId/必要成功/拒绝/真实HTTP计数字段及standard errors空列表验证；allow_wrong从已验证FI02资格产生并合取candidate，不重实现完整业务断言",
+      "status": "open"
+    },
+    {
+      "id": "S052-FI-BACKEND-VAL1-B02",
+      "blocking": true,
+      "scope": "当前collector完整EOF失败取证义务",
+      "kind": "malformed_nested_observation_short_circuits_EOF",
+      "file": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-frontend-identity-r001/backend-preparation-output-r001/fixed-host-command.py",
+      "lines": [
+        49,
+        55,
+        168,
+        199
+      ],
+      "title": "可空/非dict层或log inventory失败可跳过EOF落盘",
+      "evidence": "FI02.login=null/list/string在172抛错早于EOF；report.stats=null/list/string在184抛错早于188落盘；173目录枚举也在per-file try外",
+      "not_false_success_by_itself": true,
+      "minimum_repair": "坏形状固定状态not_ready，固定4文件逐一采集且尽可能持久化EOF；库存失败不阻其它raw，新增消费层也有限类型守卫",
+      "status": "open"
+    },
+    {
+      "id": "S052-FI-BACKEND-VAL1-B03",
+      "blocking": true,
+      "scope": "当前collector预期错误分类",
+      "kind": "overbroad_wrong_password_event_waiver",
+      "file": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-frontend-identity-r001/backend-preparation-output-r001/fixed-host-command.py",
+      "lines": [
+        85,
+        99
+      ],
+      "title": "任意ERROR block嵌套错口令cause可被整事件豁免",
+      "evidence": "95只wrong.search(block)，未约束当前handler/logger/method/header及顶层异常",
+      "static_counterexample": "其它logger ERROR unexpected storage failure，Caused by含精确错口令DEException且无init pattern，allow_wrong true时expected++",
+      "minimum_repair": "按当前bound GlobalExceptionHandler/LogUtil/logback的有限预期顶层拒绝事件核；其它logger/顶层错误/unknown cause仍unclassified，不通用化",
+      "status": "open"
+    }
+  ],
+  "shape_family_audit": {
+    "currently_safe_false_or_empty": [
+      "top missing/badJSON/non-dict -> {}",
+      "actualResult missing/non-target -> false",
+      "fixture required boolean non-bool -> false"
+    ],
+    "unsafe_nullable_nonobject": [
+      "FI02.login",
+      "report.stats"
+    ],
+    "pre_EOF_inventory_failure": [
+      "BACKEND/logs missing/unreadable"
+    ],
+    "new_minimal_consumers_need_guard": [
+      "report.errors",
+      "current FI network/flags when consumed"
+    ],
+    "fixed_request_hash_is_not_generic_input_interface": true
+  },
+  "withdrawn_provisional_judgment": {
+    "topic": "pattern display escaping",
+    "status": "not_a_finding",
+    "reason": "decoded pattern has one backslash word boundary, first codepoints [92,98,69,82]",
+    "request_pattern_change_required": false
+  },
+  "verified_preparation": {
+    "directories": 23,
+    "regular_files": 5,
+    "modes700_600": true,
+    "symlinks": 0,
+    "expected_empty_dirs": 13,
+    "secrets_config_stat_only": 4,
+    "nonsecret_preparation_record_read": true,
+    "dual_config_28mapping_actual_secret_values": "author reported in-memory only, not independently read"
+  },
+  "verified_inputs": {
+    "protected_refs": 5001,
+    "request_unique_refs": 5996,
+    "links": 1127,
+    "old_cold_stat_entries": 108,
+    "mutable_generated_current_window_refs": 3,
+    "CLI_env_keys": 12,
+    "backend_prepare_env_keys": 6,
+    "all_checked_refs_match": true
+  },
+  "runtime_or_collector_executed": false,
+  "AST_syntax_only": "pass",
+  "secret_values_or_hashes_read": false,
+  "backend_reprepare_required": false,
+  "runtime_admission_granted": false,
+  "Java_raw_code": null,
+  "Java_raw_signal": null,
+  "original_counts": {
+    "CR": 24,
+    "QAC": 11,
+    "Sessions": 7,
+    "closed_CR": 20
+  },
+  "new_product_CR25": false,
+  "CR_Session_Goal_closed": false,
+  "repair_after_prediction": "三项集中修复及独立delta通过、实际准备/绑定未漂移且fresh B/端口前置满足后，预计可形成一次runtime精确准入；当前不可执行"
+}

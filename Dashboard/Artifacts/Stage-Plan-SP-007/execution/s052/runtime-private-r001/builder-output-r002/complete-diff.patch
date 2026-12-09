@@ -1,0 +1,102 @@
+--- a/core/core-frontend/tests/quality/s052-tooling/private-runtime/prepare-owned-config.mjs
++++ b/core/core-frontend/tests/quality/s052-tooling/private-runtime/prepare-owned-config.mjs
+@@ -5,12 +5,19 @@
+ 
+ const here = dirname(fileURLToPath(import.meta.url))
+ export const repo = resolve(here, '../../../../../..')
+-const bindingPath = join(repo,
+-  'Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-private-binding-r003/completion-contract.json')
+-const expectedBinding = '6f129424f07eb7b3f0979db657ba3e8f55b1b2678f422ddfad3b31b7e96e7649'
++const bindingPath = process.env.S052_PRIVATE_BINDING_PATH
++const expectedBinding = process.env.S052_PRIVATE_BINDING_SHA256
+ const sha = bytes => createHash('sha256').update(bytes).digest('hex')
++if (!bindingPath || resolve(bindingPath) !== bindingPath ||
++  !expectedBinding || !/^[a-f0-9]{64}$/.test(expectedBinding)) {
++  throw new Error('S052_PRIVATE_EXPLICIT_BINDING_PATH_AND_SHA256_REQUIRED')
++}
++if (!lstatSync(bindingPath).isFile() || lstatSync(bindingPath).isSymbolicLink()) {
++  throw new Error('S052_PRIVATE_BINDING_REGULAR_FILE_REQUIRED')
++}
+ if (sha(readFileSync(bindingPath)) !== expectedBinding) throw new Error('S052_PRIVATE_BINDING_DRIFT')
+ export const binding = JSON.parse(readFileSync(bindingPath, 'utf8'))
++if (binding.binding_input_policy?.path !== bindingPath) throw new Error('S052_PRIVATE_EXPLICIT_BINDING_PATH_MISMATCH')
+ export const root = binding.bound_private_root
+ export const evidence = join(root, 'evidence')
+ 
+--- a/core/core-frontend/tests/quality/s052-tooling/private-runtime/private-startup.spec.mjs
++++ b/core/core-frontend/tests/quality/s052-tooling/private-runtime/private-startup.spec.mjs
+@@ -8,8 +8,8 @@
+     startedAt: new Date().toISOString(),
+     browserUsed: false, csvImported: false, businessSaveRequests: 0,
+     umaskIs0077: process.umask() === 0o077,
+-    model: null, userInfo: null,
+-    claim: '社区desktop响应观察，不证明真实权限或独立任务身份'
++    model: null, userInfo: null, engine: null,
++    claim: 'HTTP与引擎记录观察；完整环境另核启动日志错误Gate，不证明真实权限或独立任务身份'
+   }
+   try {
+     const model = await request.get('/de2api/model')
+@@ -32,6 +32,29 @@
+     }
+     expect(observed.userInfo.httpStatus).toBe(200)
+     expect(observed.userInfo.matchesCurrentCommunityStub).toBe(true)
++
++    await expect.poll(async () => {
++      const snapshot = {
++        httpStatus: null, responseWasJson: false, businessSuccess: false,
++        idIsNonemptyString: false, typeIsH2: false
++      }
++      observed.engine = snapshot
++      try {
++        const response = await request.get('/de2api/engine/getEngine')
++        snapshot.httpStatus = response.status()
++        const payload = await response.json()
++        snapshot.responseWasJson = true
++        const envelope = payload && typeof payload === 'object' && Object.hasOwn(payload, 'data')
++        const engine = envelope ? payload.data : payload
++        snapshot.businessSuccess = !Object.hasOwn(payload ?? {}, 'code') || payload.code === 0
++        snapshot.idIsNonemptyString = typeof engine?.id === 'string' && engine.id.length > 0
++        snapshot.typeIsH2 = engine?.type === 'h2'
++        return snapshot.httpStatus === 200 && snapshot.businessSuccess &&
++          snapshot.idIsNonemptyString && snapshot.typeIsH2
++      } catch {
++        return false
++      }
++    }, { timeout: 10000, message: '私有H2引擎记录未在10秒内就绪' }).toBe(true)
+     expect(observed.umaskIs0077).toBe(true)
+   } finally {
+     observed.finishedAt = new Date().toISOString()
+--- a/core/core-frontend/tests/quality/s052-tooling/private-runtime/README.md
++++ b/core/core-frontend/tests/quality/s052-tooling/private-runtime/README.md
+@@ -1,8 +1,9 @@
+ # S052 私有后端首片冷启动
+ 
+ 本目录只提供固定双配置准备、标准 Playwright `webServer` 配置和单个 request-only 案例。
+-实际 Jar、Java、Node、CLI、端口18347、私有根和启动argv绑定在
+-`runtime-private-binding-r003/completion-contract.json`，摘要漂移立即拒绝。
++实际 Jar、Java、Node、CLI、端口18347、私有根和启动argv由本轮精确合同绑定。
++准备和标准CLI均必须显式传入 `S052_PRIVATE_BINDING_PATH` 与
++`S052_PRIVATE_BINDING_SHA256`；缺失、路径不符或摘要漂移立即拒绝，无旧合同fallback。
+ 
+ 先用绑定Node执行 `prepare-owned-config.mjs`，仅允许尚不存在的新任务根。
+ 准备器生成新随机H2用户名及密码、两个字节相同的私有配置，并预建两个空秘密JSON。
+@@ -13,11 +14,18 @@
+ Java通过标准webServer继承；Java环境由合同的`env -i`重建。
+ 标准webServer是唯一启动及停止owner，禁止复用已有监听。
+ 
+-案例只GET `/de2api/model` 与 `/de2api/user/info`，无浏览器、CSV、fixture或业务保存。
++案例保留GET `/de2api/model` 与 `/de2api/user/info`，增加标准 `expect.poll` 在10秒内
++只读观察 `/de2api/engine/getEngine` 的HTTP/业务成功、非空字符串id及type=h2布尔。
++不存configuration、完整body或真实id，不调用engine/save/validate，无浏览器、CSV或业务保存。
+ 不记录完整响应、请求头或凭据，不录trace/HAR/视频/截图；标准报告及应用日志只留私有根。
+ 应用启动会对新空库执行正常初始化和迁移，因此request-only不等于无副作用读取。
+ 
+ HTTP200和社区用户响应不单独证明私有进程身份或真实权限。
+ Jar/本次PID/端口/profile/文件/迁移必须关联核对；准备文件不证明运行成功。
++首轮因engine URL含file:被既有guard拒绝，原失败目录和完整四源patch保留。
++本轮只在新root的engine URL采用已有合法 `jdbc:h2:/绝对路径`，metadata仍用file:，
++不修改生产guard、Jar或POM。引擎目录暂空不是独立失败准则。
++环境Gate须另核完整启动日志中原JsonUtil/Listener初始化错误及连接初始化错误；
++API案例绿不能掩盖日志中的实际初始化失败。
+ 标准停止意图、Java实际code/signal、shutdown和监听消失分别记录；不可见时保留null/Unknown，
+ 不得由Playwright CLI0或旧Node toy填补。本片失败不自动重试或修产品，后续auth/CSV/UI另卡。

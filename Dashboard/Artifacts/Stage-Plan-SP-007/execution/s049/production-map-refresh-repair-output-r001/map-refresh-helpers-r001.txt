@@ -1,0 +1,79 @@
+let mapRefreshVersion = 0
+let currentMapRefresh: CleanupScope | undefined
+let currentMapLibrary: ChartLibraryType | undefined
+const mapRefreshReports: Array<() => CleanupReport> = []
+const ordinaryMapInstances = new WeakSet<object>()
+const mapOwnerCleanup = new WeakMap<object, CleanupScope>()
+const preparedMapRetirements = new WeakMap<object, () => CleanupReport>()
+let mapOwnerSequence = 0
+const mapOwner = instance =>
+  typeof instance?.getScene === 'function' ? instance.getScene() : instance
+const invalidateMapRefresh = () => {
+  mapRefreshVersion++
+  currentMapRefresh?.dispose()
+  currentMapRefresh = undefined
+}
+const mapCleanupFor = instance => {
+  if (!instance) return undefined
+  ordinaryMapInstances.add(instance)
+  const owner = mapOwner(instance)
+  // 无 Scene 的空 wrapper 不贡献 SDK 释放证据。
+  if (!owner || preparedMapRetirements.has(owner)) return undefined
+  let cleanup = mapOwnerCleanup.get(owner)
+  if (!cleanup) {
+    cleanup = createFilterPasteCleanupScope()
+    cleanup.add(`chart:map-refresh:${++mapOwnerSequence}:sdk`, invocation => {
+      const destroy = instance.destroy
+      invocation.enterVendor()
+      destroy.call(instance)
+    })
+    mapOwnerCleanup.set(owner, cleanup)
+  }
+  return cleanup
+}
+const releaseOrdinaryMap = instance => {
+  const cleanup = mapCleanupFor(instance)
+  cleanup?.dispose()
+}
+const startMapRefresh = () => {
+  const version = mapRefreshVersion
+  const cleanup = createFilterPasteCleanupScope()
+  currentMapRefresh = cleanup
+  let inFlight = false
+  let ownerCleanup: CleanupScope | undefined
+  let preparedRetirement: (() => CleanupReport) | undefined
+  const isCurrent = () =>
+    !chartComponentUnmounted && version === mapRefreshVersion &&
+    (!filterPasteBinding.value || pasteIsCurrent())
+  mapRefreshReports.push(retainFilterPasteCleanupReport(() =>
+    mergeFilterPasteCleanupReports([
+      cleanup.report(),
+      ...(ownerCleanup ? [ownerCleanup.report()] : []),
+      ...(preparedRetirement ? [preparedRetirement()] : []),
+      ...(inFlight ? [{
+        liveness: 'invalidated' as const,
+        terminal: false,
+        inProgress: true,
+        items: [{ id: 'chart:map-refresh:draw-return', attempts: 1, callEntered: true, completion: 'pending' as const }]
+      }] : [])
+    ])
+  ))
+  return {
+    cleanup,
+    isCurrent,
+    enter: () => { inFlight = true },
+    settle: () => { inFlight = false; cleanup.dispose() },
+    accept: instance => {
+      ownerCleanup = mapCleanupFor(instance)
+      const owner = mapOwner(instance)
+      preparedRetirement = owner && preparedMapRetirements.get(owner)
+      if (!isCurrent() || preparedRetirement || ownerCleanup?.report().liveness === 'invalidated') {
+        if (owner && owner !== mapOwner(myChart)) ownerCleanup?.dispose()
+        return false
+      }
+      if (myChart && mapOwner(myChart) !== owner) releaseOrdinaryMap(myChart)
+      myChart = instance
+      return true
+    }
+  }
+}

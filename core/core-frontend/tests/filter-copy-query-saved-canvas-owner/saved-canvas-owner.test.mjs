@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { build } from 'esbuild'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, lstatSync } from 'node:fs'
 import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { fileURLToPath } from 'node:url'
@@ -38,16 +38,79 @@ const expectedCaseIds = Array.from({ length: 40 }, (_, index) =>
     : `SCPO4-${String(index + 1).padStart(3, '0')}`
 )
 
+// A single maintenance GREEN identity; the historical contract and all four old locks remain intact.
+const EVOLUTION_SHA256 = '37250263142187490287449c61b8940aa6538336ad6a141a65fe0218271a7cf2'
+const EVOLVED_PATH =
+  'core/core-frontend/tests/filter-copy-query-reference/query-single-select-session.test.ts'
+const EVOLVED_OLD_SHA256 = '2c58be150c8575636b55627fc1949f1beaf943cd5c562ad0e7be7c72825c6f03'
+const EVOLVED_NEW_SHA256 = 'bf7ccfc72d1f6aed19f734d6f7e62c80c377bc6a10d446d3b138c2bf45c23ce8'
+const canonical = value =>
+  Array.isArray(value)
+    ? '[' + value.map(canonical).join(',') + ']'
+    : value && typeof value === 'object'
+    ? '{' +
+      Object.keys(value)
+        .sort()
+        .map(key => JSON.stringify(key) + ':' + canonical(value[key]))
+        .join(',') +
+      '}'
+    : JSON.stringify(value)
+const readBoundEvolutionSource = ref => {
+  const absolute = path.resolve(repoRoot, ref.path)
+  const realRoot = realpathSync(repoRoot)
+  assert.ok(
+    !lstatSync(absolute).isSymbolicLink() && realpathSync(absolute).startsWith(realRoot + path.sep),
+    'EVOLUTION_SOURCE_OUTSIDE_CANDIDATE'
+  )
+  const bytes = readFileSync(absolute)
+  assert.equal(sha256(bytes), ref.sha256, 'EVOLUTION_SOURCE_IDENTITY:' + ref.path)
+  if (ref.canonical_sha256)
+    assert.equal(
+      sha256(canonical(JSON.parse(bytes))),
+      ref.canonical_sha256,
+      'EVOLUTION_CARD_CANONICAL_IDENTITY'
+    )
+  return { path: ref.path, sha256: ref.sha256 }
+}
 const creationRegressionDependencies = () =>
   contract.execution_identity.creation_regression_dependencies.map(dependency => {
     const absolutePath = path.resolve(repoRoot, dependency.path)
     const digest = sha256(readFileSync(absolutePath))
-    assert.equal(
-      digest,
-      dependency.sha256,
-      `creation regression dependency identity: ${dependency.path}`
+    if (digest === dependency.sha256) return { path: dependency.path, sha256: digest }
+    assert.equal(mode, 'green', 'historical RED retains original dependency identities')
+    assert.equal(dependency.path, EVOLVED_PATH, 'EVOLUTION_ONLY_ONE_DEPENDENCY')
+    assert.equal(dependency.sha256, EVOLVED_OLD_SHA256, 'EVOLUTION_OLD_LOCK_DRIFT')
+    assert.equal(digest, EVOLVED_NEW_SHA256, 'EVOLUTION_NEW_DEPENDENCY_DRIFT')
+    readBoundEvolutionSource({ path: dependency.path, sha256: EVOLVED_NEW_SHA256 })
+    const evolutionFile = path.join(
+      frontendRoot,
+      'tests/quality/s048-lifecycle-save/fixtures-r001.json'
     )
-    return { path: dependency.path, sha256: digest }
+    assert.ok(
+      !lstatSync(evolutionFile).isSymbolicLink() &&
+        realpathSync(evolutionFile).startsWith(realpathSync(repoRoot) + path.sep),
+      'EVOLUTION_RECORD_OUTSIDE_CANDIDATE'
+    )
+    const fixture = JSON.parse(readFileSync(evolutionFile, 'utf8'))
+    const evolution = fixture.creation_regression_evolution_r001
+    assert.ok(evolution, 'EVOLUTION_RECORD_REQUIRED')
+    assert.equal(sha256(canonical(evolution)), EVOLUTION_SHA256, 'EVOLUTION_RECORD_IDENTITY')
+    assert.equal(evolution.mappings.length, 1, 'EVOLUTION_EXACTLY_ONE_MAPPING')
+    const mapping = evolution.mappings[0]
+    assert.equal(mapping.path, dependency.path)
+    assert.equal(mapping.old_sha256, dependency.sha256)
+    assert.equal(mapping.new_sha256, digest)
+    const sources = [mapping.original_bytes, mapping.contract, ...mapping.scope_sources].map(
+      readBoundEvolutionSource
+    )
+    return {
+      path: dependency.path,
+      sha256: digest,
+      original_locked_sha256: dependency.sha256,
+      evolution_id: evolution.evolution_id,
+      evolution_sha256: EVOLUTION_SHA256,
+      evolution_sources: sources
+    }
   })
 
 const setup = () => {

@@ -25,6 +25,7 @@ import {
   toRaw
 } from 'vue'
 import { storeToRefs } from 'pinia'
+import { classifyQuerySingleSelectConfirmationShape } from '@/custom-component/filter-copy/query-single-select-session'
 import { enumValueObj } from '@/api/dataset'
 import CustomSortFilter from './CustomSortFilter.vue'
 import { addQueryCriteriaConfig, attributes } from './options'
@@ -1588,8 +1589,13 @@ const handleBeforeClose = () => {
   relationshipChartIndex.value = 0
   dialogVisible.value = false
 }
+const managedConfirmationFailure = ref(false)
 const emits = defineEmits(['queryData', 'reRenderAll'])
 const confirmClick = () => {
+  if (managedConfirmationFailure.value) {
+    ElMessage.error(t('v_query.configuration_not_applied'))
+    return
+  }
   if (validate()) return
   defaultConfigurationRef.value?.mult()
   defaultConfigurationRef.value?.single()
@@ -1605,6 +1611,29 @@ const confirmClick = () => {
   const oldArr = cloneDeep(unref(queryElement.value.propValue))
   const lifecycle = dvMainStore.querySingleSelectLifecycleState()
   if (lifecycle.phase === 'open') {
+    const targets = componentData.value.filter(item => item.id === queryElement.value.id)
+    if (
+      targets.length !== 1 ||
+      toRaw(targets[0]) !== toRaw(queryElement.value) ||
+      queryElement.value.component !== 'VQuery' ||
+      queryElement.value.innerType !== 'VQuery' ||
+      !dvMainStore.querySingleSelectAllows(queryElement.value)
+    ) {
+      managedConfirmationFailure.value = true
+      ElMessage.error(t('v_query.configuration_not_applied'))
+      return
+    }
+  }
+  const shape = classifyQuerySingleSelectConfirmationShape(
+    { propValue: conditions.value, cascade: cascadeArr },
+    componentData.value.filter(item => item?.component === 'VQuery' && item?.innerType === 'VQuery')
+      .length
+  )
+  if (lifecycle.phase === 'open' && shape === 'legacy_shape') {
+    dvMainStore.exitQuerySingleSelectCapability()
+    dvMainStore.markQuerySingleSelectDocumentEdited()
+  }
+  if (lifecycle.phase === 'open' && shape === 'managed_candidate') {
     const nextCascade = cloneDeep(cascadeArr)
     conditions.value.forEach(condition => {
       nextCascade.forEach(level => {
@@ -1628,8 +1657,8 @@ const confirmClick = () => {
       expectedRevision: lifecycle.revision
     })
     if (prepared.ok) {
-      let committedResult: any = null
-      let committedComponent: any = null
+      let committedResult: { ok: boolean; revision?: number } | null = null
+      let committedComponent: Record<string, unknown> | null = null
       const committed = dvMainStore.commitQuerySingleSelectConfirmation(
         prepared,
         lifecycle.revision,
@@ -1647,7 +1676,7 @@ const confirmClick = () => {
           publishEvents() {
             cascadeArr = []
             snapshotStore.recordSnapshotCache('confirmClick')
-            curComponent.value.id = ''
+            if (curComponent.value) curComponent.value.id = ''
             relationshipChartIndex.value = 0
             nextTick(() => {
               const current = dvMainStore.querySingleSelectLifecycleState()
@@ -1671,10 +1700,8 @@ const confirmClick = () => {
         return
       }
     }
-    dvMainStore.invalidateQuerySingleSelectSession()
-    // A managed confirmation must never fall through to the legacy direct-write
-    // path. The lifecycle owner invalidates its authority on preparation or
-    // commit failure; leave the editor open so the user can inspect/reopen it.
+    managedConfirmationFailure.value = true
+    ElMessage.error(t('v_query.configuration_not_applied'))
     return
   }
   dialogVisible.value = false
@@ -1695,7 +1722,7 @@ const confirmClick = () => {
     cascadeArr = []
     queryElement.value.propValue = cloneDeep(conditions.value)
     snapshotStore.recordSnapshotCache('confirmClick')
-    curComponent.value.id = ''
+    if (curComponent.value) curComponent.value.id = ''
     relationshipChartIndex.value = 0
     nextTick(() => {
       emits('reRenderAll', oldArr, cloneDeep(unref(conditions)))
@@ -1776,6 +1803,7 @@ const setActiveSelectTab = (arr, id) => {
 }
 
 const init = (queryId: string) => {
+  managedConfirmationFailure.value = false
   initDataset()
   relationshipChartIndex.value = 0
   renameInput.value = []

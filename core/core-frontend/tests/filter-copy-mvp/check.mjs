@@ -224,13 +224,21 @@ await check('同资源保留；换资源、离开编辑、身份变化、clear �
 // 真实 Vue custom renderer mount：验证 composable 生命周期，不模拟任何真实 query/save。
 const timers = new Map()
 let timerId = 0
+const previousWindowDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'window')
 globalThis.window = {
   setInterval: fn => {
     timers.set(++timerId, fn)
     return timerId
   },
-  clearInterval: id => timers.delete(id)
+  clearInterval: id => timers.delete(id),
+  setTimeout: callback => {
+    const id = ++timerId
+    timers.set(id, callback)
+    return id
+  },
+  clearTimeout: id => timers.delete(id)
 }
+try {
 const host = {
   createElement: type => ({ type, children: [] }),
   insert: (node, parent) => parent.children.push(node),
@@ -458,3 +466,9 @@ console.log(
     independent_validation: false
   })
 )
+
+} finally {
+  timers.clear()
+  if (previousWindowDescriptor) Object.defineProperty(globalThis, 'window', previousWindowDescriptor)
+  else delete globalThis.window
+}

@@ -1,0 +1,13 @@
+--- a/core/core-frontend/src/views/chart/components/views/components/ChartComponentG2Plot.vue
++++ b/core/core-frontend/src/views/chart/components/views/components/ChartComponentG2Plot.vue
+@@ -1776,6 +1776,10 @@
+         instance: myChart,
+         get metadata() {
+           // 调用方 await 返回后、同步发布前读取 metadata 时再核已知失败。
++          if (!alive || chartComponentUnmounted || !isCurrent())
++            throw new Error(
++              library === ChartLibraryType.G2 ? 'paste_cancelled' : 'paste_map_cancelled'
++            )
+           assertMapPreparation()
+           return metadata
+         },

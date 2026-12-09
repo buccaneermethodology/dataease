@@ -1,0 +1,108 @@
+{
+  "schema_version": "s049_lifecycle_residual_findings_v1",
+  "task_id": "SP007-S049-LIFECYCLE-RESIDUAL-r001",
+  "verdict": "bounded_validation_with_findings",
+  "verdict_zh": "原已修反例通过，原生命周期残余成立，支持原范围内有界修复准入，完整验收待后续",
+  "summary": {
+    "executed": 23,
+    "execution_ok": 23,
+    "pass": 14,
+    "fail": 9,
+    "source_drift": []
+  },
+  "findings": [
+    {
+      "id": "S049-LR-F01",
+      "severity": "blocking_under_original_CR07",
+      "title": "receiver注销尚无同闭包有限清理，首错可中断其余handle且终态字段留存",
+      "support": [
+        "handle→unmount序列原closure attempts2/body1、旧登记已清但unregisterPaste字段仍持该closure，final refs1",
+        "unmount→change序列原closure attempts1/body0、旧登记与字段均保留，final refs2，old handle disposals为空",
+        "wrapper onBeforeUnmount顺序调用unregisterPaste/invalidatePaste/节点退役，首调用抛错跳过后续；watcher先call后赋null也未隔离",
+        "真实registerMvpPasteReceiver回调的方法控制发现，emitter.off前受控首错时registered已false，第二次回调正常no-op仍保留原listener"
+      ],
+      "counterevidence": [
+        "按原正常callback调用可以注销",
+        "旧callback对新listener的身份隔离在原receiver后继观察中保持",
+        "off异常是原CR07语境下的明确before-effect注入，未声明正常mitt自然抛错"
+      ],
+      "first_cause": [
+        "index.vue:1099-1100、1129未按原closure建立独立scope/预算与detach",
+        "mvp-chart-filter-paste.ts注销closure先registered=false后emitter.off，异常后会提前进入no-op门"
+      ],
+      "minimum_direction": "每个实际registration closure以真实身份进入有限first-party清理，先detach活动字段，由scope保存旧closure到终结，注销失败仍执行invalidate与全部handle退役。让registered状态与emitter.off实际完成一致，保留精确listener解绑和通知隔离。统一watcher更换与卸载入口的原预算/报告。",
+      "same_root_static_siblings": [
+        "wrapper另一onBeforeUnmount的queryDataDebounced.cancel与registeredQueryEvent的emitter.off连续执行，首项故障会跳过后项，尚未单独注入复验；原资源分母147保持，补核作为职责完整性输入"
+      ]
+    },
+    {
+      "id": "S049-LR-F02",
+      "severity": "blocking_under_original_F03",
+      "title": "Thin本地timer/reject原target只有一次before-effect尝试，handle退役报告未覆盖native职责",
+      "support": [
+        "race-timer两序列固定target identity1/Timeout，attempt1/body0，捕获时destroyed=false；另一次清理为identity2不同timer",
+        "render-error-reject两序列原function identity1 attempt1/body0；后续调用是null optional no-op，r009另列为same_target=false",
+        "Thin finally直接clearTimeout(timer)后rejectRender=null；onErrorCaptured和onBeforeUnmount直接rejectRender?.()，未有本地按项scope/最终轮",
+        "late-ready两序列已通过，实际handle WeakMap attempts2/handleEntries1，与native timer/reject不同资源"
+      ],
+      "counterevidence": [
+        "真实底层S2 handle资源可完成，外层handle报告不贡献Thin timer/reject的释放证明",
+        "render-error-reject终态字段引用可为0，不能把未重试当作必然永久引用",
+        "race目标是有限定时器，当前仍活动不证明永久泄漏"
+      ],
+      "first_cause": "FilterPasteRenderer.vue:63-68、89-107、132-140的本地资源仅靠直接callback和finally语句，缺同prepare的独立cleanup/settlement item和有界最终轮",
+      "minimum_direction": "按每次实际prepare绑定timer、reject/settlement、late handle的真实身份，建立Thin自有按项有限清理并接通error/unmount/finally。明确before-effect首错可在原target进入第二轮，其他资源继续。组件活动字段compare-and-clear，避免后继timer或null no-op冒充旧资源恢复。公开PasteReady与FilterPasteRendererPublic契约保持。",
+      "same_root_static_siblings": [
+        "finally clearTimeout失败会跳过后续rejectRender=null",
+        "onErrorCaptured的reject失败会跳过该callback剩余return，需隔离错误结算与资源清理",
+        "Thin late-ready handle已修复，其正常报告和预算应复用并与native scope分列"
+      ]
+    },
+    {
+      "id": "S049-LR-F03",
+      "severity": "bounded_owner_handle_residual",
+      "title": "G2 owned/legacy及首次map延迟已取消，活动字段仍留原timer句柄",
+      "support": [
+        "G2owned与legacy原timer各attempt2/body1，chart:g2-delay released，scope callback retained=false，原g2Timer直接路径仍1",
+        "首次map只有一次prepare、原500ms callback尚pending时从已登记preparedComponentCleanup真实dispose进入，chart:map-delay attempt2/released，原mapTimer路径仍1",
+        "三个原Timeout均destroyed=true且不在harness pending timer/interval集合",
+        "createComponentCleanup只捕获scheduledMap/scheduledG2，未清空mapTimer/g2Timer"
+      ],
+      "counterevidence": [
+        "实际取消和有限预算已成立",
+        "map公开Promise当时尚无handle，当前证据是原词法dispose闭包与真实unmount路径，transport顺序限制保留",
+        "浏览器数字句柄残余与Node对象引用不同，本轮没有浏览器堆内存测量"
+      ],
+      "first_cause": "ChartComponentG2Plot.vue:1630-1634捕获timer后未detach其活动变量",
+      "minimum_direction": "捕获后按同代身份detach g2Timer/mapTimer，scope保留捕获值直到重试或终结。补局部可空类型并验证后继timer不受旧dispose影响。",
+      "same_root_static_siblings": [
+        "同函数resizeObserver/intersectionObserver捕获disconnect后没有detach字段，属于静态同类候选；本轮未执行其原target终态引用轨迹，不能计作已证运行失败"
+      ]
+    },
+    {
+      "id": "S049-LR-F04",
+      "severity": "required_observation_time_binding",
+      "title": "首次map选取首次报告快照而终态scope读回已推进",
+      "support": [
+        "09.stdout cleanup_report_observation选中attempt1/retryable_failed/terminal=false",
+        "同报告other_scope_items与targetRetention的实际原scope item已attempt2/released且retained=false",
+        "pendingMapTimerTrace把首次dispose返回快照放在报告序列前部，另传终态scope_reports；当前选择没有用同scope终态替代历史快照"
+      ],
+      "counterevidence": [
+        "原map final_owner_strong_references=1的直接字段身份失败仍成立",
+        "本轮没有因该报告时点差异推导新的生产未终结失败"
+      ],
+      "first_cause": "resource-traces.mjs pendingMapTimerTrace的快照时点与cleanupReportObservations选择/关联，scope_identity最终投影仍为null",
+      "minimum_direction": "保留首次报告作为历史，终态判定绑定同一scope identity、原target和观察时点的最新只读report。避免凭同名item合并或把snapshot非终态当当前资源状态。"
+    }
+  ],
+  "prior_finding_dispositions": {
+    "S049-RR-F01": "原session-ABA与外写/新owner10轨迹有界通过",
+    "S049-RR-F02": "原W16反例有界通过，W16计划残余保留而W17稳定",
+    "S049-RR-F03": "picture原反例有界通过，活动字段清空且scope完成",
+    "S049-RR-F04": "非空真实renderer身份已入观察，原undefined比较误判消除",
+    "S049-RR-F05": "Thin late-ready两序列有界通过；native职责尚有独立缺口"
+  },
+  "admission_prediction": "上述当前残余均在原CR07/原F03之内，支持限定路径与真实资源身份的修复任务。修复后须按相同原ID/expected与匹配源码版本复验，再推进原147/733及最终独立核对。",
+  "closure_changed": false
+}

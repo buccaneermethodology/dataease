@@ -1,0 +1,361 @@
+--- a/core/core-frontend/tests/quality/s049-paste-reliability/registry.mjs
++++ b/core/core-frontend/tests/quality/s049-paste-reliability/registry.mjs
+@@ -13,10 +13,12 @@
+     '251f9f583a85b4e5d58b8561da8bb4a5c1af83ff4143ec3819544b109fd6604c',
+   [`${authority}/cases-r004.json`]:
+     'b5ef0382fe5973d2b286fc1e9a1dafc25ba483df16b13d4a707c4c7e4816745b',
+-  [`${authority}/source-trace-r004.json`]:
+-    '7f6bcd21311f23b4c31ac8bb882b623f340aef785dc47cd5b42515a879adfb49',
+-  [`${authority}/design-minor-output-r001/materialize-r004.py`]:
+-    '8e41355583fdbe146c71a61f4736d9a6966838e383338424a113818a1fa93802'
++  [`${authority}/cases-r005.json`]:
++    '5559db276ba2c6064764eede3e176172c4a363f342ef733a70693575a760e2a4',
++  [`${authority}/source-trace-r005.json`]:
++    '784691ed852db92fdc730b13c85a129e0fb5162b536e2340da2e6fafa2460a2f',
++  [`${authority}/input-rebaseline-output-r001/materialize-r005.py`]:
++    '5e776d080ee145b780e21f3c7c30990fd9bb373d0afd8cb43c9b70377eeb78c3'
+ }
+ export const sha = value => createHash('sha256').update(value).digest('hex')
+ export const canonical = value => {
+@@ -43,12 +45,12 @@
+     'import importlib.util,json,pathlib,sys',
+     'if sys.flags.optimize: raise RuntimeError("OPTIMIZED_PYTHON_FORBIDDEN")',
+     `p=pathlib.Path(${JSON.stringify(
+-      path.join(root, authority, 'design-minor-output-r001/materialize-r004.py')
++      path.join(root, authority, 'input-rebaseline-output-r001/materialize-r005.py')
+     )})`,
+     's=importlib.util.spec_from_file_location("frozen",p)',
+     'm=importlib.util.module_from_spec(s)',
+     's.loader.exec_module(m)',
+-    'd,parent=m.read_package(p.parent.parent/"cases-r004.json")',
++    'd,parent=m.read_package(p.parent.parent/"cases-r005.json")',
+     'r=m.materialize(d,parent)',
+     'm.validate(d,parent,r)',
+     'print(json.dumps(r,ensure_ascii=False))'
+@@ -64,7 +66,7 @@
+   const registry = JSON.parse(result.stdout)
+   assert.equal(registry.traces.length, 733)
+   assert.equal(registry.cases.length, 89)
+-  assert.equal(Object.keys(registry.materialized_fixtures).length, 50)
++  assert.equal(Object.keys(registry.materialized_fixtures).length, 51)
+   assert.equal(new Set(registry.traces.map(trace => trace.id)).size, 733)
+   assert.equal(canonicalSha(registry.traces), registry.materialized_registry_sha256)
+   assert.equal(canonicalSha(registry.materialized_fixtures), registry.materialized_fixtures_sha256)
+@@ -92,7 +94,7 @@
+     registry.materialized_fixtures_sha256,
+     'DERIVED_FIXTURE_REGISTRY_DRIFT'
+   )
+-  assert.equal(derived.fixtures.length, 50, 'DERIVED_FIXTURE_OMISSION')
++  assert.equal(derived.fixtures.length, 51, 'DERIVED_FIXTURE_OMISSION')
+   assert.deepEqual(
+     derived.fixtures.map(fixture => fixture.id),
+     Object.keys(registry.materialized_fixtures),
+--- a/core/core-frontend/tests/quality/s049-paste-reliability/check.mjs
++++ b/core/core-frontend/tests/quality/s049-paste-reliability/check.mjs
+@@ -339,6 +339,7 @@
+       stack: error.stack?.split('\n').slice(0, 6)
+     }
+     if (error.qualityReport) row.cleanup = error.qualityReport
++    if (error.observations) row.observations = error.observations
+   }
+   row.elapsed_ms = Date.now() - started
+   return row
+@@ -439,14 +440,21 @@
+     'stages.typecheck.ts',
+     'types.typecheck.ts',
+     'tsconfig.json',
+-    'fixtures-r001.json'
++    'fixtures-r001.json',
++    '../run.mjs',
++    '../check-runner.mjs'
+   ]
+   const refs = []
+   for (const filename of files) {
+-    const relative = 'core/core-frontend/tests/quality/s049-paste-reliability/' + filename
++    const relative = path.posix.normalize(
++      'core/core-frontend/tests/quality/s049-paste-reliability/' + filename
++    )
+     refs.push({ path: relative, sha256: sha(await readFile(path.join(root, relative))) })
+   }
+   refs.push(registry.s048_regression.readback)
++  refs.push(
++    ...Object.entries(frozen).map(([relative, digest]) => ({ path: relative, sha256: digest }))
++  )
+   return refs
+ }
+ 
+--- a/core/core-frontend/tests/quality/s049-paste-reliability/fixtures-r001.json
++++ b/core/core-frontend/tests/quality/s049-paste-reliability/fixtures-r001.json
+@@ -1,14 +1,15 @@
+ {
+   "schema_version": "s049_derived_fixture_inputs_v1",
+-  "authority": "cases-r004.json via frozen materialize-r004.py",
++  "authority": "cases-r005.json via frozen materialize-r005.py",
+   "frozen": {
+     "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/design-r003.md": "251f9f583a85b4e5d58b8561da8bb4a5c1af83ff4143ec3819544b109fd6604c",
+     "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/cases-r004.json": "b5ef0382fe5973d2b286fc1e9a1dafc25ba483df16b13d4a707c4c7e4816745b",
+-    "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/source-trace-r004.json": "7f6bcd21311f23b4c31ac8bb882b623f340aef785dc47cd5b42515a879adfb49",
+-    "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/design-minor-output-r001/materialize-r004.py": "8e41355583fdbe146c71a61f4736d9a6966838e383338424a113818a1fa93802"
++    "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/cases-r005.json": "5559db276ba2c6064764eede3e176172c4a363f342ef733a70693575a760e2a4",
++    "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/source-trace-r005.json": "784691ed852db92fdc730b13c85a129e0fb5162b536e2340da2e6fafa2460a2f",
++    "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/input-rebaseline-output-r001/materialize-r005.py": "5e776d080ee145b780e21f3c7c30990fd9bb373d0afd8cb43c9b70377eeb78c3"
+   },
+-  "registry_sha256": "5fadefd053d956aff0b0dfe2b842083a0a380c051d27371dd149897bfba3fa57",
+-  "fixtures_sha256": "4f4e6fec08bc84ef2b8801f203c89d9a68ca9533c74ff7524f148ad0f2b95def",
++  "registry_sha256": "fc6397e94f7987168b47a1a628a69f403168cb48e91bd868dca99d30196d72c3",
++  "fixtures_sha256": "24cdb97ce552b8e63df24b1a3f7350585cb85e16ed673ad521d699450b4f5e5e",
+   "fixtures": [
+     {
+       "id": "F3-b9940faec42b1a984c62",
+@@ -6850,6 +6851,169 @@
+         },
+         "method_adapter": "first-party-composite"
+       }
++    },
++    {
++      "id": "F5-df470ba5cb485f63f40b",
++      "sha256": "df470ba5cb485f63f40b4f2f83a53b14a4cc2d22b5bf5d20e58197dfb1f4d908",
++      "value": {
++        "operator": "当前DEV编辑画布的报表编辑者",
++        "target_id": "chart-target",
++        "dataset_id": "dataset",
++        "dataPrepareState": true,
++        "saveActive": true,
++        "selected_target_matches": true,
++        "copied_filter": {
++          "logic": "and",
++          "items": [
++            {
++              "type": "item",
++              "fieldId": "city",
++              "field": null,
++              "filterType": "enum",
++              "term": "",
++              "value": null,
++              "enumValue": [
++                "北京"
++              ],
++              "subTree": null,
++              "valueType": null
++            }
++          ]
++        },
++        "old_filter": {
++          "logic": "and",
++          "items": [
++            {
++              "type": "item",
++              "fieldId": "city",
++              "field": null,
++              "filterType": "enum",
++              "term": "",
++              "value": null,
++              "enumValue": [
++                "上海"
++              ],
++              "subTree": null,
++              "valueType": null
++            }
++          ]
++        },
++        "fields": [
++          {
++            "id": "city",
++            "deType": 0
++          }
++        ],
++        "old_data": {
++          "value": "old"
++        },
++        "prepared_data": {
++          "value": "new"
++        },
++        "old_calParams": [
++          {
++            "id": "p",
++            "value": "old"
++          }
++        ],
++        "other_chart": {
++          "id": "unrelated",
++          "data": "sentinel"
++        },
++        "identity": "synthetic-only-never-export-credentials",
++        "production_fixture_lineage": "原UiC234ConcreteFixtures-r001 enum叶形态的显式合成最小例，移除可选空时间字段、fieldId改city且枚举改北京/上海，真实checkMvpFilterTree已在probe验证合法；正式harness仍绑定原source_tree_persisted并跑原多条件树回归",
++        "initial_owner": {
++          "dirty": false,
++          "saveActive": true,
++          "phase": "open",
++          "pending_count": 0,
++          "unknown_count": 0
++        },
++        "environment": {
++          "DEV": true,
++          "flag": "true",
++          "permissions": {
++            "read-source": "allow",
++            "read-dataset": "allow",
++            "edit-target": "allow"
++          }
++        },
++        "request_context": {
++          "linkageFilters": [],
++          "drill": []
++        },
++        "response_flags": {
++          "drill": false
++        },
++        "save_setup": {
++          "kind": "none"
++        },
++        "materialization_contract": "初始化后只读核对这些物化字段，不能按case/trace暗中改值",
++        "selector": "picture-group-static",
++        "entry_kind": "renderer",
++        "library": "picture-group",
++        "renderer": "DePictureGroup",
++        "chart": {
++          "id": "chart-target",
++          "type": "picture-group",
++          "render": "custom",
++          "tableId": "dataset",
++          "customAttr": {
++            "basicStyle": {
++              "tablePageStyle": "general"
++            }
++          },
++          "senior": {
++            "threshold": {
++              "enable": false
++            }
++          }
++        },
++        "query": {
++          "kind": "static-picture",
++          "logical_calls": 0
++        },
++        "metadata": {
++          "kind": "picture-group",
++          "drillFilters": [],
++          "queried": false,
++          "fields": []
++        },
++        "features": {
++          "assist": false,
++          "tiled": false,
++          "paginated": false,
++          "slider_drag": false,
++          "adopted_carousel": false,
++          "map_prewarmed": false
++        },
++        "creation_setup": {
++          "initial_phase": "candidate",
++          "adopt_phase": "active",
++          "showPosition": "preview",
++          "element": {
++            "id": "chart-target",
++            "style": {
++              "adaptation": "original"
++            },
++            "propValue": {
++              "urlList": [
++                {
++                  "url": "/s049-picture-one.png"
++                },
++                {
++                  "url": "/s049-picture-two.png"
++                }
++              ]
++            },
++            "carousel": {
++              "enable": true,
++              "time": 5
++            },
++            "actionSelection": {}
++          }
++        }
++      }
+     }
+   ],
+   "traces": [
+@@ -12834,8 +12998,8 @@
+     {
+       "id": "S049-RESOURCE-PICTURE/carousel-interval/picture-group-queried/handle-then-unmount",
+       "case_id": "S049-RESOURCE-PICTURE",
+-      "fixture_id": "F3-0f4015c3c1e6a3604078",
+-      "fixture_sha256": "0f4015c3c1e6a3604078f234a05ca8d0569dbde20a46024162207769b88f9e37",
++      "fixture_id": "F5-df470ba5cb485f63f40b",
++      "fixture_sha256": "df470ba5cb485f63f40b4f2f83a53b14a4cc2d22b5bf5d20e58197dfb1f4d908",
+       "argv": [
+         "node",
+         "tests/quality/s049-paste-reliability/check.mjs",
+@@ -12848,8 +13012,8 @@
+     {
+       "id": "S049-RESOURCE-PICTURE/carousel-interval/picture-group-queried/unmount-then-handle",
+       "case_id": "S049-RESOURCE-PICTURE",
+-      "fixture_id": "F3-0f4015c3c1e6a3604078",
+-      "fixture_sha256": "0f4015c3c1e6a3604078f234a05ca8d0569dbde20a46024162207769b88f9e37",
++      "fixture_id": "F5-df470ba5cb485f63f40b",
++      "fixture_sha256": "df470ba5cb485f63f40b4f2f83a53b14a4cc2d22b5bf5d20e58197dfb1f4d908",
+       "argv": [
+         "node",
+         "tests/quality/s049-paste-reliability/check.mjs",
+--- a/core/core-frontend/tests/quality/s049-paste-reliability/README.md
++++ b/core/core-frontend/tests/quality/s049-paste-reliability/README.md
+@@ -2,9 +2,11 @@
+ 
+ ## 冻结来源与执行分母
+ 
+-本入口消费 `Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/design-r003.md`、`cases-r004.json` 及其冻结纯物化器。`registry.mjs` 先核对原件摘要，再执行物化器并核对89个case、733条轨迹、50个fixture的身份与摘要。`fixtures-r001.json` 保存可重建的派生输入和逐轨迹绑定。
++本入口消费 `Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/design-r003.md`、`cases-r005.json` 及其冻结纯物化器。`registry.mjs` 先核对原件摘要，再执行物化器并核对 89 个 case、733 条轨迹、51 个 fixture 的身份与摘要。`fixtures-r001.json` 保存可重建的派生输入和逐轨迹绑定。
+ 
+-147个资源slot及50条历史c2案例的演进由资源子域消费。其中c2的32条正常轨迹与18个故障案例的三种场景形成86条当前轨迹。原回归入口及执行顺序由上层quality runner的版本契约管理。
++`cases-r004.json` 保留为演进谱系和对比输入。r005 的真实物化父输入为 `cases-r002.json`，SHA-256 为 `02003e36d1ea7a4dbd7e58d75c3b2b1aea31d79249fb20ef5b3d62e3f4d9924f`。冻结 r005 的 `parent_ref` 声明此摘要，原物化器在读取父输入时严格校验，正式重放包直接包含该父文件。
++
++147 个资源 slot 及 50 条历史 c2 案例的演进由资源子域消费。其中 c2 的 32 条正常轨迹与 18 个故障案例的三种场景形成 86 条当前轨迹。原回归入口及执行顺序由上层 quality runner 的版本契约管理。
+ 
+ ## 运行方式
+ 
+@@ -16,32 +18,32 @@
+ node tests/quality/s049-paste-reliability/check.mjs --case S049-ADOPT-W18 --trace S049-ADOPT-W18/after-write --output /tmp/s049-one-trace
+ ```
+ 
+-默认入口按冻结顺序汇总733条轨迹。多轨迹执行为每条启动独立Node进程，汇总端核对返回的trace ID、fixture SHA、registry SHA和实际退出码。单条入口执行对应的真实调用链。`--output`目录包含进度和最终结果，未知、重复或缺少参数的选项会使入口失败。
++默认入口按冻结顺序汇总 733 条轨迹。多轨迹执行为每条启动独立 Node 进程，汇总端核对返回的 trace ID、fixture SHA、registry SHA 和实际退出码。单条入口执行对应的真实调用链。`--output`目录包含进度和最终结果，未知、重复或缺少参数的选项会使入口失败。
+ 
+-每条结果分别记录合同、执行、行为和错误指纹。退出码0表示所选观察通过，退出码1表示已观察到业务断言失败或阶段类型结构缺口，退出码2表示装载、fixture、子进程、执行或源码摘要核对失败。完整有效RED的认定交由独立核对完成。
++每条结果分别记录合同、执行、行为和错误指纹。退出码 0 表示所选观察通过，退出码 1 表示已观察到业务断言失败或阶段类型结构缺口，退出码 2 表示装载、fixture、子进程、执行或源码摘要核对失败。完整有效 RED 的认定交由独立核对完成。
+ 
+ ## 真实调用与观察
+ 
+-`harness.mjs` 在同一bundle中装载真实Vue、Pinia、dvMain、snapshot、user、clipboard、receiver、保存入口和原wrapper setup。候选通过真实request、receiver及原wrapper进入原FilterPasteRenderer setup，再由原renderer SFC创建和准备资源。旧renderer和候选使用独立SDK/DOM工厂，Store与Vue实例共享。
++`harness.mjs` 在同一 bundle 中装载真实 Vue、Pinia、dvMain、snapshot、user、clipboard、receiver、保存入口和原 wrapper setup。候选通过真实 request、receiver 及原 wrapper 进入原 FilterPasteRenderer setup，再由原 renderer SFC 创建和准备资源。旧 renderer 和候选使用独立 SDK/DOM 工厂，Store 与 Vue 实例共享。
+ 
+-API响应、SDK、DOM尺寸、外围UI和身份缓存采用具名边界。SDK输入按封闭缺省字段和已绑定的原UiC234来源补齐。冻结fixture显式给出的值始终用于初态核对。完整实际prepare输入、补充键、来源摘要及输入摘要进入结果。缺字段和错误输入负控可以显式关闭补齐。
++API 响应、SDK、DOM 尺寸、外围 UI 和身份缓存采用具名边界。SDK 输入按封闭缺省字段和已绑定的原 UiC234 来源补齐。冻结 fixture 显式给出的值始终用于初态核对。完整实际 prepare 输入、补充键、来源摘要及输入摘要进入结果。缺字段和错误输入负控可以显式关闭补齐。
+ 
+-真实写入表达式前后的注入保留原表达式及返回值，同时记录生产来源SHA和唯一源码锚点。Store、snapshot和owner操作沿原入口执行。观察同时记录值、自有键、对象引用、当前画布、保存事实、编辑代次和实际清理次数。
++真实写入表达式前后的注入保留原表达式及返回值，同时记录生产来源 SHA 和唯一源码锚点。Store、snapshot 和 owner 操作沿原入口执行。观察同时记录值、自有键、对象引用、当前画布、保存事实、编辑代次和实际清理次数。
+ 
+-初态的 `saveActive` 对应公开状态的 `saveAuthenticated`，`pending_count`、`unknown_count`分别对应pending与outcomeUnknown数量。无owner时的原始公开状态另行保存，规范化的false值用于冻结UNMANAGED行为条件。phase直接核对真实公开phase。错误初态进入fixture_state_gap。
++初态的 `saveActive` 对应公开状态的 `saveAuthenticated`，`pending_count`、`unknown_count`分别对应 pending 与 outcomeUnknown 数量。无 owner 时的原始公开状态另行保存，规范化的 false 值用于冻结 UNMANAGED 行为条件。phase 直接核对真实公开 phase。错误初态进入 fixture_state_gap。
+ 
+ ## 定时、清理与故障控制
+ 
+-超时轨迹保存生产入口实际登记的毫秒数。测试使用显式时钟倍率缩短等待，S2保留原lodash debounce的实际调度过程。结果中的 `clock_scale` 与 `wall_clock_timing_claim` 标记该执行环境，定时配置与迟到结果的失活分别观察。
++超时轨迹保存生产入口实际登记的毫秒数。测试使用显式时钟倍率缩短等待，S2 保留原 lodash debounce 的实际调度过程。结果中的 `clock_scale` 与 `wall_clock_timing_claim` 标记该执行环境，定时配置与迟到结果的失活分别观察。
+ 
+-每次运行持有独立临时目录。finally负责卸载已登记组件、清理本次timer、恢复全局描述符、移除本次bundle的CommonJS父引用和缓存，并移除该Vue副本登记的全局setter。Pinia实例身份及清理后的Store集合进入清理报告。
++每次运行持有独立临时目录。finally 负责卸载已登记组件、清理本次 timer、恢复全局描述符、移除本次 bundle 的 CommonJS 父引用和缓存，并移除该 Vue 副本登记的全局 setter。Pinia 实例身份及清理后的 Store 集合进入清理报告。
+ 
+-`check-harness.mjs` 的受控子进程覆盖并发、未知import、装载、挂载、断言、清理、报告写入失败、指定退出码、缺fixture和轨迹遗漏、重复、未知。原始错误与清理错误分别保存。请求、Store及snapshot污染负控调用实际观察入口，并要求错误断言在子进程中产生非零退出码。
++`check-harness.mjs` 的受控子进程覆盖并发、未知 import、装载、挂载、断言、清理、报告写入失败、指定退出码、缺 fixture 和轨迹遗漏、重复、未知。原始错误与清理错误分别保存。请求、Store 及 snapshot 污染负控调用实际观察入口，并要求错误断言在子进程中产生非零退出码。
+ 
+ ## 阶段类型与证据边界
+ 
+-`types-check.mjs` 为冻结设计的PasteAdoptionOutcome执行合法阶段、阶段混用及约束移除检查。生产阶段类型尚未存在时，实际TypeScript诊断归为type_structure_gap，行为保留not_observed。该结果独立于已执行的业务RED。
++`types-check.mjs` 为冻结设计的 PasteAdoptionOutcome 执行合法阶段、阶段混用及约束移除检查。生产阶段类型尚未存在时，实际 TypeScript 诊断归为 type_structure_gap，行为保留 not_observed。该结果独立于已执行的业务 RED。
+ 
+ 恢复自身异常轨迹先完成本分支前向写入，再注入主错误。当前生产恢复路径的可达性与二次补偿故障命中分别记录。二次故障尚未到达时，结果显式说明可观察到的恢复缺口及尚待执行的恢复行为。
+ 
+-本目录交付测试候选、未修生产基线观察及重放输入。生产准入、CR/QAC/Session状态和Goal结论由后续独立流程依据实际证据处理。
++本目录交付测试候选、未修生产基线观察及重放输入。生产准入、CR/QAC/Session 状态和 Goal 结论由后续独立流程依据实际证据处理。

@@ -1,0 +1,144 @@
+{
+  "schema_version": "s052_fi_r2_actual_partial_direct_independent_findings_v1",
+  "at_utc": "2026-11-27T13:27:07.887914+00:00",
+  "reviewer": "/root/s052_webserver_api_pre_review",
+  "mode": "delta",
+  "evidence_verdict": "PASS_BOUNDED_DIRECT_RUNTIME_EVIDENCE_REVIEW",
+  "runtime_verdict": "NOT_READY_FI01_BOOTSTRAP_FAILED_FI02_NOT_RUN",
+  "overall_verdict": "PARTIAL_REAL_RUNTIME_FAILED_BEFORE_IDENTITY",
+  "blocking_count": 0,
+  "nonblocking_count": 0,
+  "findings": [],
+  "blocking_count_scope": "仅当前证据可核性与声明边界；实际FI未就绪的原义务仍未完成，不是产品通过",
+  "actual_unfinished_obligations": [
+    {
+      "id": "FI01",
+      "status": "failed",
+      "stage": "empty_real_bootstrap",
+      "kind": "unclassified",
+      "blocks_identity_acceptance": true
+    },
+    {
+      "id": "FI02",
+      "status": "standard_skipped_not_run",
+      "blocks_identity_acceptance": true
+    }
+  ],
+  "observed": {
+    "tool_collector_cli_codes": [
+      1,
+      1,
+      1
+    ],
+    "tool_session": 61235,
+    "tool_provenance": "root durable receipt; Reviewer未重新执行或重新取得原工具会话",
+    "stats": {
+      "startTime": "2026-11-27T13:14:33.581Z",
+      "duration": 47249.417,
+      "expected": 0,
+      "skipped": 1,
+      "unexpected": 1,
+      "flaky": 0
+    },
+    "backend_three_readiness": {
+      "modelDesktop": true,
+      "communityUserInfo": true,
+      "engineH2Record": true,
+      "startupLogs": {
+        "logsPresent": true,
+        "startupGenericErrorCount": 0,
+        "initializationFingerprintCount": 0,
+        "window": "complete current startup logs before authentication cases; not final EOF"
+      }
+    },
+    "actual_optimizer": {
+      "noDiscovery": true,
+      "includeCount": 147,
+      "uniqueIncludeCount": 140,
+      "reviewedOverlayCount": 139,
+      "matchesReviewedMerge": true
+    },
+    "Vite_public_close": true,
+    "FI01_network": {
+      "requestCount": 337,
+      "loginPostCount": 0,
+      "loginResponseCount": 0,
+      "loginResponseHttpOkCount": 0,
+      "dekeyResponseHttpOkCount": 0,
+      "deniedBusinessMutationCount": 0,
+      "deniedExternalCount": 0,
+      "requestFailureCount": 8,
+      "teardownRequestFailureCount": 0,
+      "moduleHttpFailureCount": 0,
+      "pageErrorCount": 1,
+      "websocketCount": 2
+    },
+    "FI01_cleanupFailureCount": 1,
+    "source4_unchanged": true,
+    "raw_bytes": [
+      168375,
+      6625,
+      150290,
+      0
+    ],
+    "all_raw_init_and_generic_ERROR_counts_zero": true,
+    "R1_scanner_and_reload_keyword_occurrences": 0
+  },
+  "ECONNREFUSED_resolution": {
+    "occurrences": 11,
+    "first_UTC": "2026-11-27T13:14:33.586Z",
+    "last_UTC": "2026-11-27T13:14:40.451Z",
+    "origin": "pw:webserver checking model availability before FI01",
+    "HTTP200_UTC": "2026-11-27T13:14:41.544Z",
+    "available_UTC": "2026-11-27T13:14:41.545Z",
+    "FI01_start_UTC": "2026-11-27T13:14:41.895Z",
+    "FI01_end_from_duration_UTC": "2026-11-27T13:15:14.162000+00:00",
+    "interpretation": "启动就绪前探测；不能当proxy/bootstrap原因或cleanup连接拒绝，也不能对应浏览器8次聚合requestFailure。"
+  },
+  "diagnostic_gaps_not_new_contract_findings": [
+    {
+      "gap": "pageerror只有计数，未捕获安全类别/来源/时点",
+      "source": "identity.spec.mjs:196",
+      "limit": "原始异常原因不可恢复，不能根据count1猜测依赖或页面异常。"
+    },
+    {
+      "gap": "bootstrap将import/回调错误和具体布尔条件收敛为false，外层只留下stage/unclassified",
+      "source": "identity.spec.mjs:233-234",
+      "limit": "不能区分模块失败、Store/cache比较不符或其它未分类错误；不能直接断言poll timeout/realm替换。"
+    },
+    {
+      "gap": "requestFailure聚合route/WS与requestfailed，无具体安全分类或时序",
+      "source": "identity.spec.mjs:159-186",
+      "limit": "8不是8个唯一URL；11个Node就绪探测不属于此browser context。"
+    }
+  ],
+  "next_minimal_recovery_advice": [
+    "先冻结R1/R2失败、DB/raw/cache；不要向139列表盲加依赖或在已迁移R2重跑。",
+    "在原spec内做source-only最小诊断设计：pageerror固定公开类别与阶段/时点、必要时映射已白名单源码ref；bootstrap记录必要比较项布尔与固定import失败类别，requestFailure最小来源分类。原文/动态name/stack/任意URL/query/header/body/token及secret摘要不得落盘。",
+    "保持原FI/auth/HTTP/零失败/cleanup判据和已观察的noDiscovery政策；诊断不能把not_ready变pass或替代两FI。独立核新源码/输入后用新冷root另准入一次原FI；只有新证据明确指出缺模块才定向修恢复设计。"
+  ],
+  "unknowns": [
+    "pageerror原始原因与请求失败具体因果",
+    "bootstrap哪个必要项不成立",
+    "139是否覆盖两FI实际CJS/懒加载闭包",
+    "token/cache/state及FI02应用拒绝",
+    "Java raw code/signal、OS owner/完整资源/未来写入"
+  ],
+  "recovery_implementation_or_retry_authorized_by_review": false,
+  "full5994_rescan": false,
+  "secret_config_credentials_DB_state_content_read": false,
+  "raw_content_hash_or_dump": false,
+  "source_or_run_modified": false,
+  "original_counts": {
+    "CR": 24,
+    "QAC": 11,
+    "Sessions": 7,
+    "closed_CR": 20
+  },
+  "CR21_to24": "open",
+  "S052": "doing",
+  "S053": "todo",
+  "S041_S046": "deferred",
+  "new_CR25": false,
+  "CR_Session_Goal_closed": false
+}

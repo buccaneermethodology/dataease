@@ -1,0 +1,111 @@
+{
+  "schema_version": "s052_private_engine_config_recovery_independent_validation_findings.v2",
+  "at_utc": "2026-11-27T01:35:06.934382+00:00",
+  "reviewer": "/root/s052_webserver_api_pre_review",
+  "mode": "full_baseline",
+  "evidence_package_verdict": "PASS_BOUNDED_OBSERVATIONS",
+  "runtime_acceptance": "PASS_BOUNDED_PRIVATE_ENVIRONMENT_READINESS_JAVA_EXIT_UNKNOWN",
+  "verdict_zh": "本片配置恢复与私有环境就绪有界通过；真实Java终态未知，原Goal仍未完成",
+  "bounded_private_environment_readiness": true,
+  "full_product_environment_or_permissions_acceptance": false,
+  "blocking_count": 0,
+  "nonblocking_count": 0,
+  "findings": [],
+  "questions": [],
+  "builder_repair_required": [],
+  "prior_finding_dispositions": [
+    {
+      "id": "S052-PRIVATE-COLD-START-VAL1-B01",
+      "status": "resolved_for_run_r002_by_config_only_adaptation",
+      "scope": "仅新run-r002；首轮失败与原finding保留",
+      "evidence": [
+        "唯一配置语义变化dataease.path.engine去file:",
+        "实际engine HTTP/业务/id字符串/type h2断言通过",
+        "完整stdout/info/error日志ERROR与三个旧初始化fingerprint均0"
+      ],
+      "not_new_CR25": true
+    }
+  ],
+  "required_not_observed": [
+    {
+      "id": "REAL-JAVA-STOP",
+      "raw_exit_code": null,
+      "raw_signal": null,
+      "verdict": "Unknown/not_observed",
+      "blocks": "真实expected-stop policy与CR22关闭；不阻断当前有界配置恢复合同"
+    },
+    {
+      "id": "DURING-RUN-LISTENER-OWNER",
+      "verdict": "not_observed",
+      "note": "12个lsof全部post-run，不能外推运行中owner"
+    },
+    {
+      "id": "FINITE-PID-AND-FULL-GROUP-STATE",
+      "verdict": "not_observed",
+      "note": "本轮没有额外ps73601；不能从无监听推PID/进程组消失"
+    }
+  ],
+  "evidence_limits": [
+    {
+      "id": "SOURCE-CONSTANTS-NOT-RUNTIME-PROBES",
+      "note": "browserUsed/csvImported/businessSaveRequests是声明常量；仅以spec与配置调用清单支持request-only范围，不作独立运行计数或CR17无副作用证据"
+    },
+    {
+      "id": "OLD-SENSITIVE-FILE-PROTECTION",
+      "independent_nonsecret_hash_count": 26,
+      "old_run_stat_file_count": 31,
+      "sensitive_files_stat_only_count": 5,
+      "all31_aggregate_recomputed_independently": false,
+      "author_all31_preservation_status": "reported_unchanged",
+      "note": "两份配置/两份credential/metadata DB禁读，未重算内容；作者聚合声明不提升为observed_pass"
+    },
+    {
+      "id": "SECRET-VALUES-AND-DUAL-CONFIG",
+      "independent_fixed_values_checked": 24,
+      "random_values_parsed": false,
+      "credential_content_read": false,
+      "dual_config_full_byte_equality": "source/prepare/standard verifyPrepared关联支持；本lane未读秘密字节独立重算"
+    }
+  ],
+  "checked_dimensions": [
+    "卡/上下文/Builder准入",
+    "完整三源delta及四源before/after快照",
+    "显式binding拒绝与有效import无prepare",
+    "28策略唯一语义变化",
+    "26键/24固定值/2省略秘密策略",
+    "权限及本轮资源0",
+    "标准report及三类真实GET断言",
+    "完整三日志Gate",
+    "元库/engine文件/JCache/迁移关联",
+    "标准停止与Unknown",
+    "12个post-run lsof时间边界",
+    "原非秘密文件/旧报告/patch及3225保护refs",
+    "角色分列和原Goal分母"
+  ],
+  "follow_on": {
+    "status": "ELIGIBLE_INPUT_FOR_MINIMAL_IDENTITY_SETUP_DESIGN_AND_SEPARATE_MATCHING_ADMISSION",
+    "execution_authorized_by_this_review": false,
+    "actual_setup_executed": false
+  },
+  "unverified_product_and_behavior": [
+    "真实权限/拒绝路径",
+    "独立身份fixture",
+    "CSV/当前前端/业务save/保存重开",
+    "完整引擎query和DB行直接读回",
+    "CR17产品无副作用",
+    "56家族完整验证",
+    "OS全网络/IO与完整生命周期"
+  ],
+  "source_scope_statement_zh": "源码调用清单仅三类GET及标准readiness/engine轮询，不宣称总HTTP次数恰好3；正常初始化写入不被常量抹去",
+  "original_counts": {
+    "CR": 24,
+    "QAC": 11,
+    "Sessions": 7,
+    "closed_CR": 20
+  },
+  "CR21_24_closed_by_this_review": false,
+  "CR22_expected_stop_policy_verified": false,
+  "Session_or_Goal_closed": false,
+  "reexecuted_runtime_or_tests": false,
+  "claim_ceiling": "只接受当前配置恢复与私有环境就绪有界事实，不接受身份/权限/业务/Java终态或Goal完成"
+}

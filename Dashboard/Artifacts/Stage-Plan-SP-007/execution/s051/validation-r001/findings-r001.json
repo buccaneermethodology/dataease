@@ -1,0 +1,111 @@
+{
+  "schema_version": "de_quality_s051_validation_findings_v1",
+  "reviewer": "/root/s051_validator",
+  "producer": "/root/s051_builder",
+  "session_id": "DE-EXEC-S051",
+  "round": 1,
+  "mode": "full_baseline",
+  "at": "2026-11-19T12:10:32.845014+00:00",
+  "card_sha256": "8247ff7a8da5863eaa284f432a1422df9c3f3445471ef584de226859f395aecf",
+  "verdict": "fail",
+  "verdict_meaning_zh": "当前14文件候选有原义务覆盖阻断，不能关闭CR15/QAC07；完整58和733通过不覆盖遗漏模板",
+  "blocking_count": 1,
+  "non_blocking_count": 0,
+  "findings": [
+    {
+      "id": "S051-V1-B01",
+      "priority": "P2",
+      "blocking": true,
+      "title": "图片组真实属性模板未接展开求值门，收起状态仍克隆并序列化每次新响应",
+      "obligation_ids": [
+        "CR-15",
+        "QAC-07"
+      ],
+      "case_ids": [
+        "S051-C01",
+        "S051-C02",
+        "S051-C05",
+        "S051-C06",
+        "S051-C10"
+      ],
+      "source": {
+        "path": "core/core-frontend/src/custom-component/picture-group/Attr.vue",
+        "sha256": "f270e42f10a25a84dfe1858596e583385793b2b69397fe1447547599246da9c5",
+        "line_start": 99,
+        "line_end": 102,
+        "related_lines": [
+          26,
+          27
+        ],
+        "quote": "<details v-if=\"enabled\" data-testid=\"chart-filter-copy-diagnostic\"> ... <pre>{{ diagnostic }}</pre> ... </details>"
+      },
+      "test_gap": {
+        "path": "core/core-frontend/tests/quality/s051-diagnostic-cost/harness.mjs",
+        "line_start": 159,
+        "line_end": 168,
+        "description": "只编译editor/index.vue的details模板，没有覆盖另一个真实hook调用方"
+      },
+      "trigger": "DEV/validation启用、编辑会话、图片组面板、details默认closed，pending观测接纳4096x8响应并Vue drain",
+      "actual": {
+        "closed": true,
+        "counts": {
+          "clipboard_read_clone": 3,
+          "observation_read_clone": 1,
+          "response_capture_clone": 1,
+          "diagnostic_serialize": 1,
+          "light_projection_serialize": 2,
+          "full_output_compose": 2
+        },
+        "pre_payload_rows": 4096
+      },
+      "expected": {
+        "observation_read_clone": 0,
+        "diagnostic_serialize": 0,
+        "response_capture_clone": 1,
+        "reason": "原CR15重型详情展开生成；closed修订仅失效"
+      },
+      "evidence": [
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/validation-r001/independent-probe-r001.mjs",
+          "sha256": "262949afcd7a928e5ec8d3b40c5aa510804f44899673fef94b49e3f183f631b5"
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/validation-r001/independent-probe-result-r001.json",
+          "sha256": "49a633306e9c19fd99591dd052c79e664cab0154df60655666f0e4cc5e679cc5"
+        }
+      ],
+      "observation_layer": "真实Attr原details模板+真实hook/生产模块+Vue custom renderer，非完整Attr SFC/浏览器",
+      "minimal_repair": "按真实Attr调用接diagnosticOpen/setDiagnosticOpen并对pre条件求值；维护覆盖两个真实模板的closed更新/open/reopen/unmount；保全前像并更新当前candidate/replay/BDD来源，不改冻结expected或显式getter契约。",
+      "same_family_scan": "全src hook调用方恰editor/index.vue和picture-group/Attr.vue；前者已接门，后者是唯一当前已见遗漏。",
+      "authority_disposition": "原CR15/QAC07范围漏接，不新增CR25/不缩分母/不重开第四轮设计预审",
+      "owner": "后续匹配Builder，由root控制",
+      "post_repair_prediction": "只做有界Delta：实际修复/同类扫描/真实两个模板及受影响回归/新来源与重放绑定；预测不是准入或pass"
+    }
+  ],
+  "non_blocking_findings": [],
+  "known_limits_not_new_findings": [
+    "custom renderer不是浏览器/生产性能基准；未验原生toggle与真实网络",
+    "Progress浏览器/键盘/390px not_verified",
+    "S050 N01原24之外未修复，S053/最终报告继续披露",
+    "DEV49/保存重开/数据库Provider/真实权限及SymbolicMap既有保护评估仍归S053"
+  ],
+  "denominators_preserved": {
+    "CR": 24,
+    "QAC": 11,
+    "sessions": 7,
+    "currently_disposed": 19
+  },
+  "state_changes": false,
+  "admission_issued": false,
+  "final_state_binding": false,
+  "root_results": {
+    "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/root-regression-r001/root-readback-r001.json",
+    "sha256": "3dcc00705b8b619b7d8e4e0c23ff8036454405ea5962bad7150180792db22532"
+  },
+  "root_logs": {
+    "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/root-regression-r001/log-index-r001.json",
+    "sha256": "a808028c80c3d3486f2254fd0f3fa08f576fc1f4970d0310a1ade1409473b916"
+  },
+  "claim_ceiling": "首轮独立实现全基线与真实根回归绑定；非Session/Goal完成",
+  "semantic_review_disposition": "原调用方实现漏接，沿既有r003修复，不新增authority/政策/运行域；独立实现Delta，不重开第四轮设计预审"
+}

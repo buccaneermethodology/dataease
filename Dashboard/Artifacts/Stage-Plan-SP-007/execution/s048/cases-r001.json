@@ -1,0 +1,558 @@
+{
+  "schema_version": "de_quality_s048_cases_v1",
+  "case_set_id": "SP007-S048-r001",
+  "scope": "CR01/02/03/04/06/14；完整Goal分母保持",
+  "oracle_authority": "execution/authority.md + completion-contract.json + 原lifecycle r004；具体政策见design-r001.md",
+  "frozen_for_builder": true,
+  "forbidden_collapses": [
+    "关整个lifecycle或删接线求绿",
+    "受管失败静默legacy",
+    "ok等于persist成功",
+    "编辑代次等于document身份",
+    "丢unknown或duplicate-create保护",
+    "用回包顺序推断服务端顺序",
+    "helper/stub替代真实Pinia组件保存链",
+    "fixture.expected代替行为观察",
+    "API seam成功等于浏览器保存重开"
+  ],
+  "cases": [
+    {
+      "id": "S048-PINIA-UNDO",
+      "cr_ids": [
+        "CR-01"
+      ],
+      "initial_state": "新建非模板、真实Pinia、有效managed确认；实际recordSnapshot两次",
+      "event_trace": "调用实际snapshot.undo，再redo",
+      "oracle": "manifest命中；phase始终open；readDesign实际发布组件ok；完整根/样式按历史恢复；无新增历史/redo截断",
+      "expected_failure_fingerprint": "MANIFEST_PROXY_IDENTITY_MISS",
+      "current_source_evidence": "observed_red_execution_ok: S048-PINIA-UNDO-BASELINE",
+      "required_layer": "real_store_component_save_chain",
+      "execution_method": "按design-r001正式harness要求，执行真实模块并输出逐步状态/请求/回调/dirty观察；冻结oracle不从生产实现重算"
+    },
+    {
+      "id": "S048-HISTORY-PUBLISHED-ROOT",
+      "cr_ids": [
+        "CR-02"
+      ],
+      "initial_state": "已确认managed组件，实际Pinia snapshot存在；显式toRaw以隔离CR01",
+      "event_trace": "实际prepareHistory、commitHistory、snapshotPublish",
+      "oracle": "published component与selection raw同根；allows=true、readDesign.ok=true，后续query/redo有效",
+      "expected_failure_fingerprint": "HISTORY_CAPSULE_DIFFERENT_PUBLISHED_ROOT",
+      "current_source_evidence": "observed_red_execution_ok: S048-HISTORY-PUBLISHED-ROOT-BASELINE",
+      "required_layer": "real_store_component_save_chain",
+      "execution_method": "按design-r001正式harness要求，执行真实模块并输出逐步状态/请求/回调/dirty观察；冻结oracle不从生产实现重算"
+    },
+    {
+      "id": "S048-MANIFEST-OWNERSHIP",
+      "cr_ids": [
+        "CR-01",
+        "CR-02"
+      ],
+      "initial_state": "有效根/Manifest",
+      "event_trace": "未append登记、克隆snapshot、序列化重建、另一epoch、边界undo/redo",
+      "oracle": "未append不登记；伪造/另一epoch不得认证；缺Manifest按既有unmanaged全根恢复/身份字段保护；边界无revision/event变化",
+      "expected_failure_fingerprint": "MANIFEST_AUTHORITY_WIDENED",
+      "current_source_evidence": "green_preservation_builder_witness_required",
+      "required_layer": "real_store_component_save_chain",
+      "execution_method": "按design-r001正式harness要求，执行真实模块并输出逐步状态/请求/回调/dirty观察；冻结oracle不从生产实现重算"
+    },
+    {
+      "id": "S048-CONFIRM-DATE",
+      "cr_ids": [
+        "CR-03"
+      ],
+      "initial_state": "新建dashboard真实SFC，合法日期草稿，字段/校验fixture有效",
+      "event_trace": "只点击一次实际confirm button；drain nextTick",
+      "oracle": "对当前实际组件写入该普通配置，dialog关闭，快照缓存一次、reRenderAll/queryData一对；不需第二次确认",
+      "expected_failure_fingerprint": "ORDINARY_CONFIRM_INTERCEPTED",
+      "current_source_evidence": "builder_first_step_witness_required",
+      "required_layer": "real_store_component_save_chain",
+      "execution_method": "按design-r001正式harness要求，执行真实模块并输出逐步状态/请求/回调/dirty观察；冻结oracle不从生产实现重算"
+    },
+    {
+      "id": "S048-CONFIRM-MULTIPLE",
+      "cr_ids": [
+        "CR-03"
+      ],
+      "initial_state": "新建dashboard真实SFC，合法多选草稿，字段/校验fixture有效",
+      "event_trace": "只点击一次实际confirm button；drain nextTick",
+      "oracle": "对当前实际组件写入该普通配置，dialog关闭，快照缓存一次、reRenderAll/queryData一对；不需第二次确认",
+      "expected_failure_fingerprint": "ORDINARY_CONFIRM_INTERCEPTED",
+      "current_source_evidence": "observed_red_execution_ok: S048-COMPONENT-MULTIPLE-CONFIRM-BASELINE",
+      "required_layer": "real_store_component_save_chain",
+      "execution_method": "按design-r001正式harness要求，执行真实模块并输出逐步状态/请求/回调/dirty观察；冻结oracle不从生产实现重算"
+    },
+    {
+      "id": "S048-CONFIRM-MULTI-CONDITION",
+      "cr_ids": [
+        "CR-03"
+      ],
+      "initial_state": "新建dashboard真实SFC，合法多条件草稿，字段/校验fixture有效",
+      "event_trace": "只点击一次实际confirm button；drain nextTick",
+      "oracle": "对当前实际组件写入该普通配置，dialog关闭，快照缓存一次、reRenderAll/queryData一对；不需第二次确认",
+      "expected_failure_fingerprint": "ORDINARY_CONFIRM_INTERCEPTED",
+      "current_source_evidence": "builder_first_step_witness_required",
+      "required_layer": "real_store_component_save_chain",
+      "execution_method": "按design-r001正式harness要求，执行真实模块并输出逐步状态/请求/回调/dirty观察；冻结oracle不从生产实现重算"
+    },
+    {
+      "id": "S048-CONFIRM-MANAGED-POSITIVE",
+      "cr_ids": [
+        "CR-03"
+      ],
+      "initial_state": "原carrier fixture合法普通文本单选、来源有效",
+      "event_trace": "实际button确认→query组件消费",
+      "oracle": "managed能力仍open，真实组件reader/query允许、事件一对；不会以关闭全生命周期求绿",
+      "expected_failure_fingerprint": "MANAGED_FEATURE_DISABLED",
+      "current_source_evidence": "green_preservation_builder_witness_required",
+      "required_layer": "real_store_component_save_chain",
+      "execution_method": "按design-r001正式harness要求，执行真实模块并输出逐步状态/请求/回调/dirty观察；冻结oracle不从生产实现重算"
+    },
+    {
+      "id": "S048-CONFIRM-MANAGED-REJECT",
+      "cr_ids": [
+        "CR-03"
+      ],
+      "initial_state": "managed_candidate分别含未知字段/非法value/陈旧raw/expectedRevision",
+      "event_trace": "实际confirm→重复确认",
+      "oracle": "明确用户错误反馈，当前root未被legacy改写、无成功事件；重复也不静默legacy，需合法重新登记/重开",
+      "expected_failure_fingerprint": "MANAGED_FAILURE_SILENT_OR_LEGACY_FALLTHROUGH",
+      "current_source_evidence": "builder_first_step_witness_required",
+      "required_layer": "real_store_component_save_chain",
+      "execution_method": "按design-r001正式harness要求，执行真实模块并输出逐步状态/请求/回调/dirty观察；冻结oracle不从生产实现重算"
+    },
+    {
+      "id": "S048-PRECHECK-CONFIRM",
+      "cr_ids": [
+        "CR-04"
+      ],
+      "initial_state": "实际canvasSaveWithParams create，appName check deferred",
+      "event_trace": "实际组件确认新配置→name check resolve→create成功scalarID",
+      "oracle": "仍发送一次原完整payload；pending为空；owner.targetId=dvInfo.id=返回ID；新root/dirty保留；callback/reset=0；下次update",
+      "expected_failure_fingerprint": "SAVE_TOKEN_NOT_RETIRED_AFTER_EDIT",
+      "current_source_evidence": "observed_red_execution_ok: S048-PRECHECK-CONFIRM-BASELINE",
+      "required_layer": "real_store_component_save_chain",
+      "execution_method": "按design-r001正式harness要求，执行真实模块并输出逐步状态/请求/回调/dirty观察；冻结oracle不从生产实现重算"
+    },
+    {
+      "id": "S048-PRECHECK-UNDO",
+      "cr_ids": [
+        "CR-04"
+      ],
+      "initial_state": "实际managed create或update已捕获，name check挂起",
+      "event_trace": "实际snapshot.undo→检查放行→保存ACK",
+      "oracle": "保存document epoch不变，仍发送原捕获版本；pending归零；新历史状态保持dirty，不运行旧成功callback",
+      "expected_failure_fingerprint": "SAVE_SEND_REJECTED_BY_QUERY_GENERATION",
+      "current_source_evidence": "builder_first_step_witness_required",
+      "required_layer": "real_store_component_save_chain",
+      "execution_method": "按design-r001正式harness要求，执行真实模块并输出逐步状态/请求/回调/dirty观察；冻结oracle不从生产实现重算"
+    },
+    {
+      "id": "S048-PRECHECK-REDO",
+      "cr_ids": [
+        "CR-04"
+      ],
+      "initial_state": "实际managed create或update已捕获，name check挂起",
+      "event_trace": "实际snapshot.redo→检查放行→保存ACK",
+      "oracle": "保存document epoch不变，仍发送原捕获版本；pending归零；新历史状态保持dirty，不运行旧成功callback",
+      "expected_failure_fingerprint": "SAVE_SEND_REJECTED_BY_QUERY_GENERATION",
+      "current_source_evidence": "builder_first_step_witness_required",
+      "required_layer": "real_store_component_save_chain",
+      "execution_method": "按design-r001正式harness要求，执行真实模块并输出逐步状态/请求/回调/dirty观察；冻结oracle不从生产实现重算"
+    },
+    {
+      "id": "S048-CREATE-SCALAR",
+      "cr_ids": [
+        "CR-04",
+        "CR-06"
+      ],
+      "initial_state": "实际managed create唯一独立保存，无编辑",
+      "event_trace": "真实API request seam返回data为非空string ID",
+      "oracle": "pending/unknown均空；owner.targetId===dvInfo.id===scalarID；clean且contentId正确；callback一次、reset一次；下一保存走update",
+      "expected_failure_fingerprint": "CREATE_UI_INTERNAL_IDENTITY_SPLIT",
+      "current_source_evidence": "observed_red_execution_ok: S048-CREATE-SCALAR-BASELINE",
+      "required_layer": "real_store_component_save_chain",
+      "execution_method": "按design-r001正式harness要求，执行真实模块并输出逐步状态/请求/回调/dirty观察；冻结oracle不从生产实现重算"
+    },
+    {
+      "id": "S048-INFLIGHT-CREATE-CONFIRM",
+      "cr_ids": [
+        "CR-04",
+        "CR-06"
+      ],
+      "initial_state": "create已经实际发送，响应deferred",
+      "event_trace": "期间CONFIRM→create ACK scalar→下一次用户保存",
+      "oracle": "先结算原token并identity_only绑定同一ID；不覆盖新编辑/contentId/dirty；不callback/reset/发布/导航；next request update该ID",
+      "expected_failure_fingerprint": "CREATE_ACK_LOST_OR_OLD_CALLBACK_CLEARS_NEW_EDIT",
+      "current_source_evidence": "builder_first_step_witness_required",
+      "required_layer": "real_store_component_save_chain",
+      "execution_method": "按design-r001正式harness要求，执行真实模块并输出逐步状态/请求/回调/dirty观察；冻结oracle不从生产实现重算"
+    },
+    {
+      "id": "S048-INFLIGHT-CREATE-UNDO",
+      "cr_ids": [
+        "CR-04",
+        "CR-06"
+      ],
+      "initial_state": "create已经实际发送，响应deferred",
+      "event_trace": "期间UNDO→create ACK scalar→下一次用户保存",
+      "oracle": "先结算原token并identity_only绑定同一ID；不覆盖新编辑/contentId/dirty；不callback/reset/发布/导航；next request update该ID",
+      "expected_failure_fingerprint": "CREATE_ACK_LOST_OR_OLD_CALLBACK_CLEARS_NEW_EDIT",
+      "current_source_evidence": "builder_first_step_witness_required",
+      "required_layer": "real_store_component_save_chain",
+      "execution_method": "按design-r001正式harness要求，执行真实模块并输出逐步状态/请求/回调/dirty观察；冻结oracle不从生产实现重算"
+    },
+    {
+      "id": "S048-INFLIGHT-CREATE-STYLE-EDIT",
+      "cr_ids": [
+        "CR-04",
+        "CR-06"
+      ],
+      "initial_state": "create已经实际发送，响应deferred",
+      "event_trace": "期间STYLE-EDIT→create ACK scalar→下一次用户保存",
+      "oracle": "先结算原token并identity_only绑定同一ID；不覆盖新编辑/contentId/dirty；不callback/reset/发布/导航；next request update该ID",
+      "expected_failure_fingerprint": "CREATE_ACK_LOST_OR_OLD_CALLBACK_CLEARS_NEW_EDIT",
+      "current_source_evidence": "builder_first_step_witness_required",
+      "required_layer": "real_store_component_save_chain",
+      "execution_method": "按design-r001正式harness要求，执行真实模块并输出逐步状态/请求/回调/dirty观察；冻结oracle不从生产实现重算"
+    },
+    {
+      "id": "S048-UNSENT-CREATE",
+      "cr_ids": [
+        "CR-04",
+        "CR-06"
+      ],
+      "initial_state": "name/precheck尚未发保存请求",
+      "event_trace": "名称重复、检查reject、发送资格失败、markSent失败各分支",
+      "oracle": "request=0、pending归零、unknown无新增、不callback/reset；dirty保持；后续用户重试可捕获",
+      "expected_failure_fingerprint": "UNSENT_TOKEN_LEAK_BUSY",
+      "current_source_evidence": "builder_first_step_witness_required",
+      "required_layer": "real_store_component_save_chain",
+      "execution_method": "按design-r001正式harness要求，执行真实模块并输出逐步状态/请求/回调/dirty观察；冻结oracle不从生产实现重算"
+    },
+    {
+      "id": "S048-UNKNOWN-CREATE",
+      "cr_ids": [
+        "CR-04",
+        "CR-06"
+      ],
+      "initial_state": "保存已发送",
+      "event_trace": "断网/取消/HTTP拒绝而无法确认未写入",
+      "oracle": "pending归零、原完整token进入unknown；dirty保持、不callback/reset/contentId；create继续阻止重复创建，update后来成功不能清该unknown",
+      "expected_failure_fingerprint": "UNKNOWN_REPORTED_AS_SAVED",
+      "current_source_evidence": "green_preservation_builder_witness_required",
+      "required_layer": "real_store_component_save_chain",
+      "execution_method": "按design-r001正式harness要求，执行真实模块并输出逐步状态/请求/回调/dirty观察；冻结oracle不从生产实现重算"
+    },
+    {
+      "id": "S048-DEFINITE-FAILURE-CREATE",
+      "cr_ids": [
+        "CR-04",
+        "CR-06"
+      ],
+      "initial_state": "保存发送状态有明确证据",
+      "event_trace": "特定请求确定已终止未写入→重试",
+      "oracle": "token归零、不unknown、不callback/reset；dirty保持；正常重试可成功",
+      "expected_failure_fingerprint": "DEFINITE_FAILURE_PERMANENT_BUSY",
+      "current_source_evidence": "builder_first_step_witness_required",
+      "required_layer": "real_store_component_save_chain",
+      "execution_method": "按design-r001正式harness要求，执行真实模块并输出逐步状态/请求/回调/dirty观察；冻结oracle不从生产实现重算"
+    },
+    {
+      "id": "S048-UNSENT-UPDATE",
+      "cr_ids": [
+        "CR-04",
+        "CR-06"
+      ],
+      "initial_state": "name/precheck尚未发保存请求",
+      "event_trace": "名称重复、检查reject、发送资格失败、markSent失败各分支",
+      "oracle": "request=0、pending归零、unknown无新增、不callback/reset；dirty保持；后续用户重试可捕获",
+      "expected_failure_fingerprint": "UNSENT_TOKEN_LEAK_BUSY",
+      "current_source_evidence": "builder_first_step_witness_required",
+      "required_layer": "real_store_component_save_chain",
+      "execution_method": "按design-r001正式harness要求，执行真实模块并输出逐步状态/请求/回调/dirty观察；冻结oracle不从生产实现重算"
+    },
+    {
+      "id": "S048-UNKNOWN-UPDATE",
+      "cr_ids": [
+        "CR-04",
+        "CR-06"
+      ],
+      "initial_state": "保存已发送",
+      "event_trace": "断网/取消/HTTP拒绝而无法确认未写入",
+      "oracle": "pending归零、原完整token进入unknown；dirty保持、不callback/reset/contentId；create继续阻止重复创建，update后来成功不能清该unknown",
+      "expected_failure_fingerprint": "UNKNOWN_REPORTED_AS_SAVED",
+      "current_source_evidence": "green_preservation_builder_witness_required",
+      "required_layer": "real_store_component_save_chain",
+      "execution_method": "按design-r001正式harness要求，执行真实模块并输出逐步状态/请求/回调/dirty观察；冻结oracle不从生产实现重算"
+    },
+    {
+      "id": "S048-DEFINITE-FAILURE-UPDATE",
+      "cr_ids": [
+        "CR-04",
+        "CR-06"
+      ],
+      "initial_state": "保存发送状态有明确证据",
+      "event_trace": "特定请求确定已终止未写入→重试",
+      "oracle": "token归零、不unknown、不callback/reset；dirty保持；正常重试可成功",
+      "expected_failure_fingerprint": "DEFINITE_FAILURE_PERMANENT_BUSY",
+      "current_source_evidence": "builder_first_step_witness_required",
+      "required_layer": "real_store_component_save_chain",
+      "execution_method": "按design-r001正式harness要求，执行真实模块并输出逐步状态/请求/回调/dirty观察；冻结oracle不从生产实现重算"
+    },
+    {
+      "id": "S048-CREATE-MISSING-ID",
+      "cr_ids": [
+        "CR-06"
+      ],
+      "initial_state": "真实managed create",
+      "event_trace": "success envelope分别data=null/空string/{id:string}/畸形值",
+      "oracle": "各pending→unknown，明确失败反馈；dvInfo.id/owner.targetId不猜ID；成功callback/reset=0；duplicate-create仍阻止",
+      "expected_failure_fingerprint": "UNKNOWN_OK_COLLAPSED_TO_SUCCESS",
+      "current_source_evidence": "builder_first_step_witness_required",
+      "required_layer": "real_store_component_save_chain",
+      "execution_method": "按design-r001正式harness要求，执行真实模块并输出逐步状态/请求/回调/dirty观察；冻结oracle不从生产实现重算"
+    },
+    {
+      "id": "S048-PRECHECK-TARGET",
+      "cr_ids": [
+        "CR-04",
+        "CR-06"
+      ],
+      "initial_state": "实际保存流程；未发token",
+      "event_trace": "切换TARGET→原检查或response完成",
+      "oracle": "原token完成退役/归档；未发request=0；已发保留原远端事实；绝不写新页root/id/status/contentId/dirty或运行旧callback；identity不同不冒认旧scope busy",
+      "expected_failure_fingerprint": "STALE_DOCUMENT_RESPONSE_APPLIED_OR_PENDING_LEAK",
+      "current_source_evidence": "builder_first_step_witness_required",
+      "required_layer": "real_store_component_save_chain",
+      "execution_method": "按design-r001正式harness要求，执行真实模块并输出逐步状态/请求/回调/dirty观察；冻结oracle不从生产实现重算"
+    },
+    {
+      "id": "S048-INFLIGHT-TARGET",
+      "cr_ids": [
+        "CR-04",
+        "CR-06"
+      ],
+      "initial_state": "实际保存流程；已发token",
+      "event_trace": "切换TARGET→原检查或response完成",
+      "oracle": "原token完成退役/归档；未发request=0；已发保留原远端事实；绝不写新页root/id/status/contentId/dirty或运行旧callback；identity不同不冒认旧scope busy",
+      "expected_failure_fingerprint": "STALE_DOCUMENT_RESPONSE_APPLIED_OR_PENDING_LEAK",
+      "current_source_evidence": "builder_first_step_witness_required",
+      "required_layer": "real_store_component_save_chain",
+      "execution_method": "按design-r001正式harness要求，执行真实模块并输出逐步状态/请求/回调/dirty观察；冻结oracle不从生产实现重算"
+    },
+    {
+      "id": "S048-PRECHECK-OPTTYPE",
+      "cr_ids": [
+        "CR-04",
+        "CR-06"
+      ],
+      "initial_state": "实际保存流程；未发token",
+      "event_trace": "切换OPTTYPE→原检查或response完成",
+      "oracle": "原token完成退役/归档；未发request=0；已发保留原远端事实；绝不写新页root/id/status/contentId/dirty或运行旧callback；identity不同不冒认旧scope busy",
+      "expected_failure_fingerprint": "STALE_DOCUMENT_RESPONSE_APPLIED_OR_PENDING_LEAK",
+      "current_source_evidence": "builder_first_step_witness_required",
+      "required_layer": "real_store_component_save_chain",
+      "execution_method": "按design-r001正式harness要求，执行真实模块并输出逐步状态/请求/回调/dirty观察；冻结oracle不从生产实现重算"
+    },
+    {
+      "id": "S048-INFLIGHT-OPTTYPE",
+      "cr_ids": [
+        "CR-04",
+        "CR-06"
+      ],
+      "initial_state": "实际保存流程；已发token",
+      "event_trace": "切换OPTTYPE→原检查或response完成",
+      "oracle": "原token完成退役/归档；未发request=0；已发保留原远端事实；绝不写新页root/id/status/contentId/dirty或运行旧callback；identity不同不冒认旧scope busy",
+      "expected_failure_fingerprint": "STALE_DOCUMENT_RESPONSE_APPLIED_OR_PENDING_LEAK",
+      "current_source_evidence": "builder_first_step_witness_required",
+      "required_layer": "real_store_component_save_chain",
+      "execution_method": "按design-r001正式harness要求，执行真实模块并输出逐步状态/请求/回调/dirty观察；冻结oracle不从生产实现重算"
+    },
+    {
+      "id": "S048-PRECHECK-IDENTITY",
+      "cr_ids": [
+        "CR-04",
+        "CR-06"
+      ],
+      "initial_state": "实际保存流程；未发token",
+      "event_trace": "切换IDENTITY→原检查或response完成",
+      "oracle": "原token完成退役/归档；未发request=0；已发保留原远端事实；绝不写新页root/id/status/contentId/dirty或运行旧callback；identity不同不冒认旧scope busy",
+      "expected_failure_fingerprint": "STALE_DOCUMENT_RESPONSE_APPLIED_OR_PENDING_LEAK",
+      "current_source_evidence": "builder_first_step_witness_required",
+      "required_layer": "real_store_component_save_chain",
+      "execution_method": "按design-r001正式harness要求，执行真实模块并输出逐步状态/请求/回调/dirty观察；冻结oracle不从生产实现重算"
+    },
+    {
+      "id": "S048-INFLIGHT-IDENTITY",
+      "cr_ids": [
+        "CR-04",
+        "CR-06"
+      ],
+      "initial_state": "实际保存流程；已发token",
+      "event_trace": "切换IDENTITY→原检查或response完成",
+      "oracle": "原token完成退役/归档；未发request=0；已发保留原远端事实；绝不写新页root/id/status/contentId/dirty或运行旧callback；identity不同不冒认旧scope busy",
+      "expected_failure_fingerprint": "STALE_DOCUMENT_RESPONSE_APPLIED_OR_PENDING_LEAK",
+      "current_source_evidence": "builder_first_step_witness_required",
+      "required_layer": "real_store_component_save_chain",
+      "execution_method": "按design-r001正式harness要求，执行真实模块并输出逐步状态/请求/回调/dirty观察；冻结oracle不从生产实现重算"
+    },
+    {
+      "id": "S048-PRECHECK-UNMOUNT",
+      "cr_ids": [
+        "CR-04",
+        "CR-06"
+      ],
+      "initial_state": "实际保存流程；未发token",
+      "event_trace": "切换UNMOUNT→原检查或response完成",
+      "oracle": "原token完成退役/归档；未发request=0；已发保留原远端事实；绝不写新页root/id/status/contentId/dirty或运行旧callback；identity不同不冒认旧scope busy",
+      "expected_failure_fingerprint": "STALE_DOCUMENT_RESPONSE_APPLIED_OR_PENDING_LEAK",
+      "current_source_evidence": "builder_first_step_witness_required",
+      "required_layer": "real_store_component_save_chain",
+      "execution_method": "按design-r001正式harness要求，执行真实模块并输出逐步状态/请求/回调/dirty观察；冻结oracle不从生产实现重算"
+    },
+    {
+      "id": "S048-INFLIGHT-UNMOUNT",
+      "cr_ids": [
+        "CR-04",
+        "CR-06"
+      ],
+      "initial_state": "实际保存流程；已发token",
+      "event_trace": "切换UNMOUNT→原检查或response完成",
+      "oracle": "原token完成退役/归档；未发request=0；已发保留原远端事实；绝不写新页root/id/status/contentId/dirty或运行旧callback；identity不同不冒认旧scope busy",
+      "expected_failure_fingerprint": "STALE_DOCUMENT_RESPONSE_APPLIED_OR_PENDING_LEAK",
+      "current_source_evidence": "builder_first_step_witness_required",
+      "required_layer": "real_store_component_save_chain",
+      "execution_method": "按design-r001正式harness要求，执行真实模块并输出逐步状态/请求/回调/dirty观察；冻结oracle不从生产实现重算"
+    },
+    {
+      "id": "S048-UPDATE-OVERLAP-ORDERS",
+      "cr_ids": [
+        "CR-04",
+        "CR-06"
+      ],
+      "initial_state": "同目标两次完整不同capture update并发",
+      "event_trace": "按1→2及2→1 ACK各跑；再独立第三次用户保存",
+      "oracle": "前两组pending归零、ack为max seq、dirty与顺序不确定保持、callback=0；第三次无编辑独立成功才能clean/callback",
+      "expected_failure_fingerprint": "RESPONSE_ORDER_ASSUMED_SERVER_ORDER",
+      "current_source_evidence": "green_preservation_builder_witness_required",
+      "required_layer": "real_store_component_save_chain",
+      "execution_method": "按design-r001正式harness要求，执行真实模块并输出逐步状态/请求/回调/dirty观察；冻结oracle不从生产实现重算"
+    },
+    {
+      "id": "S048-UNKNOWN-LATE-ACK",
+      "cr_ids": [
+        "CR-04",
+        "CR-06"
+      ],
+      "initial_state": "已迁移unknown的完整token",
+      "event_trace": "重复/迟到success、后来独立update成功、同scope重入",
+      "oracle": "不以普通pending路径清unknown或运行旧callback；原资源事实可记附加ack；同scope重入仍保护；不自动恢复",
+      "expected_failure_fingerprint": "UNKNOWN_LEDGER_ERASED",
+      "current_source_evidence": "green_preservation_builder_witness_required",
+      "required_layer": "real_store_component_save_chain",
+      "execution_method": "按design-r001正式harness要求，执行真实模块并输出逐步状态/请求/回调/dirty观察；冻结oracle不从生产实现重算"
+    },
+    {
+      "id": "S048-TOKEN-REPLAY",
+      "cr_ids": [
+        "CR-04"
+      ],
+      "initial_state": "合法已结算token与伪造seq/digest/epoch",
+      "event_trace": "重复settle、markSent重放、伪造token",
+      "oracle": "不重复ack/绑定/callback，不改变当前业务状态；真实pending其他token不受损",
+      "expected_failure_fingerprint": "TOKEN_REPLAY_MUTATES_STATE",
+      "current_source_evidence": "green_preservation_builder_witness_required",
+      "required_layer": "real_store_component_save_chain",
+      "execution_method": "按design-r001正式harness要求，执行真实模块并输出逐步状态/请求/回调/dirty观察；冻结oracle不从生产实现重算"
+    },
+    {
+      "id": "S048-UNKNOWN-SCOPE",
+      "cr_ids": [
+        "CR-04",
+        "CR-06"
+      ],
+      "initial_state": "旧unsaved同来源create未知账本",
+      "event_trace": "同URL createInit重入；再切明确另resource/type/identity；旧ACK返回",
+      "oracle": "同来源不能仅createInit清账；另一可识别scope不继承旧busy；旧ACK不能写当前；无法区分同URL新草稿显式保守阻断，不声称跨进程恢复",
+      "expected_failure_fingerprint": "NEW_EPOCH_LAUNDERS_UNKNOWN_OR_CROSS_SCOPE_BUSY",
+      "current_source_evidence": "builder_first_step_witness_required",
+      "required_layer": "real_store_component_save_chain",
+      "execution_method": "按design-r001正式harness要求，执行真实模块并输出逐步状态/请求/回调/dirty观察；冻结oracle不从生产实现重算"
+    },
+    {
+      "id": "S048-LOCAL-THROW",
+      "cr_ids": [
+        "CR-06",
+        "CR-14"
+      ],
+      "initial_state": "远端create/update已明确成功，managed和legacy两路径",
+      "event_trace": "分别Store本地应用、snapshot reset、同步callback抛错；async callback reject",
+      "oracle": "远端结果仍success且不二次unknown；原错误可观测，callback最多一次；dirty按实际本地应用保守；Promise时序符合兼容矩阵",
+      "expected_failure_fingerprint": "LOCAL_EXCEPTION_RECLASSIFIED_REMOTE_UNKNOWN",
+      "current_source_evidence": "builder_first_step_witness_required",
+      "required_layer": "real_store_component_save_chain",
+      "execution_method": "按design-r001正式harness要求，执行真实模块并输出逐步状态/请求/回调/dirty观察；冻结oracle不从生产实现重算"
+    },
+    {
+      "id": "S048-SAVE-COMPATIBILITY",
+      "cr_ids": [
+        "CR-14"
+      ],
+      "initial_state": "managed/legacy×create/update×app/普通；合法当前version/header fixture",
+      "event_trace": "执行两公开保存入口，控制检查/request/response/callback时钟",
+      "oracle": "方法/完整DTO/checkVersion/contentId/watermark/名称/filters清理/API originName转换/headers保持；managed await response，legacy precheck后早返回undefined；callback收到原response一次",
+      "expected_failure_fingerprint": "SAVE_EXTRACTION_CHANGES_PUBLIC_CONTRACT",
+      "current_source_evidence": "green_preservation_builder_witness_required",
+      "required_layer": "real_store_component_save_chain",
+      "execution_method": "按design-r001正式harness要求，执行真实模块并输出逐步状态/请求/回调/dirty观察；冻结oracle不从生产实现重算"
+    },
+    {
+      "id": "S048-TOOLBAR-CALLER-EFFECTS",
+      "cr_ids": [
+        "CR-04",
+        "CR-06",
+        "CR-14"
+      ],
+      "initial_state": "实际DbToolbar/DvToolbar saveResource withPublish与普通保存；mobile",
+      "event_trace": "clean、identity_only、unknown、reject各终态",
+      "oracle": "只有clean执行成功导航/发布/app reload/清dirty；各分支loading引用完整释放；mobile失败不提前reset；预览/外参/联动/跳转/数据集编辑仅clean才原callback",
+      "expected_failure_fingerprint": "CALLER_CLEARS_DIRTY_OR_LOADING_STUCK",
+      "current_source_evidence": "builder_first_step_witness_required",
+      "required_layer": "real_store_component_save_chain",
+      "execution_method": "按design-r001正式harness要求，执行真实模块并输出逐步状态/请求/回调/dirty观察；冻结oracle不从生产实现重算"
+    },
+    {
+      "id": "S048-SHARED-FLOW-USED",
+      "cr_ids": [
+        "CR-14"
+      ],
+      "initial_state": "CR04/06行为已GREEN",
+      "event_trace": "两入口create/update成功/失败/本地异常轨迹",
+      "oracle": "检查/网络分类只有一个共同维护点且生产两路径实际调用；managed/legacy差异仍显式保留，无any扩大",
+      "expected_failure_fingerprint": "SHARED_FLOW_UNUSED_OR_BEHAVIOR_COLLAPSED",
+      "current_source_evidence": "builder_first_step_witness_required",
+      "required_layer": "structure_plus_real_chain",
+      "execution_method": "按design-r001正式harness要求，执行真实模块并输出逐步状态/请求/回调/dirty观察；冻结oracle不从生产实现重算"
+    },
+    {
+      "id": "S048-QUALITY-EXTENSION",
+      "cr_ids": [
+        "CR-14"
+      ],
+      "initial_state": "S047固定原56源码与52默认入口",
+      "event_trace": "追加S048入口、独立replay、遗漏/child失败/未知import负控",
+      "oracle": "原分母和顺序保持、S048默认到达；任意缺项/子失败可靠非零；冻结case和source lineage绑定",
+      "expected_failure_fingerprint": "S048_TEST_ORPHANED_OR_OLD_DENOMINATOR_DROPPED",
+      "current_source_evidence": "builder_first_step_witness_required",
+      "required_layer": "runner_and_package",
+      "execution_method": "按design-r001正式harness要求，执行真实模块并输出逐步状态/请求/回调/dirty观察；冻结oracle不从生产实现重算"
+    }
+  ],
+  "browser_obligation": {
+    "owner_session": "DE-EXEC-S053",
+    "required": "真实浏览器保存→离开→重开、实际query/render与DEV49对账",
+    "current": "not_run",
+    "not_substituted_by": "本文件真实模块+可控request seam"
+  }
+}

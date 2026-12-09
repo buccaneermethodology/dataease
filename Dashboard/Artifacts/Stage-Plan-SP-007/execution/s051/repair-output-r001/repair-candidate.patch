@@ -1,0 +1,568 @@
+--- repair-before/core/core-frontend/src/custom-component/picture-group/Attr.vue
++++ candidate/core/core-frontend/src/custom-component/picture-group/Attr.vue
+@@ -24,7 +24,17 @@
+ const { t } = useI18n()
+ const pictureView = computed(() => canvasViewInfo.value[curComponent.value?.id] as ChartObj)
+ const filterCopyMvp = useChartFilterCopyMvp(pictureView)
+-const { visible, enabled, permission, copyReason, pasteReason, status, diagnostic } = filterCopyMvp
++const {
++  visible,
++  enabled,
++  permission,
++  copyReason,
++  pasteReason,
++  status,
++  diagnostic,
++  diagnosticOpen,
++  setDiagnosticOpen
++} = filterCopyMvp
+ </script>
+ 
+ <template>
+@@ -96,9 +106,13 @@
+       <p v-if="status" role="status" data-testid="chart-filter-copy-status">
+         {{ t('chart.filter_copy_mvp.' + status) }}
+       </p>
+-      <details v-if="enabled" data-testid="chart-filter-copy-diagnostic">
++      <details
++        v-if="enabled"
++        data-testid="chart-filter-copy-diagnostic"
++        @toggle="setDiagnosticOpen"
++      >
+         <summary>{{ t('chart.filter_copy_mvp.diagnostic') }}</summary>
+-        <pre>{{ diagnostic }}</pre>
++        <pre v-if="diagnosticOpen">{{ diagnostic }}</pre>
+       </details>
+     </section>
+   </div>
+--- repair-before/core/core-frontend/tests/quality/README.md
++++ candidate/core/core-frontend/tests/quality/README.md
+@@ -131,3 +131,13 @@
+ C10可分别执行 `--control=disconnect-observation_read_clone`、`--control=disconnect-response_capture_clone`、`--control=disconnect-diagnostic_serialize`、`--control=unknown-import`、`--control=load`、`--control=anchor`、`--control=cleanup`。每个受控故障必须退出2且 `execution_ok=false/classification=execution_failure`；主维护入口验证这些预期故障后恢复正常。原RED要求精确指纹 `FOLDED_DIAGNOSTIC_RECLONED_AND_SERIALIZED_WITHOUT_REVISION`，当前GREEN按相同输入与零oracle判定，不要求GREEN产生RED指纹。
+ 
+ `create-replay.py` 追加 `s051_frozen_inputs_r001` 的原字节与12族identity验证，在原源码/测试/真实静态loader依赖闭包外复制所需r003合同、r002同身份追溯与原RED结果。已有历史组不改摘要。重放只显式复用预先安装的node_modules；缺输入、摘要错、子进程非零和清理故障必须明确失败。
++
++### S051 图片组实际调用方补齐
++
++首轮独立验证的 `S051-V1-B01` 揭示图片组 `Attr.vue` 仍在关闭时无条件读取诊断。当前维护在同一个58入口版本内补齐该调用方，原 r003、203次结果记录（202个不同id）及48条原S049定向轨迹保持，新增四个图片组子案和两个负控分别输出为 `repair_results` 与 `repair_controls`。
++
++harness 从两个实际 Vue SFC 的 script setup AST 提取 `useChartFilterCopyMvp` 调用、实际解构和别名，并执行该段解构后编译对应原 details 模板；图片组额外执行真实 `pictureView` computed，读取真实 Pinia `canvasViewInfo/curComponent` refs。测试不手工提供预设正确的open/toggle别名来绕过脚本接线。此观察仍是模板片段、真实hook及custom renderer，并非完整Attr SFC或浏览器。
++
++图片组关闭接纳response后才开始受控Vue drain与1000ms窗口的判定，重型读取/序列化必须0/0，必要capture必须1，且pre不存在；窗口后的显式public getter验证完整4096×8响应仍可读。展开/修订/关闭修订/重开/稳定重开、卸载与会话clipboard所有权均单列结果。`--control=picture-gate` 和 `--control=picture-toggle` 每次仅断开当前实际模板的一项接线，必须以有效执行的目标断言失败拒绝，分类 `bounded_negative_control_assertion`、退出1；它们不替代首轮独立真实1/1反例，不把loader故障当业务RED。
++
++重放新增独立 `s051_repair_frozen_inputs_r001` 分组，固定repair-cases、Attr原字节前像、原203/48独立结果及原图片组反例；既有S051五输入和所有更早历史组保持摘要。当前Attr源码由现有frontend源码闭包复制，来源和两套真实模板摘要由完整 `--report` 保存。仍不重复完整733长矩阵或宣称生产性能结果。
+--- repair-before/core/core-frontend/tests/quality/create-replay.py
++++ candidate/core/core-frontend/tests/quality/create-replay.py
+@@ -200,6 +200,31 @@
+             'raw_bytes_match': True}
+ 
+ 
++S051_REPAIR_INPUTS_SHA256 = 'b1ba07184f9acbe48a5b4167c6e0bef95a234b49962ca1437f1e1890d96f1743'
++
++
++def validate_s051_repair_inputs(repo, inputs):
++    group = inputs.get('s051_repair_frozen_inputs_r001')
++    if not isinstance(group, dict) or group.get('schema_version') != 'quality_replay_s051_repair_inputs_v1':
++        raise RuntimeError('S051_REPAIR_INPUT_SCHEMA')
++    if canonical_sha(group) != S051_REPAIR_INPUTS_SHA256:
++        raise RuntimeError('S051_REPAIR_INPUT_GROUP_DRIFT')
++    for row in group['files']:
++        relative = Path(row['path'])
++        if relative.is_absolute() or '..' in relative.parts:
++            raise RuntimeError('S051_REPAIR_INPUT_UNSAFE_PATH')
++        source = repo / relative
++        if source.is_symlink() or not source.is_file() or sha(source) != row['sha256']:
++            raise RuntimeError('S051_REPAIR_INPUT_BYTE_DRIFT: ' + row['path'])
++    spec = json.loads((repo / group['files'][0]['path']).read_text())
++    ids = [row['id'] for row in spec['cases']]
++    if ids != group['case_ids'] or len(ids) != 4:
++        raise RuntimeError('S051_REPAIR_CASE_IDENTITY_DRIFT')
++    return {'paths': [row['path'] for row in group['files']],
++            'group_sha256': canonical_sha(group), 'repair_cases': len(ids),
++            'original_s051_five_inputs_unchanged': True, 'raw_bytes_match': True}
++
++
+ def main():
+     parser = argparse.ArgumentParser()
+     parser.add_argument('--output', required=True, type=Path)
+@@ -235,6 +260,8 @@
+     selected.update(s050_validation['paths'])
+     s051_validation = validate_s051_inputs(repo, inputs)
+     selected.update(s051_validation['paths'])
++    s051_repair_validation = validate_s051_repair_inputs(repo, inputs)
++    selected.update(s051_repair_validation['paths'])
+     r005_validation = validate_r005_inputs(repo, inputs)
+     selected.update(r005_validation['paths'])
+     selected.add(inputs['backend_baseline_manifest'])
+@@ -270,6 +297,7 @@
+                         'tracked': name in tracked, 'ignored': ignored,
+                         'source': 'tracked current workspace bytes (HEAD plus explicit candidate changes)' if name in tracked else 'explicit untracked/ignored candidate bytes'})
+     s051_replay_validation = validate_s051_inputs(output, inputs)
++    s051_repair_replay_validation = validate_s051_repair_inputs(output, inputs)
+     r005_replay_validation = validate_r005_inputs(output, inputs)
+     s050_replay_validation = validate_s050_inputs(output, inputs)
+     s048_binding_replay_validation = validate_s048_source_binding_inputs(output, inputs)
+@@ -293,6 +321,7 @@
+               'selection': 'frontend src/tests/package/tsconfig current candidate bytes + enumerated actual fixtures + S048/S049/S050/S051 frozen inputs/materializers/parent cases and historical archive + backend source/case inputs',
+               'files': records,
+               'r005_dependency_validation': {'source': r005_validation, 'candidate': r005_replay_validation},
++              's051_repair_dependency_validation': {'source': s051_repair_validation, 'candidate': s051_repair_replay_validation},
+               's051_dependency_validation': {'source': s051_validation, 'candidate': s051_replay_validation},
+               's050_dependency_validation': {'source': s050_validation, 'candidate': s050_replay_validation},
+               's048_source_binding_validation': {'source': s048_binding_validation, 'candidate': s048_binding_replay_validation},
+--- repair-before/core/core-frontend/tests/quality/replay-inputs-r001.json
++++ candidate/core/core-frontend/tests/quality/replay-inputs-r001.json
+@@ -563,5 +563,32 @@
+       "S051-C11",
+       "S051-C12"
+     ]
++  },
++  "s051_repair_frozen_inputs_r001": {
++    "schema_version": "quality_replay_s051_repair_inputs_v1",
++    "files": [
++      {
++        "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/repair-cases-r001.json",
++        "sha256": "396cf30645106d9c444f130cc93004f3dcb1162c48b198a4bdbf85cc0f321d1b"
++      },
++      {
++        "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/repair-before-r001/files/core/core-frontend/src/custom-component/picture-group/Attr.vue",
++        "sha256": "f270e42f10a25a84dfe1858596e583385793b2b69397fe1447547599246da9c5"
++      },
++      {
++        "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/validation-r001/independent-focused-r001.json",
++        "sha256": "1b1c87639231708ab311f7f9a88137c6b9bdf0ba9a1027126e9c07439aa75322"
++      },
++      {
++        "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/validation-r001/independent-probe-result-r001.json",
++        "sha256": "49a633306e9c19fd99591dd052c79e664cab0154df60655666f0e4cc5e679cc5"
++      }
++    ],
++    "case_ids": [
++      "S051-PG-CLOSED-RESPONSE",
++      "S051-PG-OPEN-REFRESH-REOPEN",
++      "S051-PG-OWNERSHIP-CLEANUP",
++      "S051-TWO-CALLERS-ACTUAL-BINDINGS"
++    ]
+   }
+ }
+--- repair-before/core/core-frontend/tests/quality/s051-diagnostic-cost/check.mjs
++++ candidate/core/core-frontend/tests/quality/s051-diagnostic-cost/check.mjs
+@@ -27,7 +27,10 @@
+   results: [],
+   cleanups: [],
+   source_refs: [],
+-  anchors: []
++  anchors: [],
++  caller_bindings: [],
++  repair_results: [],
++  repair_controls: []
+ }
+ const record = (id, evidence = {}) => report.results.push({ id, verdict: 'pass', ...evidence })
+ const counts = (h, before, read, serialize, light) => {
+@@ -49,6 +52,7 @@
+     if (e.qualityReport) report.cleanups.push(e.qualityReport)
+   } finally {
+     if (h) {
++      report.caller_bindings.push(h.callerBinding)
+       report.source_refs.push(...h.source_refs)
+       report.anchors.push(...h.anchors)
+       try {
+@@ -93,8 +97,148 @@
+   }
+   record('S051-C10-positive-' + counter)
+ }
++const repairBytes = await readFile(path.join(frozen, 'repair-cases-r001.json'))
++assert.equal(
++  sha(repairBytes),
++  '396cf30645106d9c444f130cc93004f3dcb1162c48b198a4bdbf85cc0f321d1b',
++  'REPAIR_FROZEN_CASE_DRIFT'
++)
++const repairSpec = JSON.parse(repairBytes)
++const beforeAttrBytes = await readFile(path.join(root, repairSpec.callers[1].before.path))
++assert.equal(
++  sha(beforeAttrBytes),
++  repairSpec.callers[1].before.sha256,
++  'ATTR_BEFORE_RAW_BYTE_DRIFT'
++)
++const originalPictureRedBytes = await readFile(
++  path.join(frozen, 'validation-r001/independent-probe-result-r001.json')
++)
++assert.equal(
++  sha(originalPictureRedBytes),
++  '49a633306e9c19fd99591dd052c79e664cab0154df60655666f0e4cc5e679cc5',
++  'PICTURE_RED_RAW_BYTE_DRIFT'
++)
++const originalPictureRed = JSON.parse(originalPictureRedBytes)
++assert.equal(originalPictureRed.execution_ok, true, 'PICTURE_RED_EXECUTION')
++const pictureRed = originalPictureRed.results.find(row => row.id === 'V-Picture-folded-response')
++assert.deepEqual(
++  [
++    pictureRed.counts.observation_read_clone,
++    pictureRed.counts.diagnostic_serialize,
++    pictureRed.counts.response_capture_clone
++  ],
++  [1, 1, 1],
++  'PICTURE_RED_1_1_CAPTURE1'
++)
++report.repair_basis = {
++  case_sha256: sha(repairBytes),
++  before_attr_sha256: sha(beforeAttrBytes),
++  original_red_sha256: sha(originalPictureRedBytes),
++  original_red_counts: pictureRed.counts
++}
++
++async function pictureTrajectory(h, selectedControl) {
++  const { api } = h
++  assert.equal(api.copyMvpChartFilter(source(), true, 'allow', h.now), null)
++  const token = api.beginMvpPasteObservation('target', 301)
++  await drain(api)
++  const before = h.snap()
++  api.observeMvpPasteResponse(token, fixture())
++  await drain(api)
++  await h.advance(h.now + 1000)
++  const closed = h.delta(before)
++  assert.equal(closed.observation_read_clone, 0, 'PICTURE_CLOSED_RESPONSE_READ')
++  assert.equal(closed.diagnostic_serialize, 0, 'PICTURE_CLOSED_RESPONSE_SERIALIZE')
++  assert.equal(closed.response_capture_clone, 1, 'PICTURE_REQUIRED_CAPTURE')
++  assert.ok(!h.detail().children.some(node => node.type === 'pre'), 'PICTURE_CLOSED_PRE')
++  assert.deepEqual(api.getMvpPasteObservation('target').responseData, fixture())
++  if (!selectedControl)
++    report.repair_results.push({
++      id: 'S051-PG-CLOSED-RESPONSE',
++      verdict: 'pass',
++      counts: closed,
++      public_getter_after_window: '完整响应另计读取',
++      fixture_sha256: sha(JSON.stringify(fixture())),
++      window_ms: 1000
++    })
++  const first = h.snap()
++  await h.toggle(true)
++  const firstCounts = counts(h, first, 1, 1)
++  assert.ok(
++    h.detail().children.some(node => node.type === 'pre'),
++    'PICTURE_OPEN_PRE'
++  )
++  const next = fixture()
++  next.rows[0][0] = 's051-open-current'
++  const refreshed = h.snap()
++  api.observeMvpPasteResponse(token, next)
++  await drain(api)
++  const refreshedCounts = counts(h, refreshed, 1, 1)
++  assert.equal(
++    JSON.parse(h.hook.diagnostic.value).queryObservation.responseData.rows[0][0],
++    's051-open-current'
++  )
++  await h.toggle(false)
++  const changed = fixture()
++  changed.rows[0][0] = 's051-closed-current'
++  const folded = h.snap()
++  api.observeMvpPasteResponse(token, changed)
++  await drain(api)
++  const foldedCounts = counts(h, folded, 0, 0)
++  assert.equal(foldedCounts.response_capture_clone, 1)
++  const reopen = h.snap()
++  await h.toggle(true)
++  const reopenCounts = counts(h, reopen, 1, 1)
++  assert.equal(
++    JSON.parse(h.hook.diagnostic.value).queryObservation.responseData.rows[0][0],
++    's051-closed-current'
++  )
++  await h.toggle(false)
++  const stable = h.snap()
++  await h.toggle(true)
++  const stableCounts = counts(h, stable, 0, 0)
++  assert.equal(
++    JSON.parse(h.hook.diagnostic.value).queryObservation.responseData.rows[0][0],
++    's051-closed-current'
++  )
++  if (!selectedControl)
++    report.repair_results.push({
++      id: 'S051-PG-OPEN-REFRESH-REOPEN',
++      verdict: 'pass',
++      first: firstCounts,
++      open_revision: refreshedCounts,
++      closed_revision: foldedCounts,
++      reopen: reopenCounts,
++      stable_reopen: stableCounts
++    })
++  await h.toggle(false)
++  const session = api.getMvpFilterSessionToken()
++  h.app.unmount()
++  assert.equal(h.timers.size, 0, 'PICTURE_UNMOUNT_TIMERS')
++  assert.ok(api.getMvpFilterClipboard(), 'PICTURE_SESSION_CLIP_PRESERVED')
++  assert.deepEqual(api.getMvpFilterSessionToken(), session)
++  const afterUnmount = h.snap()
++  api.observeMvpPasteResponse(token, fixture())
++  await drain(api)
++  const afterCounts = counts(h, afterUnmount, 0, 0)
++  assert.equal(afterCounts.response_capture_clone, 1)
++  if (!selectedControl)
++    report.repair_results.push({
++      id: 'S051-PG-OWNERSHIP-CLEANUP',
++      verdict: 'pass',
++      timers: 0,
++      session_preserved: true,
++      unmounted_hook_heavy: afterCounts
++    })
++}
+ try {
+-  if (ctrl) {
++  if (ctrl === 'picture-gate' || ctrl === 'picture-toggle') {
++    await withHarness(h => pictureTrajectory(h, true), {
++      caller: 'picture',
++      templateMutation: ctrl === 'picture-gate' ? 'gate' : 'toggle'
++    })
++    throw Error('PICTURE_NEGATIVE_DID_NOT_FAIL:' + ctrl)
++  } else if (ctrl) {
+     const disconnect = ctrl.startsWith('disconnect-') ? ctrl.slice(11) : null
+     await withHarness(
+       h => positive(h, disconnect || 'diagnostic_serialize'),
+@@ -935,13 +1079,89 @@
+     assert.deepEqual(now.slice(0, -1), old)
+     assert.throws(() => validateInventory(inventory, { version: 'unknown' }))
+     record('S051-C12-selection', { old_entries: 57, new_entries: 58, old_prefix_unchanged: true })
++    const original = JSON.parse(
++      await readFile(path.join(frozen, 'validation-r001/independent-focused-r001.json'))
++    )
++    assert.equal(report.results.length, 203, 'ORIGINAL_203_RECORDS')
++    assert.equal(new Set(report.results.map(row => row.id)).size, 202, 'ORIGINAL_202_DISTINCT_IDS')
++    assert.deepEqual(
++      report.results.map(row => row.id),
++      original.results.map(row => row.id),
++      'ORIGINAL_RECORD_ID_SEQUENCE'
++    )
++    assert.deepEqual(
++      report.s049_affected_results.map(row => [row.id, row.fixture_sha256]),
++      original.s049_affected_results.map(row => [row.id, row.fixture_sha256]),
++      'ORIGINAL_48_TRACE_IDENTITIES'
++    )
++    await withHarness(h => pictureTrajectory(h), { caller: 'picture' })
++    const callers = [...new Map(report.caller_bindings.map(row => [row.path, row])).values()]
++    assert.equal(callers.length, 2, 'ACTUAL_TWO_CALLERS')
++    const sourceCallerScan = spawnSync(
++      'rg',
++      ['-l', 'useChartFilterCopyMvp\\(', 'src', '--glob', '*.vue'],
++      { encoding: 'utf8', cwd: path.join(root, 'core/core-frontend') }
++    )
++    assert.equal(sourceCallerScan.status, 0)
++    assert.deepEqual(
++      sourceCallerScan.stdout.trim().split('\n').sort(),
++      callers.map(row => row.path.replace('core/core-frontend/', '')).sort(),
++      'ACTUAL_CALLER_SCAN'
++    )
++    for (const control of ['picture-gate', 'picture-toggle']) {
++      const child = spawnSync(
++        process.execPath,
++        [fileURLToPath(import.meta.url), '--control=' + control],
++        {
++          encoding: 'utf8',
++          cwd: path.join(root, 'core/core-frontend'),
++          timeout: 120000,
++          maxBuffer: 16 * 1024 * 1024
++        }
++      )
++      assert.equal(child.status, 1, 'PICTURE_NEGATIVE_EXIT')
++      const result = JSON.parse(child.stdout.trim().split('\n').at(-1))
++      assert.equal(result.classification, 'bounded_negative_control_assertion')
++      assert.equal(result.execution_ok, true)
++      assert.ok(
++        result.cleanups.every(
++          row => row.descriptors_restored && row.temp_removed && !row.cleanup_errors.length
++        )
++      )
++      report.repair_controls.push({
++        id: control,
++        argv: [process.execPath, fileURLToPath(import.meta.url), '--control=' + control],
++        exit: child.status,
++        classification: result.classification,
++        error: result.error,
++        cleanup: result.cleanups
++      })
++    }
++    report.repair_results.push({
++      id: 'S051-TWO-CALLERS-ACTUAL-BINDINGS',
++      verdict: 'pass',
++      callers,
++      controls: report.repair_controls.map(row => row.id)
++    })
++    assert.deepEqual(
++      report.repair_results.map(row => row.id),
++      repairSpec.cases.map(row => row.id),
++      'REPAIR_FOUR_CASE_IDENTITY'
++    )
+   }
+   report.execution_ok = true
+   report.classification = 'green'
+ } catch (error) {
+   report.error = { message: error.message, stack: error.stack }
+-  report.classification = 'execution_failure'
+-  process.exitCode = 2
++  const expectedPictureFailure =
++    (ctrl === 'picture-gate' || ctrl === 'picture-toggle') &&
++    error instanceof assert.AssertionError &&
++    /PICTURE_CLOSED_RESPONSE_READ|OBSERVATION_READ_COUNT/.test(error.message)
++  report.classification = expectedPictureFailure
++    ? 'bounded_negative_control_assertion'
++    : 'execution_failure'
++  report.execution_ok = expectedPictureFailure
++  process.exitCode = expectedPictureFailure ? 1 : 2
+ }
+ report.source_refs = [...new Map(report.source_refs.map(x => [x.path, x])).values()]
+ report.anchors = [...new Map(report.anchors.map(x => [x.path + ':' + x.anchor, x])).values()]
+@@ -952,6 +1172,8 @@
+     execution_ok: report.execution_ok,
+     classification: report.classification,
+     passed: report.results.length,
++    repair_passed: report.repair_results.length,
++    repair_controls: report.repair_controls.length,
+     error: report.error?.message,
+     cleanups: report.cleanups.map(x => ({
+       descriptors_restored: x.descriptors_restored,
+--- repair-before/core/core-frontend/tests/quality/s051-diagnostic-cost/harness.mjs
++++ candidate/core/core-frontend/tests/quality/s051-diagnostic-cost/harness.mjs
+@@ -11,6 +11,9 @@
+ export const sha = x => createHash('sha256').update(x).digest('hex')
+ const require = createRequire(path.join(frontend, 'package.json'))
+ const { compile } = require('@vue/compiler-dom')
++const { parse: parseSfc } = require('@vue/compiler-sfc')
++const { parse: parseAst } = require('@babel/parser')
++const { transformSync } = require('esbuild')
+ export const fixture = () => ({
+   rows: Array.from({ length: 4096 }, (_, r) =>
+     Array.from({ length: 8 }, (_, c) => `s051-${r}-${c}`)
+@@ -156,12 +159,64 @@
+       setTimeout: (fn, ms) => setTimer(fn, ms, false),
+       clearTimeout: id => timers.delete(id)
+     }
+-    const raw = await readFile(
+-      path.join(frontend, 'src/views/chart/components/editor/index.vue'),
+-      'utf8'
+-    )
+-    const template = raw.match(/<details\s+v-if="filterCopyEnabled"[\s\S]*?<\/details>/)?.[0]
+-    assert.ok(template, 'EXACT_EDITOR_DETAILS_TEMPLATE')
++    const callerPath =
++      options.caller === 'picture'
++        ? 'src/custom-component/picture-group/Attr.vue'
++        : 'src/views/chart/components/editor/index.vue'
++    const raw = await readFile(path.join(frontend, callerPath), 'utf8')
++    h.source_refs.push({ path: 'core/core-frontend/' + callerPath, sha256: sha(raw) })
++    const descriptor = parseSfc(raw, { filename: callerPath }).descriptor
++    const script = descriptor.scriptSetup.content
++    const declarations = parseAst(script, { sourceType: 'module', plugins: ['typescript'] })
++      .program.body.filter(node => node.type === 'VariableDeclaration')
++      .flatMap(node => node.declarations)
++    const call = declarations.filter(
++      node =>
++        node.init?.type === 'CallExpression' && node.init.callee.name === 'useChartFilterCopyMvp'
++    )
++    assert.equal(call.length, 1, 'ACTUAL_HOOK_CALLER')
++    assert.equal(call[0].id.name, 'filterCopyMvp', 'ACTUAL_HOOK_OWNER')
++    assert.equal(
++      call[0].init.arguments[0].name,
++      options.caller === 'picture' ? 'pictureView' : 'view',
++      'ACTUAL_HOOK_VIEW_BINDING'
++    )
++    const binding = declarations.filter(
++      node => node.id.type === 'ObjectPattern' && node.init?.name === 'filterCopyMvp'
++    )
++    assert.equal(binding.length, 1, 'ACTUAL_HOOK_DESTRUCTURE')
++    const localNames = binding[0].id.properties.map(property => property.value.name)
++    const bindingMap = Object.fromEntries(
++      binding[0].id.properties.map(property => [property.key.name, property.value.name])
++    )
++    for (const name of ['enabled', 'diagnostic', 'diagnosticOpen', 'setDiagnosticOpen'])
++      assert.ok(bindingMap[name], 'ACTUAL_HOOK_BINDING:' + name)
++    const bind = new Function(
++      'filterCopyMvp',
++      'const ' +
++        script.slice(binding[0].start, binding[0].end) +
++        ';return {' +
++        localNames.join(',') +
++        '}'
++    )
++    let template = raw.match(
++      /<details\s[^>]*data-testid="chart-filter-copy-diagnostic"[\s\S]*?<\/details>/
++    )?.[0]
++    assert.ok(template, 'EXACT_CALLER_DETAILS_TEMPLATE')
++    const originalTemplate = template
++    if (options.templateMutation === 'gate')
++      template = template.replace('v-if="' + bindingMap.diagnosticOpen + '"', '')
++    if (options.templateMutation === 'toggle')
++      template = template.replace('@toggle="' + bindingMap.setDiagnosticOpen + '"', '')
++    const callerBinding = {
++      path: 'core/core-frontend/' + callerPath,
++      source_sha256: sha(raw),
++      template_sha256: sha(originalTemplate),
++      actual_binding: script.slice(binding[0].start, binding[0].end),
++      binding_map: bindingMap,
++      hook_input: call[0].init.arguments[0].name,
++      mutation: options.templateMutation || null
++    }
+     const render = new Function(
+       'Vue',
+       compile(template, { mode: 'function', prefixIdentifiers: true }).code
+@@ -200,24 +255,36 @@
+     dv.dvInfo.id = 'resource'
+     dv.editMode = 'edit'
+     const mount = () => {
+-      const view = api.ref({
++      const initialView = {
+         id: 'target',
+         tableId: 'dataset',
+-        type: 'bar',
+-        render: 'antv',
++        type: options.caller === 'picture' ? 'picture-group' : 'bar',
++        render: options.caller === 'picture' ? 'custom' : 'antv',
+         customFilter: { logic: 'and', items: [] }
+-      })
++      }
++      let view
++      if (options.caller === 'picture') {
++        dv.canvasViewInfo.target = initialView
++        dv.curComponent = { id: 'target' }
++        const selected = declarations.filter(node => node.id.name === 'pictureView')
++        assert.equal(selected.length, 1, 'ACTUAL_PICTURE_VIEW_COMPUTED')
++        const statement = transformSync(
++          'const ' + script.slice(selected[0].start, selected[0].end),
++          { loader: 'ts' }
++        ).code
++        view = new Function(
++          'computed',
++          'canvasViewInfo',
++          'curComponent',
++          statement + ';return pictureView'
++        )(api.computed, api.toRef(dv, 'canvasViewInfo'), api.toRef(dv, 'curComponent'))
++        callerBinding.actual_view_computed = script.slice(selected[0].start, selected[0].end)
++      } else view = api.ref(initialView)
+       let hook
+       const app = renderer.createApp({
+         setup() {
+           hook = api.useChartFilterCopyMvp(view)
+-          return {
+-            filterCopyEnabled: hook.enabled,
+-            filterCopyDiagnostic: hook.diagnostic,
+-            filterCopyDiagnosticOpen: hook.diagnosticOpen,
+-            setFilterCopyDiagnosticOpen: hook.setDiagnosticOpen,
+-            t: x => x
+-          }
++          return { ...bind(hook), t: x => x }
+         },
+         render
+       })
+@@ -235,7 +302,7 @@
+         async toggle(open) {
+           const n = detail()
+           assert.ok(n, 'REAL_DETAILS_NODE')
+-          n.props.onToggle({ currentTarget: { open } })
++          if (n.props.onToggle) n.props.onToggle({ currentTarget: { open } })
+           await drain(api)
+         },
+         detail
+@@ -256,6 +323,7 @@
+       anchors,
+       template,
+       template_sha256: sha(template),
++      callerBinding,
+       mount,
+       ...mounted,
+       snap,

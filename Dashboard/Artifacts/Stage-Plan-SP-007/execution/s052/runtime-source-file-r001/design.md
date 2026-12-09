@@ -1,0 +1,13 @@
+# 标准Maven本地file仓库的一次真实SDK观察设计
+
+保留五次实际离线失败，不再逐缺项手工构建新resolver。按已完成只读选型，优先用Maven已有file transport和repository配置：私有settings新增独立id的repository及pluginRepository，保持原central离线cache，不使用mirror，不改metadata或版本。
+
+精确输入见input-manifest.json，完整合同见completion-contract.json：同1169源码、559已证明seed、全新独占私有root、相同Maven/JDK及替换env，保留-o，仅增加-Daether.offline.protocols=file和一次-X私有观察日志。先独立预审/匹配准入，随后独立Builder只运行一次真实SDK install；成功也不自动接backend，不启动任何业务环境。
+
+本次明确扩大的是正常Resolver根据冻结POM所需的cache文件读取域，所有解析/安装写入仍是私有m2。实际来源必须报file历史缓存，不凭central字样说公网取回。HTTP resolver仍offline；file协议并不提供OS路径沙箱，插件任意IO也未被该参数证明封闭。看到其它file源或真实HTTP传输须停并保全，不借此扫描用户文件或读取配置凭据。
+
+原metadata-central可沿HTTP offline fallback保留，新file仓库无发布metadata只影响自己的key。范围版本可能绑定central singleton，缺Jar不保证file回退；已种入jsonpath2.9/3.0的存在性不等于本次实际选版。观察失败保留，不为迁就方案造/改metadata。版本、源码、API和原验收不变。
+
+新root初始没有target/自有SDK安装物，使用umask0077和显式根0700/settings0600；不复制旧生成物、用户配置、XPack或整个cache。完整12reactor实际成功与每份target/installed POM-JAR SHA及原源保护是后续来源声明必要条件，backend嵌入SDK另验。新增file取用的事后源/副本对应不能伪称全部用户cache都有前像，已知559/63保护与新增访问分别记录。
+
+当前仅Design，未生成运行root/配置、未调用Maven/安装/网络。原24CR/11QAC/7Sessions、20/24、所有未完成义务、原Source/私有启动/56/DEV49/S053边界保持。新trial只解决成熟依赖复用选择，不改变Goal完成分母。

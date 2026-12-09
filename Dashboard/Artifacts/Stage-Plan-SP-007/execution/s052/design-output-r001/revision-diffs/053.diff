@@ -1,0 +1,96 @@
+--- fresh-runtime-tools/prepare-r001.py
++++ fresh-runtime-tools/prepare-r002.py
+@@ -134,7 +134,11 @@
+ def main():
+     os.umask(0o077)
+     started = datetime.datetime.now(datetime.timezone.utc).isoformat()
+-    check(not ROOT.exists() and not ROOT.is_symlink(), 'RUNTIME_ROOT_EXISTS')
++    check(ROOT.is_dir() and not ROOT.is_symlink() and (ROOT.stat().st_mode & 0o777)==0o700, 'OWNED_RUNTIME_ROOT_REQUIRED')
++    prior_owner=json.loads((ROOT/'ownership.json').read_text())
++    check(prior_owner.get('task')=='DE-S02-F01/DE-EXEC-S038' and prior_owner.get('target_schema')==TARGET and prior_owner.get('source_schema')==SOURCE and prior_owner.get('schema_created') is False, 'OWNED_PRE_SCHEMA_RECOVERY_REFUSED')
++    check(digest(ROOT/'source.sql')=='61abb5f6d42a37b05c525c7dc891b2d4826c45352a0eb20e6ef5ae99e96989d7', 'FAILED_DUMP_SNAPSHOT_DRIFT')
++    check(digest(ROOT/'home/opt/dataease3.0/config/application.yml')=='e9ddaa8f79579f6fbc88129fcdc52406559a424ab03ede9ac3cd8d71dbd8180e', 'PRIVATE_CONFIG_DRIFT')
+     check(scalar("SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name='" + TARGET + "'") == '0', 'SCHEMA_ALREADY_EXISTS')
+     check(scalar('SELECT @@port') == '3307', 'SOURCE_PORT_MISMATCH')
+     check(len(table_list(SOURCE)) == 72, 'SOURCE_TABLE_COUNT_DRIFT')
+@@ -144,58 +148,15 @@
+                 'SELECT COUNT(*) FROM core_datasource_task', 'SELECT COUNT(*) FROM core_export_task',
+                 "SELECT COUNT(*) FROM core_sys_startup_job WHERE status='ready'"]:
+         check(scalar(sql, SOURCE) == '0', 'SOURCE_PREFLIGHT_DRIFT')
+-    ROOT.mkdir(mode=0o700)
+-    owner = {'created_at': started, 'task': 'DE-S02-F01/DE-EXEC-S038', 'root': str(ROOT),
+-             'source_schema': SOURCE, 'target_schema': TARGET, 'server_port': 3307, 'schema_created': False}
+-    (ROOT / 'ownership.json').write_text(json.dumps(owner, indent=2) + '\n')
+-    home = ROOT / 'home'
+-    config_dir = home / 'opt/dataease3.0/config'
+-    config_dir.mkdir(parents=True, mode=0o700)
+-    path_values = {
+-        'data': str(ROOT / 'data'), 'ehcache': str(ROOT / 'cache'),
+-        'driver': str(ROOT / 'drivers'), 'custom-drivers': str(ROOT / 'custom-drivers'),
+-        'report': str(ROOT / 'data/report'), 'excel': str(ROOT / 'data/excel'),
+-        'exportData': str(ROOT / 'data/exportData'), 'static-resource': str(ROOT / 'data/static-resource'),
+-        'font': str(ROOT / 'data/font'), 'substitule': str(config_dir / 'substitule.json'),
+-        'share-secret': str(config_dir / 'share-secret.json'),
+-        'engine': 'jdbc:h2:' + str(ROOT / 'engine/desktop_data') + ';MODE=MySQL',
+-        'i18n': 'file:' + str(ROOT / 'data/i18n/custom')
+-    }
+-    directory_keys = set(path_values) - {'substitule', 'share-secret', 'engine', 'i18n'}
+-    for key in directory_keys:
+-        Path(path_values[key]).mkdir(parents=True, mode=0o700, exist_ok=True)
+-    for rel in ['null', 'logs', 'engine', 'data/i18n/custom']:
+-        (ROOT / rel).mkdir(parents=True, mode=0o700, exist_ok=True)
+-    ruby = "x=YAML.safe_load(File.read(ARGV[0])); STDOUT.write(JSON.generate(x.fetch('spring').fetch('datasource')))"
+-    raw = subprocess.run(['ruby', '-ryaml', '-rjson', '-e', ruby,
+-        '/Users/xiaomei/opt/dataease3.0/config/application.yml'], capture_output=True, text=True, timeout=10)
+-    check(raw.returncode == 0, 'SOURCE_CONFIG_PARSE_FAILED')
+-    ds = json.loads(raw.stdout)
+-    pattern = r'^(jdbc:(?:mariadb|mysql)://(?:localhost|127\.0\.0\.1):3307/)dataeasev3([?;].*)?$'
+-    match = re.fullmatch(pattern, ds['url'])
+-    check(match is not None, 'SOURCE_CONFIG_TARGET_REFUSED')
+-    ds['url'] = match.group(1) + TARGET + (match.group(2) or '')
+-    ds['driver-class-name'] = 'org.mariadb.jdbc.Driver'
+-    config = {'base-path': 'de2api', 'server': {'address': '127.0.0.1', 'port': 8110},
+-        'spring': {'datasource': ds, 'cache': {'type': 'jcache', 'jcache': {'config': 'classpath:ehcache/ehcache.xml'}},
+-                   'jpa': {'hibernate': {'ddl-auto': 'none'}}},
+-        'quartz': {'startup-delay': 'PT24H', 'scheduler-name': 's02-symbolic-private'},
+-        'logging': {'file': {'path': str(ROOT / 'logs')}}, 'dataease': {'path': path_values}}
+-    config_file = config_dir / 'application.yml'
+-    config_file.write_text(json.dumps(config, ensure_ascii=False, indent=2) + '\n')
+-    config_file.chmod(0o600)
+-    old_login = json.loads((REPO / 'classpath:substitule.json').read_text())
+-    check(isinstance(old_login.get('pwd'), str) and bool(old_login['pwd']), 'TEST_ADMIN_PWD_MISSING')
+-    login_file = config_dir / 'substitule.json'
+-    login_file.write_text(json.dumps({'pwd': old_login['pwd']}) + '\n')
+-    login_file.chmod(0o600)
++    owner=prior_owner
++    config_file=ROOT/'home/opt/dataease3.0/config/application.yml'
+     for path in ROOT.rglob('*'):
+         check(not path.is_symlink() and path.resolve().is_relative_to(ROOT.resolve()), 'PRIVATE_PATH_ESCAPE')
+     dump_args = [DUMP, DEFAULTS, '--single-transaction', '--skip-lock-tables', '--skip-add-locks',
+-                 '--skip-extended-insert', '--set-gtid-purged=OFF', '--no-tablespaces', '--skip-dump-date']
++                 '--skip-extended-insert', '--hex-blob', '--set-gtid-purged=OFF', '--no-tablespaces', '--skip-dump-date']
+     before_ddl = subprocess.run(dump_args + ['--no-data', '--skip-comments', SOURCE], capture_output=True, timeout=60)
+     check(before_ddl.returncode == 0, 'SOURCE_DDL_CAPTURE_FAILED')
+-    dump_file = ROOT / 'source.sql'
++    dump_file = ROOT / 'source-r002.sql'
+     with dump_file.open('xb') as output:
+         dumped = subprocess.run(dump_args + [SOURCE], stdout=output, stderr=subprocess.PIPE, timeout=60)
+     check(dumped.returncode == 0, 'DUMP_FAILED')
+@@ -285,7 +246,7 @@
+         'private_modes':{'root':'0700','config':'0600','dump':'0600','substitule':'0600'},
+         'application_started':False,'read_model_verification':'NEXT_STEP_BEFORE_START',
+         'watchdog_simulation':'separate evidence','claim':'仅新schema准备；未读写原元库/服务，未启动Spring，真实连接身份待正常重建后验证'}
+-    (EVIDENCE / 'SymbolicFreshPreparation-r001.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
++    (EVIDENCE / 'SymbolicFreshPreparation-r002.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
+     print(json.dumps({'prepared':True,'table_count':len(counts),'metadata_delta_rowcounts':[2,1,1],
+                       'commit_state':commit_state,'app_started':False},ensure_ascii=False))
+ 
+@@ -295,7 +256,7 @@
+         main()
+     except BaseException as error:
+         if ROOT.exists():
+-            (ROOT / 'prepare-failure.json').write_text(json.dumps({'type':type(error).__name__,
++            (ROOT / 'prepare-failure-r002.json').write_text(json.dumps({'type':type(error).__name__,
+                 'reason':str(error) if isinstance(error,RuntimeError) else 'DETAILS_REDACTED',
+                 'at':datetime.datetime.now(datetime.timezone.utc).isoformat()},indent=2)+'\n')
+         print(json.dumps({'prepared':False,'reason':str(error) if isinstance(error,RuntimeError) else 'DETAILS_REDACTED'},ensure_ascii=False))

@@ -1,0 +1,390 @@
+--- cases-r002.json
++++ cases-r003.json
+@@ -1,8 +1,8 @@
+ {
+   "schema_version": "de_quality_s051_frozen_cases_v1",
+   "session_id": "DE-EXEC-S051",
+-  "revision": "r002",
+-  "state": "frozen_for_round_2_delta_not_approved",
++  "revision": "r003",
++  "state": "frozen_for_round_3_B04_delta_not_approved",
+   "authority_ref": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/authority.md",
+   "obligation_refs": {
+     "CR-15": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/completion-contract.json#/findings/14",
+@@ -42,7 +42,7 @@
+   "probe_ref": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/design-output-r001/probe-r002.mjs",
+   "minimal_red_case_id": "S051-C01",
+   "minimal_red_fingerprint": "FOLDED_DIAGNOSTIC_RECLONED_AND_SERIALIZED_WITHOUT_REVISION",
+-  "coverage_boundary": "保留12个case族和r001全部原记录。r002新增具体合同子轨迹而非已实现/已跑GREEN；安全重放仅复验原基线RED与loader controls，独立第2轮Delta另行执行。",
++  "coverage_boundary": "保留12case族和C01整对象；r003只修B04通知兼容及直接版本/计数合同，新增U15-U17未运行新实现GREEN；第3/3轮只核本Delta。",
+   "cases": [
+     {
+       "case_id": "S051-C01",
+@@ -189,7 +189,7 @@
+       ],
+       "connection": "observation-producer/version/diagnostic",
+       "inputs_environment": "begin op=2→query→response A→response B→settle success；旧token response、settled后response、target不同、reusePending/new同ID",
+-      "oracle": "按observation_transition_contract逐行判定公开字段、version精确增量和通知次数；保留query部分计数/plan；有写mutation先使version可见再通知，hook响应式signal使展开详情在受控Vue drain后新鲜；closed仅失效。无写拒绝/reusePending不推进或通知；不能仅用operationId缓存。",
++      "oracle": "按observation_transition_contract逐行判定公开字段、version精确增量和通知次数。成功update正常返回，包括同值family，version+1且保留原一次通知；部分query异常保留count/plan，version+1后通知一次；guard拒绝/reusePending/无变化赋值前异常为0/0。hook真实signal保障open drain新鲜、closed仅失效；通知计数不作重型key。",
+       "critical_negative": "用operationId/targetId/clip revision作为唯一observation缓存键必须失败",
+       "observation_layer": "真实copy模块+hook/模板；必要写clone与读clone分计",
+       "non_commitments": [
+@@ -197,7 +197,12 @@
+         "不替代独立Validation或Session/Goal验收",
+         "不改变24/11/7分母及19/24状态"
+       ],
+-      "design_execution_status": "现有API无observationRevision；本案未运行"
++      "design_execution_status": "现有API无observationRevision；本案未运行",
++      "direct_B04_subcases": [
++        "S051-C05-U15",
++        "S051-C05-U16",
++        "S051-C05-U17"
++      ]
+     },
+     {
+       "case_id": "S051-C06",
+@@ -434,12 +439,13 @@
+     }
+   ],
+   "parent_revision": {
+-    "path": "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/cases-r001.json",
+-    "sha256": "296362ab600943e77c3c01d3aca78bc2b1c17e574392a14dde4488c1b89b2bdc"
++    "path": "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/cases-r002.json",
++    "sha256": "578d0811d40b186ee3da3e917bdd247c2c41399f75d4be44b29b6be9fed9360f"
+   },
+   "review_basis": {
+-    "round_1": "FAIL: S051-PR1-B01/B02/B03",
+-    "next_review_round": 2,
++    "round_1": "FAIL保留，B01/B02/B03主路径已在第2轮设计层核定",
++    "round_2": "FAIL: S051-PR2-B04",
++    "next_review_round": 3,
+     "total_round_budget": 3,
+     "budget_reset": false
+   },
+@@ -737,7 +743,13 @@
+           }
+         ]
+       }
+-    ]
++    ],
++    "B04_successful_same_value_counts": {
++      "case_ref": "S051-C05-U17",
++      "stable_context_requirement_unchanged": true,
++      "new_revision": "同值成功接纳是本设计显式选定的新内部version，允许当前epoch该version首次重建，不违反每epoch/version至多一次",
++      "unrelated_notification": "通知本身不是version；无关通知同实际key仍全命中"
++    }
+   },
+   "identity_contract": {
+     "required_default_cache_and_store": {
+@@ -1052,16 +1064,16 @@
+     "trigger_observation": "cache单侧输入用下一<=250ms轮询；Store/资源/route/editMode用同步watch；copy/paste/isCurrent主动sync；等价输入的同步watch可以触发但不得改变session token。"
+   },
+   "observation_transition_contract": {
+-    "version_domain": "模块内部非负整数、全生命周期单调；每次产生可读观测字段内容/对象引用变更的操作恰+1，不每字段+1；有效response clone每次新引用赋值算一次，无deepEqual。",
++    "version_domain": "模块内部非负整数、全生命周期单调。最终策略：每次guard通过且update正常返回，作为一次成功接纳的观测修订，version恰+1，即使primitive/null/undefined等公开值与前值相同；不引入成功路径Object.is/深等比较。begin新记录/invalidate继续各+1；reusePending真复用及拒绝0。update抛错时仅已发生可读字段内容/引用变化才+1，无变化赋值前异常0。一次操作不每字段加版本。",
+     "ordering": [
+-      "按原enabled/token/pending guard接纳或拒绝",
+-      "沿原顺序写公开字段（query plan及计数在request投影前）",
+-      "在成功或异常finally中根据实际已写变化决定version增量",
+-      "有变化先提交version，再进行一次既有subscriber快照通知",
+-      "通知listener读取到该次版本或同步重入后的更新版本；hook收到通知同步增加reactive invalidation signal",
+-      "Vue nextTick与已有drain helper排空后，open读取最新合法投影；closed只标缓存失效，不读大getter/序列化"
++      "按原enabled/token/pending guard接纳或拒绝；拒绝不执行update、version0/通知0",
++      "执行update，保留原公开字段赋值顺序（query plan/count先于request投影）",
++      "成功正常返回：version恰+1，即使公开值相同；抛错且已部分变化：version恰+1；抛错且无变化：version0",
++      "正常成功路径无条件保留原一次subscriber快照通知；部分写入异常路径同样通知一次；赋值前无变化异常与guard拒绝均0通知。version推进必须先于该次通知可见",
++      "hook收到每次真实通知同步推进轻量reactive invalidation signal，读取当前metadata/context；不把通知计数直接用作重型cache key",
++      "成功同值已产生新version时，open在受控Vue drain后为新version首次生成；closed仅失效。与观测version无关的通知同key命中，不重算重型内容"
+     ],
+-    "reactivity": "metadata仅标量并不自动响应式；必须复用既有clipboard/observation订阅使hook reactive ref变化，不能等待clock或下一无关通知。拒绝/no-write无通知。hook cache实际key比较后无关通知不重算大内容。",
++    "reactivity": "metadata标量本身不响应式。复用真实subscriber推进hook轻量ref；成功update正常返回始终通知1，即使公开值相同，最终version策略为+1。无关clipboard/receiver通知不自动递增observationVersion，hook按实际key命中。guard拒绝/reusePending真复用/无变化赋值前异常为0通知；query已写后异常保持+1版本/1通知。",
+     "rows": [
+       {
+         "id": "S051-C05-U01",
+@@ -1207,9 +1219,231 @@
+         "public_after": "不变",
+         "version_delta": 0,
+         "notification_rounds": 0
++      },
++      {
++        "id": "S051-C05-U15",
++        "initial": "有效pending，已接纳同一个value并取得公开before；version=v",
++        "event": "第二次成功observeResponse同值；覆盖全部12类独立compatibility family",
++        "public_after": "与各类原public getter before深值一致；成功通知不得吞掉",
++        "version_delta": 1,
++        "notification_rounds": 1,
++        "open_after_drain": "正常JSON域当前version首次生成；未知/不可序列化输入沿既有metadata/序列化失败政策，不新增产品支持",
++        "closed": "收到通知，仅使cache失效，不读大getter或序列化",
++        "family": [
++          {
++            "id": "S051-C05-U15-null",
++            "input_label": "null",
++            "raw_JS_input": "null",
++            "setup": "新pending token先成功observeResponse(value)，取得该公开状态；再用同一value/同一token重复调用一次，观察窗口不含fixture/断言getter读取",
++            "accepted": true,
++            "public_after": "按原public getter观察到的字段值与调用前深值一致；不据deepEqual推断内部clone引用相同",
++            "version_delta": 1,
++            "notification_rounds": 1,
++            "response_capture_clone_delta": 1,
++            "business": "不抛错；原query/prepare/publish/settle结果不变",
++            "JSON_claim_boundary": "serializable"
++          },
++          {
++            "id": "S051-C05-U15-undefined",
++            "input_label": "undefined",
++            "raw_JS_input": "undefined",
++            "setup": "新pending token先成功observeResponse(value)，取得该公开状态；再用同一value/同一token重复调用一次，观察窗口不含fixture/断言getter读取",
++            "accepted": true,
++            "public_after": "按原public getter观察到的字段值与调用前深值一致；不据deepEqual推断内部clone引用相同",
++            "version_delta": 1,
++            "notification_rounds": 1,
++            "response_capture_clone_delta": 1,
++            "business": "不抛错；原query/prepare/publish/settle结果不变",
++            "JSON_claim_boundary": "serializable_with_original_omitted_responseData_key"
++          },
++          {
++            "id": "S051-C05-U15-false",
++            "input_label": "false",
++            "raw_JS_input": "false",
++            "setup": "新pending token先成功observeResponse(value)，取得该公开状态；再用同一value/同一token重复调用一次，观察窗口不含fixture/断言getter读取",
++            "accepted": true,
++            "public_after": "按原public getter观察到的字段值与调用前深值一致；不据deepEqual推断内部clone引用相同",
++            "version_delta": 1,
++            "notification_rounds": 1,
++            "response_capture_clone_delta": 1,
++            "business": "不抛错；原query/prepare/publish/settle结果不变",
++            "JSON_claim_boundary": "serializable"
++          },
++          {
++            "id": "S051-C05-U15-true",
++            "input_label": "true",
++            "raw_JS_input": "true",
++            "setup": "新pending token先成功observeResponse(value)，取得该公开状态；再用同一value/同一token重复调用一次，观察窗口不含fixture/断言getter读取",
++            "accepted": true,
++            "public_after": "按原public getter观察到的字段值与调用前深值一致；不据deepEqual推断内部clone引用相同",
++            "version_delta": 1,
++            "notification_rounds": 1,
++            "response_capture_clone_delta": 1,
++            "business": "不抛错；原query/prepare/publish/settle结果不变",
++            "JSON_claim_boundary": "serializable"
++          },
++          {
++            "id": "S051-C05-U15-zero",
++            "input_label": "zero",
++            "raw_JS_input": "0",
++            "setup": "新pending token先成功observeResponse(value)，取得该公开状态；再用同一value/同一token重复调用一次，观察窗口不含fixture/断言getter读取",
++            "accepted": true,
++            "public_after": "按原public getter观察到的字段值与调用前深值一致；不据deepEqual推断内部clone引用相同",
++            "version_delta": 1,
++            "notification_rounds": 1,
++            "response_capture_clone_delta": 1,
++            "business": "不抛错；原query/prepare/publish/settle结果不变",
++            "JSON_claim_boundary": "serializable"
++          },
++          {
++            "id": "S051-C05-U15-negative-zero",
++            "input_label": "negative-zero",
++            "raw_JS_input": "-0",
++            "setup": "新pending token先成功observeResponse(value)，取得该公开状态；再用同一value/同一token重复调用一次，观察窗口不含fixture/断言getter读取",
++            "accepted": true,
++            "public_after": "按原public getter观察到的字段值与调用前深值一致；不据deepEqual推断内部clone引用相同",
++            "version_delta": 1,
++            "notification_rounds": 1,
++            "response_capture_clone_delta": 1,
++            "business": "不抛错；原query/prepare/publish/settle结果不变",
++            "JSON_claim_boundary": "serializable_original_JSON_zero"
++          },
++          {
++            "id": "S051-C05-U15-NaN",
++            "input_label": "NaN",
++            "raw_JS_input": "NaN",
++            "setup": "新pending token先成功observeResponse(value)，取得该公开状态；再用同一value/同一token重复调用一次，观察窗口不含fixture/断言getter读取",
++            "accepted": true,
++            "public_after": "按原public getter观察到的字段值与调用前深值一致；不据deepEqual推断内部clone引用相同",
++            "version_delta": 1,
++            "notification_rounds": 1,
++            "response_capture_clone_delta": 1,
++            "business": "不抛错；原query/prepare/publish/settle结果不变",
++            "JSON_claim_boundary": "serializable_original_JSON_null"
++          },
++          {
++            "id": "S051-C05-U15-empty-string",
++            "input_label": "empty-string",
++            "raw_JS_input": "''",
++            "setup": "新pending token先成功observeResponse(value)，取得该公开状态；再用同一value/同一token重复调用一次，观察窗口不含fixture/断言getter读取",
++            "accepted": true,
++            "public_after": "按原public getter观察到的字段值与调用前深值一致；不据deepEqual推断内部clone引用相同",
++            "version_delta": 1,
++            "notification_rounds": 1,
++            "response_capture_clone_delta": 1,
++            "business": "不抛错；原query/prepare/publish/settle结果不变",
++            "JSON_claim_boundary": "serializable"
++          },
++          {
++            "id": "S051-C05-U15-same-string",
++            "input_label": "same-string",
++            "raw_JS_input": "'same'",
++            "setup": "新pending token先成功observeResponse(value)，取得该公开状态；再用同一value/同一token重复调用一次，观察窗口不含fixture/断言getter读取",
++            "accepted": true,
++            "public_after": "按原public getter观察到的字段值与调用前深值一致；不据deepEqual推断内部clone引用相同",
++            "version_delta": 1,
++            "notification_rounds": 1,
++            "response_capture_clone_delta": 1,
++            "business": "不抛错；原query/prepare/publish/settle结果不变",
++            "JSON_claim_boundary": "serializable"
++          },
++          {
++            "id": "S051-C05-U15-bigint",
++            "input_label": "bigint",
++            "raw_JS_input": "1n",
++            "setup": "新pending token先成功observeResponse(value)，取得该公开状态；再用同一value/同一token重复调用一次，观察窗口不含fixture/断言getter读取",
++            "accepted": true,
++            "public_after": "按原public getter观察到的字段值与调用前深值一致；不据deepEqual推断内部clone引用相同",
++            "version_delta": 1,
++            "notification_rounds": 1,
++            "response_capture_clone_delta": 1,
++            "business": "不抛错；原query/prepare/publish/settle结果不变",
++            "JSON_claim_boundary": "unknown_API_compatibility_not_JSON_support_promise"
++          },
++          {
++            "id": "S051-C05-U15-symbol",
++            "input_label": "symbol",
++            "raw_JS_input": "Symbol.for('s051-synthetic')",
++            "setup": "新pending token先成功observeResponse(value)，取得该公开状态；再用同一value/同一token重复调用一次，观察窗口不含fixture/断言getter读取",
++            "accepted": true,
++            "public_after": "按原public getter观察到的字段值与调用前深值一致；不据deepEqual推断内部clone引用相同",
++            "version_delta": 1,
++            "notification_rounds": 1,
++            "response_capture_clone_delta": 1,
++            "business": "不抛错；原query/prepare/publish/settle结果不变",
++            "JSON_claim_boundary": "unknown_API_compatibility_not_JSON_support_promise"
++          },
++          {
++            "id": "S051-C05-U15-function",
++            "input_label": "function",
++            "raw_JS_input": "same function object ()=>1 reused in both calls",
++            "setup": "新pending token先成功observeResponse(value)，取得该公开状态；再用同一value/同一token重复调用一次，观察窗口不含fixture/断言getter读取",
++            "accepted": true,
++            "public_after": "按原public getter观察到的字段值与调用前深值一致；不据deepEqual推断内部clone引用相同",
++            "version_delta": 1,
++            "notification_rounds": 1,
++            "response_capture_clone_delta": 1,
++            "business": "不抛错；原query/prepare/publish/settle结果不变",
++            "JSON_claim_boundary": "unknown_API_compatibility_not_JSON_support_promise"
++          }
++        ]
++      },
++      {
++        "id": "S051-C05-U16",
++        "initial": "同U15，首listener和reporter抛错，后有hook/健康listener",
++        "event": "成功同值null或代表primitive response",
++        "public_after": "公开值保持原值",
++        "version_delta": 1,
++        "notification_rounds": 1,
++        "healthy_listener": "仍被调用且见到已推进version；hook轻量signal变化",
++        "caller": "诊断listener/report失败不改变原成功接纳与业务结果"
++      },
++      {
++        "id": "S051-C05-U17",
++        "initial": "稳定hook/session/target；正常JSON域同值response的旧version已缓存并open",
++        "event": "成功同值response一次→drain→重复无关receiver通知→drain→close→同值response一次→open",
++        "oracle": [
++          {
++            "step": "open成功同值接纳",
++            "version_delta": 1,
++            "notification_rounds": 1,
++            "diagnostic_observation_read_clone_delta": 1,
++            "diagnostic_serialize_delta": 1,
++            "response_capture_clone_delta": 1
++          },
++          {
++            "step": "无关receiver通知，observationVersion/context/实际小投影均未变",
++            "version_delta": 0,
++            "diagnostic_observation_read_clone_delta": 0,
++            "diagnostic_serialize_delta": 0,
++            "light_projection_serialize_delta": 0
++          },
++          {
++            "step": "closed成功同值接纳",
++            "version_delta": 1,
++            "notification_rounds": 1,
++            "diagnostic_observation_read_clone_delta": 0,
++            "diagnostic_serialize_delta": 0,
++            "response_capture_clone_delta": 1,
++            "cache": "仅失效"
++          },
++          {
++            "step": "重开该新version且drain",
++            "diagnostic_observation_read_clone_delta": 1,
++            "diagnostic_serialize_delta": 1
++          }
++        ],
++        "counter_boundary": "计数窗口只包含实际诊断路径，不把fixture/public getter断言读取计入；大响应C01 fixture和零目标不改变。"
+       }
+     ],
+-    "no_write_definition": "guard拒绝/reusePending/失败response clone且赋值未发生=无写；query queried必先count+1，因此即使后续投影失败也有写。static-picture投影失败时只有plan实际变更才+1/notify；原plan已为static-picture且无其它写则0/0。"
++    "no_write_definition": "不要以无字段变化等同无通知。成功正常返回即使同值也version+1/通知1；仅异常路径按是否实际部分变化决定+1/1或0/0。guard拒绝、reusePending真复用、settled更新拒绝为0/0。queried计数先+1，投影异常仍有写；static-picture投影失败仅plan实际变更才+1/1，原plan相同且无其它变化为0/0。",
++    "successful_same_value_policy": {
++      "version_delta": 1,
++      "notification_rounds": 1,
++      "reason": "内部版本选择按成功接纳修订推进，成功通知完全保持原API；无须新增相等检测或删除通知来降低计数。",
++      "notification_not_cache_key": true,
++      "only_new_revision_cache_miss": true
++    }
+   },
+   "metadata_failure_policy": [
+     {
+@@ -1341,6 +1575,52 @@
+         "counter_control_plan"
+       ],
+       "disposition": "frozen_maintenance_obligation_not_claimed_implemented"
++    },
++    {
++      "finding": "S051-PR2-B04",
++      "case_ids": [
++        "S051-C05"
++      ],
++      "sections": [
++        "observation_transition_contract",
++        "cache_contract/B04_successful_same_value_counts",
++        "B04_compatibility_scope"
++      ],
++      "disposition": "成功接纳和版本/通知分离；最终统一成功+1版本/1通知，保持拒绝/赋值前异常0/0和部分query异常+1/1"
+     }
+-  ]
++  ],
++  "historical_r002_B04_fields": {
++    "version_domain": "模块内部非负整数、全生命周期单调；每次产生可读观测字段内容/对象引用变更的操作恰+1，不每字段+1；有效response clone每次新引用赋值算一次，无deepEqual。",
++    "ordering": [
++      "按原enabled/token/pending guard接纳或拒绝",
++      "沿原顺序写公开字段（query plan及计数在request投影前）",
++      "在成功或异常finally中根据实际已写变化决定version增量",
++      "有变化先提交version，再进行一次既有subscriber快照通知",
++      "通知listener读取到该次版本或同步重入后的更新版本；hook收到通知同步增加reactive invalidation signal",
++      "Vue nextTick与已有drain helper排空后，open读取最新合法投影；closed只标缓存失效，不读大getter/序列化"
++    ],
++    "reactivity": "metadata仅标量并不自动响应式；必须复用既有clipboard/observation订阅使hook reactive ref变化，不能等待clock或下一无关通知。拒绝/no-write无通知。hook cache实际key比较后无关通知不重算大内容。",
++    "no_write_definition": "guard拒绝/reusePending/失败response clone且赋值未发生=无写；query queried必先count+1，因此即使后续投影失败也有写。static-picture投影失败时只有plan实际变更才+1/notify；原plan已为static-picture且无其它写则0/0。",
++    "interpretation": "仅归档被B04修正的旧总规则，不作r003当前oracle；原r002文件字节保留。"
++  },
++  "B04_compatibility_scope": {
++    "independent_source": "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s051/pre-review-output-r002/compatibility-result.json",
++    "family_labels": [
++      "null",
++      "undefined",
++      "false",
++      "true",
++      "zero",
++      "negative-zero",
++      "NaN",
++      "empty-string",
++      "same-string",
++      "bigint",
++      "symbol",
++      "function"
++    ],
++    "preserve": "全部12类的既有unknown参数成功接纳/通知轮次；原公共getter/clone语义保留",
++    "not_promised": "不因通知兼容要求新增BigInt/symbol/function的产品展示或序列化支持；可序列化值沿原JSON语义，BigInt等若实际序列化抛错沿r002已有空串/无缓存故障政策。"
++  },
++  "r003_evidence_reuse_boundary": "safe_replay等r002字段原值保持，表示已核历史方法和证据，不授权本r003写旧output；本轮不重跑不变RED/adapter/长测试，只核绑定摘要和B04合同。"
+ }

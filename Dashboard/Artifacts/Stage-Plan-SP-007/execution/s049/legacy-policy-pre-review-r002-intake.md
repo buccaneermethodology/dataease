@@ -1,0 +1,9 @@
+# 八条oracle集中修订短Delta
+
+当前r002候选由原Builder根据首轮独立S049-LP-F01–03/N01集中修订，root按原字节另冻legacy-policy-candidate-r002.json，SHA5efbc6c32fb9c0d668e330307fe3e9b9045eafa762c96ac2d1200302310a1fdb。r001与原两runner保持。当前是同一八case新oracle候选第2轮，最多3轮，原架构预算不重置。
+
+只核首轮问题的修订与受影响共享规则，比较原fixture/F03、事先冻结independent-derivation-r001和当前r002的精确数据。特别核HV003固定原同步步骤下7项nested返回、5batch、8registration父attempt图及每attempt sentinel/phase；其余HV无closed新增和无late；HV010 setup返回；G2OWN022正常new一次；reporter仅附返回。r002把旧首轮投影限定原initial lineage+attempt1，额外closed registration在完整graph/事件/逐attempt/返回/通知全量比较，核其是否完整且未吞义务。
+
+固定完整callback串和phase ledger可按原同步API/FIFO调度收敛。若实际等价交错存在，先给具体原契约推导，不得复制actual改expected。actual只比较与反证。核bounded drain16turns的适用性，原SDK进入一次/未知边界/稳定instance/Error[]/cause/failure原断言保持。复用首轮8实际控制和63变异时说明复用依据，必要只做最小新Delta控制，不跑完整733或重开已支持原架构。
+
+当前metadata失活另lane核查、后续单生产路径修复不会改本G2 scope/oracle域，版本仍分别记录。只写validation-legacy-policy-r002与自有tmp，生产/tests/candidate/Builder输出/状态全部只读。四件按原review/findings/case-decisions/read-manifest命名交付后停写。给明确Design Freeze Validity和正式两runner适配Entry Readiness，逐八条结论。当前不签正式测试已实施、不关闭CR/QAC或Session。

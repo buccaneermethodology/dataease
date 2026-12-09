@@ -1,0 +1,169 @@
+{
+  "schema_version": "s049_design_probe_v1",
+  "producer": "design",
+  "rows": [
+    {
+      "id": "S049-BASE-PUBLISH-AFTER-SNAPSHOT",
+      "contract_verdict": "valid",
+      "execution_verdict": "ok",
+      "behavior": "red",
+      "fingerprint": "FAILED_RESULT_WITH_PUBLISHED_ROOT_AND_EDIT_GENERATION",
+      "before": {
+        "filter": {
+          "logic": "and",
+          "items": [
+            {
+              "type": "item",
+              "fieldId": "city",
+              "field": null,
+              "filterType": "enum",
+              "term": "",
+              "value": null,
+              "enumValue": [
+                "上海"
+              ],
+              "subTree": null,
+              "valueType": null
+            }
+          ]
+        },
+        "lifecycle": {
+          "phase": "open",
+          "saveAuthenticated": true,
+          "authenticated": true,
+          "blocksCreate": false,
+          "hasUnsettledSaveInScope": false,
+          "epoch": "qss-1",
+          "revision": 1,
+          "commitId": "commit-1",
+          "tokenGeneration": 1,
+          "editGeneration": 1,
+          "pending": [],
+          "outcomeUnknown": [],
+          "lastAckSeq": 0,
+          "saveOrderUncertain": false,
+          "dirty": true,
+          "targetId": null,
+          "archivedAckSeqs": []
+        },
+        "snapshotTimes": 0,
+        "cache": {
+          "snapshotCacheViewCalc": [],
+          "snapshotCacheViewRender": []
+        }
+      },
+      "after": {
+        "filter": {
+          "logic": "and",
+          "items": [
+            {
+              "type": "item",
+              "fieldId": "city",
+              "field": null,
+              "filterType": "enum",
+              "term": "",
+              "value": null,
+              "enumValue": [
+                "北京"
+              ],
+              "subTree": null,
+              "valueType": null
+            }
+          ]
+        },
+        "calParams": [
+          {
+            "id": "p",
+            "value": "old"
+          }
+        ],
+        "data": {
+          "value": "new-data"
+        },
+        "lifecycle": {
+          "phase": "open",
+          "saveAuthenticated": true,
+          "authenticated": true,
+          "blocksCreate": false,
+          "hasUnsettledSaveInScope": false,
+          "epoch": "qss-1",
+          "revision": 1,
+          "commitId": "commit-1",
+          "tokenGeneration": 1,
+          "editGeneration": 2,
+          "pending": [],
+          "outcomeUnknown": [],
+          "lastAckSeq": 0,
+          "saveOrderUncertain": false,
+          "dirty": true,
+          "targetId": null,
+          "archivedAckSeqs": []
+        },
+        "snapshotTimes": 1,
+        "cache": {
+          "snapshotCacheViewCalc": [
+            "chart-target"
+          ],
+          "snapshotCacheViewRender": []
+        },
+        "activeKey": "filter-paste-chart-target-1",
+        "nodeCount": 1,
+        "disposeCount": 0
+      },
+      "evidence_layer": "真实Pinia/snapshot与未改写wrapper函数，renderer/API为显式seam"
+    },
+    {
+      "id": "S049-BASE-S2-DISPOSE",
+      "contract_verdict": "valid",
+      "execution_verdict": "ok",
+      "behavior": "red",
+      "fingerprint": "DEAD_FLAG_SKIPS_RETRY_AND_LATER_RESOURCES",
+      "calls": [
+        "timer",
+        "cancel"
+      ],
+      "evidence_layer": "原SFC prepare/dispose控制流，第三方资源为受控seam"
+    },
+    {
+      "id": "S049-BASE-RICH-CLEANUP",
+      "contract_verdict": "valid",
+      "execution_verdict": "ok",
+      "behavior": "red",
+      "fingerprint": "FIRST_CLEANUP_SKIPS_REST_AND_DROPS_RETRY_REFERENCE",
+      "calls": [
+        "first"
+      ],
+      "evidence_layer": "原SFC cleanupEditor函数与显式编辑器seam"
+    },
+    {
+      "id": "S049-BASE-CLIPBOARD-NOTIFY",
+      "contract_verdict": "valid",
+      "execution_verdict": "ok",
+      "behavior": "red",
+      "fingerprint": "LISTENER_ABORTS_NOTIFICATION_AFTER_IDENTITY_INVALIDATED",
+      "calls": [
+        "first"
+      ],
+      "evidence_layer": "真实clipboard模块与受控订阅者，未执行真实登出"
+    },
+    {
+      "id": "S049-BASE-RECEIVER-NOTIFY",
+      "contract_verdict": "valid",
+      "execution_verdict": "ok",
+      "behavior": "red",
+      "fingerprint": "RECEIVER_REGISTERED_WITHOUT_RETURNED_UNREGISTER",
+      "evidence_layer": "真实receiver模块与显式mitt等价最小bus边界"
+    }
+  ],
+  "cleanup": {
+    "label": "s048-chain",
+    "temp": "/var/folders/l1/r6bpxxvj087bgky2q98zlqvh0000gn/T/.quality-s048-chain-J46YdL",
+    "registered": 0,
+    "unmount_attempts": 0,
+    "cleanup_errors": [],
+    "descriptors_restored": true,
+    "temp_removed": true,
+    "cancelled_timers": 1
+  },
+  "claim_ceiling": "设计隔离受控故障基线，未证明真实库抛错/浏览器/权限/业务数据库或独立验收"
+}

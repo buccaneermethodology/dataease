@@ -1,0 +1,977 @@
+{
+  "schema_version": "s049_runner_repair_results_v1",
+  "status": "builder_candidate_pending_independent_delta",
+  "card_sha256": "a17d843d4626e90ebc07fa6493058414ca1391e584e338cc526013497a5a2faf",
+  "admission": "verified builder repo://dataease/SP-007/S049/test-harness/runner",
+  "findings": [
+    "S049-RV1-F01",
+    "S049-RV1-F02"
+  ],
+  "red": [
+    {
+      "label": "legacy-three-original-counterexamples",
+      "exit": 0,
+      "observations": [
+        {
+          "label": "schema",
+          "legacy": {
+            "returned": 57
+          },
+          "latest": {
+            "rejected": true,
+            "message": "UNKNOWN_EXTENSION_SCHEMA\n+ actual - expected\n\n+ 'unknown'\n- 'quality_extension_v1'\n"
+          }
+        },
+        {
+          "label": "hash",
+          "legacy": {
+            "returned": 57
+          },
+          "latest": {
+            "rejected": true,
+            "message": "S049_EXTENSION_OMISSION_OR_DRIFT\n+ actual - expected\n\n+ 'cb5eb8d62d1aba4cd211f88e943cd53eef72b683b19c3104a6ee27b5eb199e84'\n- '178c0446ca78d2bb3756132a0fac105fce6a7f4799e215fccbd6e4cf7444fbda'\n"
+          }
+        },
+        {
+          "label": "duplicate",
+          "legacy": {
+            "returned": 57
+          },
+          "latest": {
+            "rejected": true,
+            "message": "DUPLICATE_PATH\n\n60 !== 61\n"
+          }
+        }
+      ]
+    },
+    {
+      "label": "stdin-run.mjs",
+      "argv": [
+        "node",
+        "--input-type=module",
+        "-"
+      ],
+      "cwd": "/private/tmp",
+      "exit": 1,
+      "stderr": "node:fs:2862\n      const stats = binding.lstat(base, true, undefined, true /* throwIfNoEntry */);\n                            ^\n\nError: ENOENT: no such file or directory, lstat '/private/tmp/-'\n    at realpathSync (node:fs:2862:29)\n    at file:///Users/xiaomei/Documents/projects/dataease/core/core-frontend/tests/quality/run.mjs:184:24\n    at ModuleJob.run (node:internal/modules/esm/module_job:561:25)\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async node:internal/modules/esm/loader:647:26\n    at async file:///private/tmp/[eval1]:1:1 {\n  errno: -2,\n  code: 'ENOENT',\n  syscall: 'lstat',\n  path: '/private/tmp/-'\n}\n\nNode.js v24.21.0\n",
+      "stdout": ""
+    },
+    {
+      "label": "stdin-check-runner.mjs",
+      "argv": [
+        "node",
+        "--input-type=module",
+        "-"
+      ],
+      "cwd": "/private/tmp",
+      "exit": 1,
+      "stderr": "node:fs:2862\n      const stats = binding.lstat(base, true, undefined, true /* throwIfNoEntry */);\n                            ^\n\nError: ENOENT: no such file or directory, lstat '/private/tmp/-'\n    at realpathSync (node:fs:2862:29)\n    at file:///Users/xiaomei/Documents/projects/dataease/core/core-frontend/tests/quality/run.mjs:184:24\n    at ModuleJob.run (node:internal/modules/esm/module_job:561:25)\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async node:internal/modules/esm/loader:647:26\n    at async file:///private/tmp/[eval1]:1:1 {\n  errno: -2,\n  code: 'ENOENT',\n  syscall: 'lstat',\n  path: '/private/tmp/-'\n}\n\nNode.js v24.21.0\n",
+      "stdout": ""
+    },
+    {
+      "label": "isolated-check-runner-guard",
+      "mutation": "仅关闭临时副本run.mjs入口guard",
+      "exit": 1,
+      "stderr": "node:fs:2862\n      const stats = binding.lstat(base, true, undefined, true /* throwIfNoEntry */);\n                            ^\n\nError: ENOENT: no such file or directory, lstat '/private/tmp/-'\n    at realpathSync (node:fs:2862:29)\n    at file:///private/var/folders/l1/r6bpxxvj087bgky2q98zlqvh0000gn/T/s049-isolated-guard-ni6l1ewq/check-runner.mjs:236:24\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {\n  errno: -2,\n  code: 'ENOENT',\n  syscall: 'lstat',\n  path: '/private/tmp/-'\n}\n\nNode.js v24.21.0\n",
+      "stdout": ""
+    }
+  ],
+  "green_commands": [
+    {
+      "label": "green-legacy-original-counterexamples",
+      "argv": [
+        "node",
+        "--input-type=module",
+        "-e",
+        "import {readFileSync} from 'node:fs';import {validateInventory} from './core/core-frontend/tests/quality/run.mjs';const src=JSON.parse(readFileSync('core/core-frontend/tests/quality/inventory-r001.json'));const out=[];for(const label of ['schema','hash','duplicate']){const x=structuredClone(src);if(label==='schema')x.extensions_r002[0].schema_version='unknown';if(label==='hash')x.extensions_r002[0].entries[0].entry_command.push('--injected');if(label==='duplicate')x.extensions_r002[0].entries.push(structuredClone(x.entries[0]));const row={label};for(const [name,options]of [['legacy',undefined],['latest',{version:'s049-v1'}]]){try{row[name]={returned:validateInventory(x,options).length}}catch(e){row[name]={rejected:true,message:e.message}}}out.push(row)}console.log(JSON.stringify(out,null,2))"
+      ],
+      "cwd": "/Users/xiaomei/Documents/projects/dataease",
+      "exit": 0,
+      "elapsed_seconds": 0.024,
+      "stdout_path": "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/test-runner-repair-output-r001/logs/green-legacy-original-counterexamples.stdout",
+      "stderr_path": "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/test-runner-repair-output-r001/logs/green-legacy-original-counterexamples.stderr",
+      "report": [
+        {
+          "label": "schema",
+          "legacy": {
+            "rejected": true,
+            "message": "UNKNOWN_EXTENSION_SCHEMA\n+ actual - expected\n\n+ 'unknown'\n- 'quality_extension_v1'\n"
+          },
+          "latest": {
+            "rejected": true,
+            "message": "UNKNOWN_EXTENSION_SCHEMA\n+ actual - expected\n\n+ 'unknown'\n- 'quality_extension_v1'\n"
+          }
+        },
+        {
+          "label": "hash",
+          "legacy": {
+            "rejected": true,
+            "message": "S049_EXTENSION_OMISSION_OR_DRIFT\n+ actual - expected\n\n+ 'cb5eb8d62d1aba4cd211f88e943cd53eef72b683b19c3104a6ee27b5eb199e84'\n- '178c0446ca78d2bb3756132a0fac105fce6a7f4799e215fccbd6e4cf7444fbda'\n"
+          },
+          "latest": {
+            "rejected": true,
+            "message": "S049_EXTENSION_OMISSION_OR_DRIFT\n+ actual - expected\n\n+ 'cb5eb8d62d1aba4cd211f88e943cd53eef72b683b19c3104a6ee27b5eb199e84'\n- '178c0446ca78d2bb3756132a0fac105fce6a7f4799e215fccbd6e4cf7444fbda'\n"
+          }
+        },
+        {
+          "label": "duplicate",
+          "legacy": {
+            "rejected": true,
+            "message": "DUPLICATE_PATH\n\n60 !== 61\n"
+          },
+          "latest": {
+            "rejected": true,
+            "message": "DUPLICATE_PATH\n\n60 !== 61\n"
+          }
+        }
+      ]
+    },
+    {
+      "label": "green-stdin-run.mjs",
+      "argv": [
+        "node",
+        "--input-type=module",
+        "-"
+      ],
+      "cwd": "/private/tmp",
+      "exit": 0,
+      "elapsed_seconds": 0.023,
+      "stdout_path": "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/test-runner-repair-output-r001/logs/green-stdin-run.mjs.stdout",
+      "stderr_path": "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/test-runner-repair-output-r001/logs/green-stdin-run.mjs.stderr"
+    },
+    {
+      "label": "green-stdin-check-runner.mjs",
+      "argv": [
+        "node",
+        "--input-type=module",
+        "-"
+      ],
+      "cwd": "/private/tmp",
+      "exit": 0,
+      "elapsed_seconds": 0.024,
+      "stdout_path": "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/test-runner-repair-output-r001/logs/green-stdin-check-runner.mjs.stdout",
+      "stderr_path": "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/test-runner-repair-output-r001/logs/green-stdin-check-runner.mjs.stderr"
+    },
+    {
+      "label": "green-file-check-runner",
+      "argv": [
+        "node",
+        "/Users/xiaomei/Documents/projects/dataease/core/core-frontend/tests/quality/check-runner.mjs"
+      ],
+      "cwd": "/Users/xiaomei/Documents/projects/dataease",
+      "exit": 0,
+      "elapsed_seconds": 0.825,
+      "stdout_path": "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/test-runner-repair-output-r001/logs/green-file-check-runner.stdout",
+      "stderr_path": "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/test-runner-repair-output-r001/logs/green-file-check-runner.stderr",
+      "report": {
+        "import_modes": [
+          {
+            "name": "run.mjs",
+            "mode": "stdin",
+            "cwd": "/Users/xiaomei/Documents/projects/dataease/core/core-frontend/",
+            "exit": 0,
+            "temporary_calls": 0,
+            "child_calls": 0
+          },
+          {
+            "name": "run.mjs",
+            "mode": "eval",
+            "cwd": "/Users/xiaomei/Documents/projects/dataease/core/core-frontend/",
+            "exit": 0,
+            "temporary_calls": 0,
+            "child_calls": 0
+          },
+          {
+            "name": "run.mjs",
+            "mode": "file",
+            "cwd": "/Users/xiaomei/Documents/projects/dataease/core/core-frontend/",
+            "exit": 0,
+            "temporary_calls": 0,
+            "child_calls": 0
+          },
+          {
+            "name": "run.mjs",
+            "mode": "stdin",
+            "cwd": "/var/folders/l1/r6bpxxvj087bgky2q98zlqvh0000gn/T/quality-entry-import-R9KULy",
+            "exit": 0,
+            "temporary_calls": 0,
+            "child_calls": 0
+          },
+          {
+            "name": "run.mjs",
+            "mode": "eval",
+            "cwd": "/var/folders/l1/r6bpxxvj087bgky2q98zlqvh0000gn/T/quality-entry-import-R9KULy",
+            "exit": 0,
+            "temporary_calls": 0,
+            "child_calls": 0
+          },
+          {
+            "name": "run.mjs",
+            "mode": "file",
+            "cwd": "/var/folders/l1/r6bpxxvj087bgky2q98zlqvh0000gn/T/quality-entry-import-R9KULy",
+            "exit": 0,
+            "temporary_calls": 0,
+            "child_calls": 0
+          },
+          {
+            "name": "check-runner.mjs",
+            "mode": "stdin",
+            "cwd": "/Users/xiaomei/Documents/projects/dataease/core/core-frontend/",
+            "exit": 0,
+            "temporary_calls": 0,
+            "child_calls": 0
+          },
+          {
+            "name": "check-runner.mjs",
+            "mode": "eval",
+            "cwd": "/Users/xiaomei/Documents/projects/dataease/core/core-frontend/",
+            "exit": 0,
+            "temporary_calls": 0,
+            "child_calls": 0
+          },
+          {
+            "name": "check-runner.mjs",
+            "mode": "file",
+            "cwd": "/Users/xiaomei/Documents/projects/dataease/core/core-frontend/",
+            "exit": 0,
+            "temporary_calls": 0,
+            "child_calls": 0
+          },
+          {
+            "name": "check-runner.mjs",
+            "mode": "stdin",
+            "cwd": "/var/folders/l1/r6bpxxvj087bgky2q98zlqvh0000gn/T/quality-entry-import-R9KULy",
+            "exit": 0,
+            "temporary_calls": 0,
+            "child_calls": 0
+          },
+          {
+            "name": "check-runner.mjs",
+            "mode": "eval",
+            "cwd": "/var/folders/l1/r6bpxxvj087bgky2q98zlqvh0000gn/T/quality-entry-import-R9KULy",
+            "exit": 0,
+            "temporary_calls": 0,
+            "child_calls": 0
+          },
+          {
+            "name": "check-runner.mjs",
+            "mode": "file",
+            "cwd": "/var/folders/l1/r6bpxxvj087bgky2q98zlqvh0000gn/T/quality-entry-import-R9KULy",
+            "exit": 0,
+            "temporary_calls": 0,
+            "child_calls": 0
+          }
+        ],
+        "case_ids": [
+          "S047-SUITE-CHILD-FAILURE",
+          "S047-SUITE-OMISSION-ORDER",
+          "S049-RUNNER-VERSION",
+          "S049-NEGATIVE-CONTROLS"
+        ],
+        "original_sources": 56,
+        "legacy_sources": 57,
+        "current_sources": 58,
+        "old_53_order_and_argv": "exact",
+        "old_52_prefix": "exact",
+        "extensions_r001_bytes_hash": "unchanged",
+        "new_extension_schema_and_hash_pinned": true,
+        "no_duplicate_path": true,
+        "current_count_if_single_new_entry": 54,
+        "child_exit": 7,
+        "child_signal": "SIGTERM",
+        "timeout": "ETIMEDOUT",
+        "missing_executable": "ENOENT",
+        "unknown_group": true,
+        "missing_dependency": true,
+        "missing_fixture": true,
+        "negative_manifest_count": 15,
+        "validated_version_calls": 3,
+        "old_input_without_s049_compatible": true
+      }
+    },
+    {
+      "label": "green-symlink-check-runner",
+      "argv": [
+        "node",
+        "/private/tmp/s049-cli-repair-km53wwqi/check-runner.mjs"
+      ],
+      "cwd": "/private/tmp/s049-cli-repair-km53wwqi",
+      "exit": 0,
+      "elapsed_seconds": 0.855,
+      "stdout_path": "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/test-runner-repair-output-r001/logs/green-symlink-check-runner.stdout",
+      "stderr_path": "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/test-runner-repair-output-r001/logs/green-symlink-check-runner.stderr",
+      "report": {
+        "import_modes": [
+          {
+            "name": "run.mjs",
+            "mode": "stdin",
+            "cwd": "/Users/xiaomei/Documents/projects/dataease/core/core-frontend/",
+            "exit": 0,
+            "temporary_calls": 0,
+            "child_calls": 0
+          },
+          {
+            "name": "run.mjs",
+            "mode": "eval",
+            "cwd": "/Users/xiaomei/Documents/projects/dataease/core/core-frontend/",
+            "exit": 0,
+            "temporary_calls": 0,
+            "child_calls": 0
+          },
+          {
+            "name": "run.mjs",
+            "mode": "file",
+            "cwd": "/Users/xiaomei/Documents/projects/dataease/core/core-frontend/",
+            "exit": 0,
+            "temporary_calls": 0,
+            "child_calls": 0
+          },
+          {
+            "name": "run.mjs",
+            "mode": "stdin",
+            "cwd": "/var/folders/l1/r6bpxxvj087bgky2q98zlqvh0000gn/T/quality-entry-import-0LNm4X",
+            "exit": 0,
+            "temporary_calls": 0,
+            "child_calls": 0
+          },
+          {
+            "name": "run.mjs",
+            "mode": "eval",
+            "cwd": "/var/folders/l1/r6bpxxvj087bgky2q98zlqvh0000gn/T/quality-entry-import-0LNm4X",
+            "exit": 0,
+            "temporary_calls": 0,
+            "child_calls": 0
+          },
+          {
+            "name": "run.mjs",
+            "mode": "file",
+            "cwd": "/var/folders/l1/r6bpxxvj087bgky2q98zlqvh0000gn/T/quality-entry-import-0LNm4X",
+            "exit": 0,
+            "temporary_calls": 0,
+            "child_calls": 0
+          },
+          {
+            "name": "check-runner.mjs",
+            "mode": "stdin",
+            "cwd": "/Users/xiaomei/Documents/projects/dataease/core/core-frontend/",
+            "exit": 0,
+            "temporary_calls": 0,
+            "child_calls": 0
+          },
+          {
+            "name": "check-runner.mjs",
+            "mode": "eval",
+            "cwd": "/Users/xiaomei/Documents/projects/dataease/core/core-frontend/",
+            "exit": 0,
+            "temporary_calls": 0,
+            "child_calls": 0
+          },
+          {
+            "name": "check-runner.mjs",
+            "mode": "file",
+            "cwd": "/Users/xiaomei/Documents/projects/dataease/core/core-frontend/",
+            "exit": 0,
+            "temporary_calls": 0,
+            "child_calls": 0
+          },
+          {
+            "name": "check-runner.mjs",
+            "mode": "stdin",
+            "cwd": "/var/folders/l1/r6bpxxvj087bgky2q98zlqvh0000gn/T/quality-entry-import-0LNm4X",
+            "exit": 0,
+            "temporary_calls": 0,
+            "child_calls": 0
+          },
+          {
+            "name": "check-runner.mjs",
+            "mode": "eval",
+            "cwd": "/var/folders/l1/r6bpxxvj087bgky2q98zlqvh0000gn/T/quality-entry-import-0LNm4X",
+            "exit": 0,
+            "temporary_calls": 0,
+            "child_calls": 0
+          },
+          {
+            "name": "check-runner.mjs",
+            "mode": "file",
+            "cwd": "/var/folders/l1/r6bpxxvj087bgky2q98zlqvh0000gn/T/quality-entry-import-0LNm4X",
+            "exit": 0,
+            "temporary_calls": 0,
+            "child_calls": 0
+          }
+        ],
+        "case_ids": [
+          "S047-SUITE-CHILD-FAILURE",
+          "S047-SUITE-OMISSION-ORDER",
+          "S049-RUNNER-VERSION",
+          "S049-NEGATIVE-CONTROLS"
+        ],
+        "original_sources": 56,
+        "legacy_sources": 57,
+        "current_sources": 58,
+        "old_53_order_and_argv": "exact",
+        "old_52_prefix": "exact",
+        "extensions_r001_bytes_hash": "unchanged",
+        "new_extension_schema_and_hash_pinned": true,
+        "no_duplicate_path": true,
+        "current_count_if_single_new_entry": 54,
+        "child_exit": 7,
+        "child_signal": "SIGTERM",
+        "timeout": "ETIMEDOUT",
+        "missing_executable": "ENOENT",
+        "unknown_group": true,
+        "missing_dependency": true,
+        "missing_fixture": true,
+        "negative_manifest_count": 15,
+        "validated_version_calls": 3,
+        "old_input_without_s049_compatible": true
+      }
+    },
+    {
+      "label": "green-file-run-quality",
+      "argv": [
+        "node",
+        "/Users/xiaomei/Documents/projects/dataease/core/core-frontend/tests/quality/run.mjs",
+        "--group",
+        "quality"
+      ],
+      "cwd": "/Users/xiaomei/Documents/projects/dataease/core/core-frontend",
+      "exit": 0,
+      "elapsed_seconds": 7.62,
+      "stdout_path": "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/test-runner-repair-output-r001/logs/green-file-run-quality.stdout",
+      "stderr_path": "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/test-runner-repair-output-r001/logs/green-file-run-quality.stderr",
+      "report": {
+        "schema_version": "quality_suite_result_v1",
+        "node": "v24.21.0",
+        "group": "quality",
+        "source_count": 56,
+        "inventory_version": "s049-v1",
+        "extension_source_count": 2,
+        "original_current_count": 50,
+        "maintenance_count": 2,
+        "selected": 2,
+        "passed": 2,
+        "results": [
+          {
+            "path": "tests/quality/check-harness.mjs",
+            "group": "quality",
+            "argv": [
+              "node",
+              "tests/quality/check-harness.mjs"
+            ],
+            "exit": 0,
+            "error": null,
+            "error_code": null,
+            "signal": null
+          },
+          {
+            "path": "tests/quality/check-runner.mjs",
+            "group": "quality",
+            "argv": [
+              "node",
+              "tests/quality/check-runner.mjs"
+            ],
+            "exit": 0,
+            "error": null,
+            "error_code": null,
+            "signal": null
+          }
+        ],
+        "claim": "current isolated checks only; no independent acceptance/browser/backend/real permissions"
+      }
+    },
+    {
+      "label": "green-symlink-run-quality",
+      "argv": [
+        "node",
+        "/private/tmp/s049-cli-repair-km53wwqi/run.mjs",
+        "--group",
+        "quality"
+      ],
+      "cwd": "/private/tmp/s049-cli-repair-km53wwqi",
+      "exit": 0,
+      "elapsed_seconds": 7.632,
+      "stdout_path": "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/test-runner-repair-output-r001/logs/green-symlink-run-quality.stdout",
+      "stderr_path": "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/test-runner-repair-output-r001/logs/green-symlink-run-quality.stderr",
+      "report": {
+        "schema_version": "quality_suite_result_v1",
+        "node": "v24.21.0",
+        "group": "quality",
+        "source_count": 56,
+        "inventory_version": "s049-v1",
+        "extension_source_count": 2,
+        "original_current_count": 50,
+        "maintenance_count": 2,
+        "selected": 2,
+        "passed": 2,
+        "results": [
+          {
+            "path": "tests/quality/check-harness.mjs",
+            "group": "quality",
+            "argv": [
+              "node",
+              "tests/quality/check-harness.mjs"
+            ],
+            "exit": 0,
+            "error": null,
+            "error_code": null,
+            "signal": null
+          },
+          {
+            "path": "tests/quality/check-runner.mjs",
+            "group": "quality",
+            "argv": [
+              "node",
+              "tests/quality/check-runner.mjs"
+            ],
+            "exit": 0,
+            "error": null,
+            "error_code": null,
+            "signal": null
+          }
+        ],
+        "claim": "current isolated checks only; no independent acceptance/browser/backend/real permissions"
+      }
+    },
+    {
+      "label": "green-helper-input-family",
+      "argv": [
+        "node",
+        "--input-type=module",
+        "-e",
+        "import {isDirectExecution} from \"file:///Users/xiaomei/Documents/projects/dataease/core/core-frontend/tests/quality/run.mjs\";const url=\"file:///Users/xiaomei/Documents/projects/dataease/core/core-frontend/tests/quality/run.mjs\";const result={stdin:isDirectExecution(url,[\"node\",\"-\"]),eval:isDirectExecution(url,[\"node\"]),missing:isDirectExecution(url,[\"node\",\"/private/tmp/s049-no-such-entry\"]),file:isDirectExecution(url,[\"node\",\"/Users/xiaomei/Documents/projects/dataease/core/core-frontend/tests/quality/run.mjs\"]),symlink:isDirectExecution(url,[\"node\",\"/private/tmp/s049-cli-repair-km53wwqi/run.mjs\"])};console.log(JSON.stringify(result))"
+      ],
+      "cwd": "/private/tmp/s049-cli-repair-km53wwqi",
+      "exit": 0,
+      "elapsed_seconds": 0.025,
+      "stdout_path": "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/test-runner-repair-output-r001/logs/green-helper-input-family.stdout",
+      "stderr_path": "/Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/test-runner-repair-output-r001/logs/green-helper-input-family.stderr",
+      "report": {
+        "stdin": false,
+        "eval": false,
+        "missing": false,
+        "file": true,
+        "symlink": true
+      }
+    },
+    {
+      "label": "eslint-current",
+      "argv": [
+        "./node_modules/.bin/eslint",
+        "tests/quality/run.mjs",
+        "tests/quality/check-runner.mjs",
+        "tests/c2-refresh-disposal/check.mjs"
+      ],
+      "cwd": "/Users/xiaomei/Documents/projects/dataease/core/core-frontend",
+      "exit": 0
+    },
+    {
+      "label": "git-diff-check",
+      "argv": [
+        "git",
+        "diff",
+        "--check",
+        "--",
+        "core/core-frontend/tests/quality/inventory-r001.json",
+        "core/core-frontend/tests/quality/run.mjs",
+        "core/core-frontend/tests/quality/check-runner.mjs",
+        "core/core-frontend/tests/quality/replay-inputs-r001.json",
+        "core/core-frontend/tests/quality/create-replay.py",
+        "core/core-frontend/tests/quality/README.md",
+        "core/core-frontend/tests/c2-refresh-disposal/check.mjs",
+        "core/core-frontend/tests/c2-refresh-disposal/README.md"
+      ],
+      "cwd": "/Users/xiaomei/Documents/projects/dataease",
+      "exit": 0
+    }
+  ],
+  "overlay_commands": [
+    {
+      "label": "overlay-runner",
+      "argv": [
+        "node",
+        "tests/quality/check-runner.mjs"
+      ],
+      "cwd": "/private/tmp/dataease-s049-runner-overlay-r001/core/core-frontend",
+      "exit": 0,
+      "elapsed_seconds": 0.82,
+      "report": {
+        "import_modes": [
+          {
+            "name": "run.mjs",
+            "mode": "stdin",
+            "cwd": "/private/tmp/dataease-s049-runner-overlay-r001/core/core-frontend/",
+            "exit": 0,
+            "temporary_calls": 0,
+            "child_calls": 0
+          },
+          {
+            "name": "run.mjs",
+            "mode": "eval",
+            "cwd": "/private/tmp/dataease-s049-runner-overlay-r001/core/core-frontend/",
+            "exit": 0,
+            "temporary_calls": 0,
+            "child_calls": 0
+          },
+          {
+            "name": "run.mjs",
+            "mode": "file",
+            "cwd": "/private/tmp/dataease-s049-runner-overlay-r001/core/core-frontend/",
+            "exit": 0,
+            "temporary_calls": 0,
+            "child_calls": 0
+          },
+          {
+            "name": "run.mjs",
+            "mode": "stdin",
+            "cwd": "/var/folders/l1/r6bpxxvj087bgky2q98zlqvh0000gn/T/quality-entry-import-3r0ZX2",
+            "exit": 0,
+            "temporary_calls": 0,
+            "child_calls": 0
+          },
+          {
+            "name": "run.mjs",
+            "mode": "eval",
+            "cwd": "/var/folders/l1/r6bpxxvj087bgky2q98zlqvh0000gn/T/quality-entry-import-3r0ZX2",
+            "exit": 0,
+            "temporary_calls": 0,
+            "child_calls": 0
+          },
+          {
+            "name": "run.mjs",
+            "mode": "file",
+            "cwd": "/var/folders/l1/r6bpxxvj087bgky2q98zlqvh0000gn/T/quality-entry-import-3r0ZX2",
+            "exit": 0,
+            "temporary_calls": 0,
+            "child_calls": 0
+          },
+          {
+            "name": "check-runner.mjs",
+            "mode": "stdin",
+            "cwd": "/private/tmp/dataease-s049-runner-overlay-r001/core/core-frontend/",
+            "exit": 0,
+            "temporary_calls": 0,
+            "child_calls": 0
+          },
+          {
+            "name": "check-runner.mjs",
+            "mode": "eval",
+            "cwd": "/private/tmp/dataease-s049-runner-overlay-r001/core/core-frontend/",
+            "exit": 0,
+            "temporary_calls": 0,
+            "child_calls": 0
+          },
+          {
+            "name": "check-runner.mjs",
+            "mode": "file",
+            "cwd": "/private/tmp/dataease-s049-runner-overlay-r001/core/core-frontend/",
+            "exit": 0,
+            "temporary_calls": 0,
+            "child_calls": 0
+          },
+          {
+            "name": "check-runner.mjs",
+            "mode": "stdin",
+            "cwd": "/var/folders/l1/r6bpxxvj087bgky2q98zlqvh0000gn/T/quality-entry-import-3r0ZX2",
+            "exit": 0,
+            "temporary_calls": 0,
+            "child_calls": 0
+          },
+          {
+            "name": "check-runner.mjs",
+            "mode": "eval",
+            "cwd": "/var/folders/l1/r6bpxxvj087bgky2q98zlqvh0000gn/T/quality-entry-import-3r0ZX2",
+            "exit": 0,
+            "temporary_calls": 0,
+            "child_calls": 0
+          },
+          {
+            "name": "check-runner.mjs",
+            "mode": "file",
+            "cwd": "/var/folders/l1/r6bpxxvj087bgky2q98zlqvh0000gn/T/quality-entry-import-3r0ZX2",
+            "exit": 0,
+            "temporary_calls": 0,
+            "child_calls": 0
+          }
+        ],
+        "case_ids": [
+          "S047-SUITE-CHILD-FAILURE",
+          "S047-SUITE-OMISSION-ORDER",
+          "S049-RUNNER-VERSION",
+          "S049-NEGATIVE-CONTROLS"
+        ],
+        "original_sources": 56,
+        "legacy_sources": 57,
+        "current_sources": 58,
+        "old_53_order_and_argv": "exact",
+        "old_52_prefix": "exact",
+        "extensions_r001_bytes_hash": "unchanged",
+        "new_extension_schema_and_hash_pinned": true,
+        "no_duplicate_path": true,
+        "current_count_if_single_new_entry": 54,
+        "child_exit": 7,
+        "child_signal": "SIGTERM",
+        "timeout": "ETIMEDOUT",
+        "missing_executable": "ENOENT",
+        "unknown_group": true,
+        "missing_dependency": true,
+        "missing_fixture": true,
+        "negative_manifest_count": 15,
+        "validated_version_calls": 3,
+        "old_input_without_s049_compatible": true
+      }
+    },
+    {
+      "label": "overlay-quality",
+      "argv": [
+        "node",
+        "tests/quality/run.mjs",
+        "--group",
+        "quality"
+      ],
+      "cwd": "/private/tmp/dataease-s049-runner-overlay-r001/core/core-frontend",
+      "exit": 0,
+      "elapsed_seconds": 7.697,
+      "report": {
+        "schema_version": "quality_suite_result_v1",
+        "node": "v24.21.0",
+        "group": "quality",
+        "source_count": 56,
+        "inventory_version": "s049-v1",
+        "extension_source_count": 2,
+        "original_current_count": 50,
+        "maintenance_count": 2,
+        "selected": 2,
+        "passed": 2,
+        "results": [
+          {
+            "path": "tests/quality/check-harness.mjs",
+            "group": "quality",
+            "argv": [
+              "node",
+              "tests/quality/check-harness.mjs"
+            ],
+            "exit": 0,
+            "error": null,
+            "error_code": null,
+            "signal": null
+          },
+          {
+            "path": "tests/quality/check-runner.mjs",
+            "group": "quality",
+            "argv": [
+              "node",
+              "tests/quality/check-runner.mjs"
+            ],
+            "exit": 0,
+            "error": null,
+            "error_code": null,
+            "signal": null
+          }
+        ],
+        "claim": "current isolated checks only; no independent acceptance/browser/backend/real permissions"
+      }
+    },
+    {
+      "label": "overlay-types",
+      "argv": [
+        "node",
+        "tests/quality/check-types.mjs"
+      ],
+      "cwd": "/private/tmp/dataease-s049-runner-overlay-r001/core/core-frontend",
+      "exit": 0,
+      "elapsed_seconds": 0.262,
+      "report": {
+        "case_ids": [
+          "S047-TYPE-VALID-POSITIVE",
+          "S047-TYPE-OPAQUE-NEGATIVE",
+          "S047-TYPE-BRAND-MUTATION"
+        ],
+        "compiler": "4.9.5",
+        "compiled": [
+          "/private/tmp/dataease-s049-runner-overlay-r001/core/core-frontend/tests/filter-copy-query-reference/query-text-single-select-value-state.typecheck.ts"
+        ],
+        "positive_and_negatives": true,
+        "single_brand_mutations_detected": 2
+      }
+    },
+    {
+      "label": "overlay-version",
+      "argv": [
+        "node",
+        "tests/quality/s049-paste-reliability/check.mjs",
+        "--case",
+        "S049-RUNNER-VERSION"
+      ],
+      "cwd": "/private/tmp/dataease-s049-runner-overlay-r001/core/core-frontend",
+      "exit": 0,
+      "elapsed_seconds": 0.477,
+      "report": {
+        "schema_version": "s049_test_baseline_v1",
+        "version": "s049-v1",
+        "started_at": "2026-11-16T07:13:18.607Z",
+        "finished_at": "2026-11-16T07:13:18.913Z",
+        "actual_argv": [
+          "/Users/xiaomei/.nvm/versions/node/v24.21.0/bin/node",
+          "/private/tmp/dataease-s049-runner-overlay-r001/core/core-frontend/tests/quality/s049-paste-reliability/check.mjs",
+          "--case",
+          "S049-RUNNER-VERSION"
+        ],
+        "node": "v24.21.0",
+        "frozen_registry_sha256": "5fadefd053d956aff0b0dfe2b842083a0a380c051d27371dd149897bfba3fa57",
+        "fixtures_sha256": "4f4e6fec08bc84ef2b8801f203c89d9a68ca9533c74ff7524f148ad0f2b95def",
+        "total_registry": 733,
+        "selected": 1,
+        "executed": 1,
+        "passed": 1,
+        "business_red": 0,
+        "structural_gaps": 0,
+        "execution_errors": 0,
+        "source_drift": [],
+        "results": [
+          {
+            "id": "S049-RUNNER-VERSION/default",
+            "case_id": "S049-RUNNER-VERSION",
+            "fixture_id": "F3-b9940faec42b1a984c62",
+            "fixture_sha256": "b9940faec42b1a984c622f65f741a3c7488a3d02bfd04532720459a59f5247d9",
+            "argv": [
+              "node",
+              "tests/quality/s049-paste-reliability/check.mjs",
+              "--case",
+              "S049-RUNNER-VERSION",
+              "--trace",
+              "S049-RUNNER-VERSION/default"
+            ],
+            "cwd": "core/core-frontend",
+            "contract_verdict": "valid",
+            "execution_verdict": "ok",
+            "behavior_verdict": "pass",
+            "expected_fingerprint": "RUNNER_EXTENSION_REPLACES_OLD_DENOMINATOR",
+            "business_red": false,
+            "evidence_classification": "observed_pass",
+            "actual_fingerprint": null,
+            "observations": {
+              "old_53_order_and_argv": "exact",
+              "old_52_prefix": "exact",
+              "extensions_r001_bytes_hash": "unchanged",
+              "new_extension_schema_and_hash_pinned": true,
+              "no_duplicate_path": true,
+              "current_count_if_single_new_entry": 54
+            },
+            "violations": [],
+            "injection": {
+              "planned": 0,
+              "hit_count": 0,
+              "sites": [
+                "S049-RUNNER-VERSION/default"
+              ]
+            },
+            "cleanup": {
+              "registered": 0,
+              "unmount_attempts": 0,
+              "descriptors_restored": true,
+              "temp_removed": true,
+              "cleanup_errors": []
+            },
+            "source_refs": [
+              {
+                "path": "core/core-frontend/tests/quality/run.mjs",
+                "sha256": "061c8fbf8ee5b3cd6733cbfffa5f11a2b3a1ca64679c5cede2cbaf1499d8dbbd"
+              },
+              {
+                "path": "core/core-frontend/tests/quality/inventory-r001.json",
+                "sha256": "0b594f6be12d555780819a0d82eb08d707fffb9167416606d2adda1ca3e555e1"
+              },
+              {
+                "path": "core/core-frontend/tests/quality/check-runner.mjs",
+                "sha256": "d1ba86804e9a09f368eed8eed2ee83fea3cbb8af6e729fed414129d44c33e4e0"
+              }
+            ],
+            "elapsed_ms": 1
+          }
+        ],
+        "claim_ceiling": "正式测试候选与未修基线观察，待独立核对，CR/QAC/S049/Goal均未关闭"
+      }
+    }
+  ],
+  "compatibility": {
+    "old_without_r002": 57,
+    "legacy_with_valid_r002": 57,
+    "latest": 58,
+    "default_selected": 54,
+    "old_52_prefix": "exact",
+    "s048_53rd": "exact",
+    "frozen_hashes": "unchanged",
+    "default_timeout_ms": 120000
+  },
+  "maintenance": {
+    "manifest_mutations": 15,
+    "call_modes": 3,
+    "import_mode_combinations": 12,
+    "temporary_calls_during_import": 0,
+    "child_calls_during_import": 0,
+    "old_missing_r002_compatible": true,
+    "file_and_symlink_cli": "actual_pass"
+  },
+  "overlay": {
+    "manifest": "overlay-manifest.json",
+    "base_archive": {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/test-runner-builder-output-r001/candidate-source-r002.tar.gz",
+      "sha256": "63abc4134b254dbb5d6d22ea2741ec8bae860ff96b7744f0f51b1e71e9f68615",
+      "file_count": 2536
+    },
+    "archive": {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/test-runner-repair-output-r001/runner-eight-paths-r001.tar.gz",
+      "sha256": "e8a89c11f6998e85cf6d15e1e631f2fb0dab1f8ed33d35d49df46049f5ff3276",
+      "file_count": 8
+    },
+    "files": 8,
+    "changed_files": [
+      "core/core-frontend/tests/quality/run.mjs",
+      "core/core-frontend/tests/quality/check-runner.mjs",
+      "core/core-frontend/tests/quality/README.md"
+    ],
+    "all_rebuilt_files": 2536,
+    "other_r002_files_unchanged": 2528,
+    "new_main_resource_source_included": false,
+    "root": "/private/tmp/dataease-s049-runner-overlay-r001"
+  },
+  "source_verification": {
+    "production_sources_checked": 2331,
+    "production_drift": [],
+    "frozen_inputs_checked": 18,
+    "frozen_drift": []
+  },
+  "preserved_evidence": [
+    "test-runner-builder-output-r001全部原件、r001/r002归档与当前/历史C2结果",
+    "validation-runner-r001全部独立审查与失败"
+  ],
+  "scope_delta": [],
+  "pending": [
+    "原Validator集中Delta复验",
+    "主/资源最新测试源稳定后的统一新包",
+    "完整当前C2/真实默认54/正式733",
+    "本轮未新增CR/QAC/Session/Goal关闭，既有关闭集合保持"
+  ],
+  "execution_corrections": [
+    "初始输出目录由root预建且为空，改为复用授权空目录后保存基线",
+    "两次准备命令把仓库相对文件路径用于frontend cwd而失败，随后在仓库根重跑；格式化与实测均针对最终实际字节"
+  ],
+  "claim_ceiling": "F01/F02实现候选与八路径隔离重放，不授生产准入或完整完成",
+  "closeout_language": {
+    "argv": [
+      "python3",
+      ".codex/skills/sge-governed-checkpoints/scripts/guardrail_checklist.py",
+      "--mode",
+      "closeout-language",
+      "--file",
+      "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/test-runner-repair-output-r001/handoff.md"
+    ],
+    "exit": 0,
+    "stdout_readback": "Closeout language check passed: Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/test-runner-repair-output-r001/handoff.md\n",
+    "stderr_readback": "",
+    "verdict": "passed",
+    "scope": "仅交接材料语言检查",
+    "handoff_sha256": "9887bae670f223c09e1893ec4578c3649dfde171bd9884c8cc5a71671f6d020a"
+  },
+  "final_eight_source_drift": []
+}

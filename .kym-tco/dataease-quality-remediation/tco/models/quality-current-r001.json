@@ -1,0 +1,2186 @@
+{
+  "schema": "kym_tco.tco_model.v4",
+  "candidate_status": "candidate_not_approved",
+  "model_revision": "r001",
+  "base_model_digest": null,
+  "product_id": "dataease-quality-remediation",
+  "source_kym_revision": "r004",
+  "coverage_vocabulary_digest": "sha256:aa9421fc3994923e6edfe2f2c42152de28e8a553994b5fec12e076b86e3030cb",
+  "decision_outcome_vocabulary_digest": "sha256:a066b8383f14044dc9341f5ba0eb319c1554b48502c0b76f166542679eb2e86b",
+  "effect_status_vocabulary_ref": "goal_effect_status_v1",
+  "root": "quality",
+  "nodes": [
+    {
+      "id": "quality",
+      "node_kind": "mc",
+      "title": "编辑链路可靠性与回归保护",
+      "topic": "编辑者与回归维护者需要一致的编辑结果和可信的失败报告。",
+      "scope": {
+        "boundary": {
+          "included": [
+            "围绕既有编辑、查询与维护工具提供独立可核验的能力。"
+          ],
+          "excluded": [
+            "完整DataEase产品范围及原延期功能由各自任务界定。"
+          ]
+        }
+      },
+      "purpose": "帮助识别局部保护与完整使用链的缺口。",
+      "source_statement_refs": [
+        "scope_boundary"
+      ],
+      "children": [
+        "editor",
+        "tools"
+      ]
+    },
+    {
+      "id": "editor",
+      "node_kind": "mc",
+      "title": "编辑与查询行为",
+      "topic": "编辑者需要在配置、粘贴、撤销和再次打开后获得一致结果。",
+      "scope": {
+        "boundary": {
+          "included": [
+            "提供编辑状态、资源、查询与持久化相关处理。"
+          ],
+          "excluded": [
+            "DEV权限桩之外的真实权限协议另行处理。"
+          ]
+        }
+      },
+      "purpose": "保护用户编辑与读取的结果。",
+      "source_statement_refs": [
+        "scope_boundary"
+      ],
+      "children": [
+        "history",
+        "config",
+        "save",
+        "paste",
+        "dispose",
+        "query",
+        "async",
+        "diagnostic",
+        "persistence",
+        "map_query"
+      ]
+    },
+    {
+      "id": "tools",
+      "node_kind": "mc",
+      "title": "回归与观察工具",
+      "topic": "维护者需要复用既有场景，并可靠识别测试或工具失败。",
+      "scope": {
+        "boundary": {
+          "included": [
+            "提供回归入口、项目观察、退出结果、图片与证据检查。"
+          ],
+          "excluded": [
+            "通用浏览器、图片格式和调度平台由成熟工具提供。"
+          ]
+        }
+      },
+      "purpose": "降低维护成本和错误绿灯风险。",
+      "source_statement_refs": [
+        "rule_regression"
+      ],
+      "children": [
+        "regression",
+        "observation",
+        "process",
+        "image",
+        "evidence_check"
+      ]
+    },
+    {
+      "id": "history",
+      "node_kind": "m1",
+      "title": "恢复编辑历史",
+      "topic": "仪表盘编辑用户撤销或重做后，需要画布实际组件与快照保护使用一致的对象。",
+      "scope": {
+        "boundary": {
+          "included": [
+            "用户可以获得以下处理：恢复同一发布对象与生命周期关联，保留快照取数和重绘通知语义。"
+          ],
+          "excluded": [
+            "用户仍需在另行授权的任务中验证真实权限和未接线功能；完整产品和发布结果由其对应验收判断。"
+          ]
+        }
+      },
+      "purpose": "帮助用户避免撤销后看似恢复却失去后续保护。",
+      "source_statement_refs": [
+        "rule_history",
+        "dev_boundary",
+        "no_resume",
+        "quality_consistency"
+      ],
+      "children": [],
+      "capability_type": "用户能力",
+      "inputs": [
+        {
+          "id": "history_input",
+          "label": "快照、历史项与画布对象",
+          "artifact_type": "业务输入",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "id": "history_output",
+          "label": "恢复后的画布和生命周期关联",
+          "artifact_type": "业务结果",
+          "required": true
+        }
+      ],
+      "execution_semantics": {
+        "operation": "execute",
+        "materialized_output_ids": [
+          "history_output"
+        ],
+        "validated_output_ids": [],
+        "unresolved_output_ids": []
+      },
+      "decision_semantics": {
+        "type": "业务处理",
+        "decision_inputs": [
+          "history_input"
+        ],
+        "decision_outputs": [],
+        "terminal_outcomes": [],
+        "failure_outcomes": [],
+        "decision_rules": [
+          "恢复同一发布对象与生命周期关联，保留快照取数和重绘通知语义。"
+        ],
+        "authority_owner": "DataEase编辑器"
+      },
+      "metadata_requirements": [],
+      "coverage_requirements": [
+        {
+          "id": "history_input_contract",
+          "category": "input",
+          "ref": "inputs.history_input",
+          "mandatory": true
+        },
+        {
+          "id": "history_output_contract",
+          "category": "output",
+          "ref": "outputs.history_output",
+          "mandatory": true
+        }
+      ],
+      "mandatory_coverage_requirement_ids": [
+        "history_input_contract",
+        "history_output_contract"
+      ],
+      "excluded_outputs": [],
+      "invariants": [
+        "恢复同一发布对象与生命周期关联，保留快照取数和重绘通知语义。"
+      ],
+      "witness_artifact_refs": [
+        "history_witness"
+      ],
+      "negative_fixture_refs": [
+        "history_negative"
+      ],
+      "traceability_refs": [
+        "rule_history"
+      ],
+      "claim_exclusions": [
+        {
+          "id": "history_authority_limit",
+          "category": "coverage_acceptance",
+          "claim": "候选能力模型不批准覆盖、产品验收或原Goal完成。",
+          "source_refs": [
+            "no_resume",
+            "dev_boundary"
+          ],
+          "rationale": "用户要求先看覆盖与进度，原Goal暂停且原延期边界保留。"
+        }
+      ]
+    },
+    {
+      "id": "config",
+      "node_kind": "m1",
+      "title": "确认查询配置",
+      "topic": "仪表盘编辑用户确认日期、多选等普通查询配置时，需要一次操作生效。",
+      "scope": {
+        "boundary": {
+          "included": [
+            "用户可以获得以下处理：普通配置与窄单选受管配置分别按支持边界确认，并明确反馈受管失败。"
+          ],
+          "excluded": [
+            "用户仍需在另行授权的任务中验证真实权限和未接线功能；完整产品和发布结果由其对应验收判断。"
+          ]
+        }
+      },
+      "purpose": "帮助用户避免用户重复点击或配置被静默丢弃。",
+      "source_statement_refs": [
+        "rule_config",
+        "dev_boundary",
+        "no_resume",
+        "quality_consistency"
+      ],
+      "children": [],
+      "capability_type": "用户能力",
+      "inputs": [
+        {
+          "id": "config_input",
+          "label": "查询配置、当前组件和确认动作",
+          "artifact_type": "业务输入",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "id": "config_output",
+          "label": "生效配置或明确失败反馈",
+          "artifact_type": "业务结果",
+          "required": true
+        }
+      ],
+      "execution_semantics": {
+        "operation": "execute",
+        "materialized_output_ids": [
+          "config_output"
+        ],
+        "validated_output_ids": [],
+        "unresolved_output_ids": []
+      },
+      "decision_semantics": {
+        "type": "业务处理",
+        "decision_inputs": [
+          "config_input"
+        ],
+        "decision_outputs": [],
+        "terminal_outcomes": [],
+        "failure_outcomes": [],
+        "decision_rules": [
+          "普通配置与窄单选受管配置分别按支持边界确认，并明确反馈受管失败。"
+        ],
+        "authority_owner": "DataEase编辑器"
+      },
+      "metadata_requirements": [],
+      "coverage_requirements": [
+        {
+          "id": "config_input_contract",
+          "category": "input",
+          "ref": "inputs.config_input",
+          "mandatory": true
+        },
+        {
+          "id": "config_output_contract",
+          "category": "output",
+          "ref": "outputs.config_output",
+          "mandatory": true
+        }
+      ],
+      "mandatory_coverage_requirement_ids": [
+        "config_input_contract",
+        "config_output_contract"
+      ],
+      "excluded_outputs": [],
+      "invariants": [
+        "普通配置与窄单选受管配置分别按支持边界确认，并明确反馈受管失败。"
+      ],
+      "witness_artifact_refs": [
+        "config_witness"
+      ],
+      "negative_fixture_refs": [
+        "config_negative"
+      ],
+      "traceability_refs": [
+        "rule_config"
+      ],
+      "claim_exclusions": [
+        {
+          "id": "config_authority_limit",
+          "category": "coverage_acceptance",
+          "claim": "候选能力模型不批准覆盖、产品验收或原Goal完成。",
+          "source_refs": [
+            "no_resume",
+            "dev_boundary"
+          ],
+          "rationale": "用户要求先看覆盖与进度，原Goal暂停且原延期边界保留。"
+        }
+      ]
+    },
+    {
+      "id": "save",
+      "node_kind": "m1",
+      "title": "结算保存请求",
+      "topic": "仪表盘编辑用户保存期间继续编辑或撤销时，需要每次保存请求退出等待，并保护当前画布。",
+      "scope": {
+        "boundary": {
+          "included": [
+            "用户可以获得以下处理：区分请求退役、远端确认和当前画布可应用结果，支持失败与迟到响应。"
+          ],
+          "excluded": [
+            "用户仍需在另行授权的任务中验证真实权限和未接线功能；完整产品和发布结果由其对应验收判断。"
+          ]
+        }
+      },
+      "purpose": "帮助用户避免卡住、错误成功提示和旧响应覆盖新编辑。",
+      "source_statement_refs": [
+        "rule_save",
+        "dev_boundary",
+        "no_resume",
+        "quality_consistency"
+      ],
+      "children": [],
+      "capability_type": "用户能力",
+      "inputs": [
+        {
+          "id": "save_input",
+          "label": "保存请求、当前编辑代次与接口响应",
+          "artifact_type": "业务输入",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "id": "save_output",
+          "label": "结算状态和可应用的保存反馈",
+          "artifact_type": "业务结果",
+          "required": true
+        }
+      ],
+      "execution_semantics": {
+        "operation": "execute",
+        "materialized_output_ids": [
+          "save_output"
+        ],
+        "validated_output_ids": [],
+        "unresolved_output_ids": []
+      },
+      "decision_semantics": {
+        "type": "业务处理",
+        "decision_inputs": [
+          "save_input"
+        ],
+        "decision_outputs": [],
+        "terminal_outcomes": [],
+        "failure_outcomes": [],
+        "decision_rules": [
+          "区分请求退役、远端确认和当前画布可应用结果，支持失败与迟到响应。"
+        ],
+        "authority_owner": "DataEase编辑器"
+      },
+      "metadata_requirements": [],
+      "coverage_requirements": [
+        {
+          "id": "save_input_contract",
+          "category": "input",
+          "ref": "inputs.save_input",
+          "mandatory": true
+        },
+        {
+          "id": "save_output_contract",
+          "category": "output",
+          "ref": "outputs.save_output",
+          "mandatory": true
+        }
+      ],
+      "mandatory_coverage_requirement_ids": [
+        "save_input_contract",
+        "save_output_contract"
+      ],
+      "excluded_outputs": [],
+      "invariants": [
+        "区分请求退役、远端确认和当前画布可应用结果，支持失败与迟到响应。"
+      ],
+      "witness_artifact_refs": [
+        "save_witness"
+      ],
+      "negative_fixture_refs": [
+        "save_negative"
+      ],
+      "traceability_refs": [
+        "rule_save"
+      ],
+      "claim_exclusions": [
+        {
+          "id": "save_authority_limit",
+          "category": "coverage_acceptance",
+          "claim": "候选能力模型不批准覆盖、产品验收或原Goal完成。",
+          "source_refs": [
+            "no_resume",
+            "dev_boundary"
+          ],
+          "rationale": "用户要求先看覆盖与进度，原Goal暂停且原延期边界保留。"
+        }
+      ]
+    },
+    {
+      "id": "paste",
+      "node_kind": "m1",
+      "title": "采用过滤配置",
+      "topic": "仪表盘编辑用户将源过滤配置粘贴到目标时，需要目标完整采用或保持原状态。",
+      "scope": {
+        "boundary": {
+          "included": [
+            "用户可以获得以下处理：准备完整数据，失败恢复原发布状态，采用后的清理错误单独反馈。"
+          ],
+          "excluded": [
+            "用户仍需在另行授权的任务中验证真实权限和未接线功能；完整产品和发布结果由其对应验收判断。"
+          ]
+        }
+      },
+      "purpose": "帮助用户避免部分配置已写入却提示未粘贴。",
+      "source_statement_refs": [
+        "rule_paste",
+        "dev_boundary",
+        "no_resume",
+        "quality_consistency"
+      ],
+      "children": [],
+      "capability_type": "用户能力",
+      "inputs": [
+        {
+          "id": "paste_input",
+          "label": "源过滤配置、目标组件与发布动作",
+          "artifact_type": "业务输入",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "id": "paste_output",
+          "label": "采用后的配置或恢复的原状态",
+          "artifact_type": "业务结果",
+          "required": true
+        }
+      ],
+      "execution_semantics": {
+        "operation": "execute",
+        "materialized_output_ids": [
+          "paste_output"
+        ],
+        "validated_output_ids": [],
+        "unresolved_output_ids": []
+      },
+      "decision_semantics": {
+        "type": "业务处理",
+        "decision_inputs": [
+          "paste_input"
+        ],
+        "decision_outputs": [],
+        "terminal_outcomes": [],
+        "failure_outcomes": [],
+        "decision_rules": [
+          "准备完整数据，失败恢复原发布状态，采用后的清理错误单独反馈。"
+        ],
+        "authority_owner": "DataEase编辑器"
+      },
+      "metadata_requirements": [],
+      "coverage_requirements": [
+        {
+          "id": "paste_input_contract",
+          "category": "input",
+          "ref": "inputs.paste_input",
+          "mandatory": true
+        },
+        {
+          "id": "paste_output_contract",
+          "category": "output",
+          "ref": "outputs.paste_output",
+          "mandatory": true
+        }
+      ],
+      "mandatory_coverage_requirement_ids": [
+        "paste_input_contract",
+        "paste_output_contract"
+      ],
+      "excluded_outputs": [],
+      "invariants": [
+        "准备完整数据，失败恢复原发布状态，采用后的清理错误单独反馈。"
+      ],
+      "witness_artifact_refs": [
+        "paste_witness"
+      ],
+      "negative_fixture_refs": [
+        "paste_negative"
+      ],
+      "traceability_refs": [
+        "rule_paste"
+      ],
+      "claim_exclusions": [
+        {
+          "id": "paste_authority_limit",
+          "category": "coverage_acceptance",
+          "claim": "候选能力模型不批准覆盖、产品验收或原Goal完成。",
+          "source_refs": [
+            "no_resume",
+            "dev_boundary"
+          ],
+          "rationale": "用户要求先看覆盖与进度，原Goal暂停且原延期边界保留。"
+        }
+      ]
+    },
+    {
+      "id": "dispose",
+      "node_kind": "m1",
+      "title": "释放组件与身份资源",
+      "topic": "仪表盘编辑用户替换图表、销毁组件或登出时，需要所有相关资源得到清理。",
+      "scope": {
+        "boundary": {
+          "included": [
+            "用户可以获得以下处理：逐项隔离清理与通知异常，保护重复销毁和晚到资源的所有权。"
+          ],
+          "excluded": [
+            "用户仍需在另行授权的任务中验证真实权限和未接线功能；完整产品和发布结果由其对应验收判断。"
+          ]
+        }
+      },
+      "purpose": "帮助用户避免一个回调失败留下定时器、监听或旧身份状态。",
+      "source_statement_refs": [
+        "rule_dispose",
+        "dev_boundary",
+        "no_resume",
+        "quality_maintenance"
+      ],
+      "children": [],
+      "capability_type": "用户能力",
+      "inputs": [
+        {
+          "id": "dispose_input",
+          "label": "待销毁资源、订阅者和身份变更",
+          "artifact_type": "业务输入",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "id": "dispose_output",
+          "label": "逐项清理结果及失败信息",
+          "artifact_type": "业务结果",
+          "required": true
+        }
+      ],
+      "execution_semantics": {
+        "operation": "execute",
+        "materialized_output_ids": [
+          "dispose_output"
+        ],
+        "validated_output_ids": [],
+        "unresolved_output_ids": []
+      },
+      "decision_semantics": {
+        "type": "业务处理",
+        "decision_inputs": [
+          "dispose_input"
+        ],
+        "decision_outputs": [],
+        "terminal_outcomes": [],
+        "failure_outcomes": [],
+        "decision_rules": [
+          "逐项隔离清理与通知异常，保护重复销毁和晚到资源的所有权。"
+        ],
+        "authority_owner": "DataEase编辑器"
+      },
+      "metadata_requirements": [],
+      "coverage_requirements": [
+        {
+          "id": "dispose_input_contract",
+          "category": "input",
+          "ref": "inputs.dispose_input",
+          "mandatory": true
+        },
+        {
+          "id": "dispose_output_contract",
+          "category": "output",
+          "ref": "outputs.dispose_output",
+          "mandatory": true
+        }
+      ],
+      "mandatory_coverage_requirement_ids": [
+        "dispose_input_contract",
+        "dispose_output_contract"
+      ],
+      "excluded_outputs": [],
+      "invariants": [
+        "逐项隔离清理与通知异常，保护重复销毁和晚到资源的所有权。"
+      ],
+      "witness_artifact_refs": [
+        "dispose_witness"
+      ],
+      "negative_fixture_refs": [
+        "dispose_negative"
+      ],
+      "traceability_refs": [
+        "rule_dispose"
+      ],
+      "claim_exclusions": [
+        {
+          "id": "dispose_authority_limit",
+          "category": "coverage_acceptance",
+          "claim": "候选能力模型不批准覆盖、产品验收或原Goal完成。",
+          "source_refs": [
+            "no_resume",
+            "dev_boundary"
+          ],
+          "rationale": "用户要求先看覆盖与进度，原Goal暂停且原延期边界保留。"
+        }
+      ]
+    },
+    {
+      "id": "query",
+      "node_kind": "m1",
+      "title": "重建查询配置",
+      "topic": "仪表盘编辑用户复制查询配置时，需要字段重绑正确且配置副本彼此独立。",
+      "scope": {
+        "boundary": {
+          "included": [
+            "用户可以获得以下处理：遵守原空关联合同，按结构比较对象，保留特殊自有键与数组顺序。"
+          ],
+          "excluded": [
+            "用户仍需在另行授权的任务中验证真实权限和未接线功能；完整产品和发布结果由其对应验收判断。"
+          ]
+        }
+      },
+      "purpose": "帮助用户避免空输入崩溃、误判不兼容和修改副本影响原件。",
+      "source_statement_refs": [
+        "rule_query",
+        "dev_boundary",
+        "no_resume",
+        "quality_consistency",
+        "quality_maintenance"
+      ],
+      "children": [],
+      "capability_type": "用户能力",
+      "inputs": [
+        {
+          "id": "query_input",
+          "label": "字段关联、查询配置与目标字段映射",
+          "artifact_type": "业务输入",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "id": "query_output",
+          "label": "独立重建配置或结构化拒绝",
+          "artifact_type": "业务结果",
+          "required": true
+        }
+      ],
+      "execution_semantics": {
+        "operation": "execute",
+        "materialized_output_ids": [
+          "query_output"
+        ],
+        "validated_output_ids": [],
+        "unresolved_output_ids": []
+      },
+      "decision_semantics": {
+        "type": "业务处理",
+        "decision_inputs": [
+          "query_input"
+        ],
+        "decision_outputs": [],
+        "terminal_outcomes": [],
+        "failure_outcomes": [],
+        "decision_rules": [
+          "遵守原空关联合同，按结构比较对象，保留特殊自有键与数组顺序。"
+        ],
+        "authority_owner": "DataEase编辑器"
+      },
+      "metadata_requirements": [],
+      "coverage_requirements": [
+        {
+          "id": "query_input_contract",
+          "category": "input",
+          "ref": "inputs.query_input",
+          "mandatory": true
+        },
+        {
+          "id": "query_output_contract",
+          "category": "output",
+          "ref": "outputs.query_output",
+          "mandatory": true
+        }
+      ],
+      "mandatory_coverage_requirement_ids": [
+        "query_input_contract",
+        "query_output_contract"
+      ],
+      "excluded_outputs": [],
+      "invariants": [
+        "遵守原空关联合同，按结构比较对象，保留特殊自有键与数组顺序。"
+      ],
+      "witness_artifact_refs": [
+        "query_witness"
+      ],
+      "negative_fixture_refs": [
+        "query_negative"
+      ],
+      "traceability_refs": [
+        "rule_query"
+      ],
+      "claim_exclusions": [
+        {
+          "id": "query_authority_limit",
+          "category": "coverage_acceptance",
+          "claim": "候选能力模型不批准覆盖、产品验收或原Goal完成。",
+          "source_refs": [
+            "no_resume",
+            "dev_boundary"
+          ],
+          "rationale": "用户要求先看覆盖与进度，原Goal暂停且原延期边界保留。"
+        }
+      ]
+    },
+    {
+      "id": "async",
+      "node_kind": "m1",
+      "title": "更新异步可选值",
+      "topic": "仪表盘编辑用户快速切换目标、取消或卸载查询组件时，需要新状态不被旧响应覆盖。",
+      "scope": {
+        "boundary": {
+          "included": [
+            "用户可以获得以下处理：组件适配与纯模型分别保留支持范围，用共同事件预期约束刷新、取消与晚到结果。"
+          ],
+          "excluded": [
+            "用户仍需在另行授权的任务中验证真实权限和未接线功能；完整产品和发布结果由其对应验收判断。"
+          ]
+        }
+      },
+      "purpose": "帮助用户避免选项串用和两套状态规则维护后分化。",
+      "source_statement_refs": [
+        "rule_async",
+        "dev_boundary",
+        "no_resume",
+        "quality_consistency"
+      ],
+      "children": [],
+      "capability_type": "用户能力",
+      "inputs": [
+        {
+          "id": "async_input",
+          "label": "选择变化、加载结果、取消与卸载事件",
+          "artifact_type": "业务输入",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "id": "async_output",
+          "label": "与当前请求身份一致的选项状态",
+          "artifact_type": "业务结果",
+          "required": true
+        }
+      ],
+      "execution_semantics": {
+        "operation": "execute",
+        "materialized_output_ids": [
+          "async_output"
+        ],
+        "validated_output_ids": [],
+        "unresolved_output_ids": []
+      },
+      "decision_semantics": {
+        "type": "业务处理",
+        "decision_inputs": [
+          "async_input"
+        ],
+        "decision_outputs": [],
+        "terminal_outcomes": [],
+        "failure_outcomes": [],
+        "decision_rules": [
+          "组件适配与纯模型分别保留支持范围，用共同事件预期约束刷新、取消与晚到结果。"
+        ],
+        "authority_owner": "DataEase编辑器"
+      },
+      "metadata_requirements": [],
+      "coverage_requirements": [
+        {
+          "id": "async_input_contract",
+          "category": "input",
+          "ref": "inputs.async_input",
+          "mandatory": true
+        },
+        {
+          "id": "async_output_contract",
+          "category": "output",
+          "ref": "outputs.async_output",
+          "mandatory": true
+        }
+      ],
+      "mandatory_coverage_requirement_ids": [
+        "async_input_contract",
+        "async_output_contract"
+      ],
+      "excluded_outputs": [],
+      "invariants": [
+        "组件适配与纯模型分别保留支持范围，用共同事件预期约束刷新、取消与晚到结果。"
+      ],
+      "witness_artifact_refs": [
+        "async_witness"
+      ],
+      "negative_fixture_refs": [
+        "async_negative"
+      ],
+      "traceability_refs": [
+        "rule_async"
+      ],
+      "claim_exclusions": [
+        {
+          "id": "async_authority_limit",
+          "category": "coverage_acceptance",
+          "claim": "候选能力模型不批准覆盖、产品验收或原Goal完成。",
+          "source_refs": [
+            "no_resume",
+            "dev_boundary"
+          ],
+          "rationale": "用户要求先看覆盖与进度，原Goal暂停且原延期边界保留。"
+        }
+      ]
+    },
+    {
+      "id": "diagnostic",
+      "node_kind": "m1",
+      "title": "按需查看粘贴诊断",
+      "topic": "测试维护用户查看复制粘贴问题时，需要详情及时可用，同时避免关闭面板仍反复复制大响应。",
+      "scope": {
+        "boundary": {
+          "included": [
+            "用户可以获得以下处理：按修订缓存重型内容，按截止时间显示有效期，展开才生成详情并清理监听。"
+          ],
+          "excluded": [
+            "用户仍需在另行授权的任务中验证真实权限和未接线功能；完整产品和发布结果由其对应验收判断。"
+          ]
+        }
+      },
+      "purpose": "帮助用户减少诊断自身造成的开销，并保持诊断信息新鲜。",
+      "source_statement_refs": [
+        "rule_diagnostic",
+        "dev_boundary",
+        "no_resume",
+        "quality_maintenance"
+      ],
+      "children": [],
+      "capability_type": "用户能力",
+      "inputs": [
+        {
+          "id": "diagnostic_input",
+          "label": "剪贴板修订、截止时间、详情展开事件",
+          "artifact_type": "业务输入",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "id": "diagnostic_output",
+          "label": "按需诊断详情和有效期状态",
+          "artifact_type": "业务结果",
+          "required": true
+        }
+      ],
+      "execution_semantics": {
+        "operation": "execute",
+        "materialized_output_ids": [
+          "diagnostic_output"
+        ],
+        "validated_output_ids": [],
+        "unresolved_output_ids": []
+      },
+      "decision_semantics": {
+        "type": "业务处理",
+        "decision_inputs": [
+          "diagnostic_input"
+        ],
+        "decision_outputs": [],
+        "terminal_outcomes": [],
+        "failure_outcomes": [],
+        "decision_rules": [
+          "按修订缓存重型内容，按截止时间显示有效期，展开才生成详情并清理监听。"
+        ],
+        "authority_owner": "DataEase编辑器"
+      },
+      "metadata_requirements": [],
+      "coverage_requirements": [
+        {
+          "id": "diagnostic_input_contract",
+          "category": "input",
+          "ref": "inputs.diagnostic_input",
+          "mandatory": true
+        },
+        {
+          "id": "diagnostic_output_contract",
+          "category": "output",
+          "ref": "outputs.diagnostic_output",
+          "mandatory": true
+        }
+      ],
+      "mandatory_coverage_requirement_ids": [
+        "diagnostic_input_contract",
+        "diagnostic_output_contract"
+      ],
+      "excluded_outputs": [],
+      "invariants": [
+        "按修订缓存重型内容，按截止时间显示有效期，展开才生成详情并清理监听。"
+      ],
+      "witness_artifact_refs": [
+        "diagnostic_witness"
+      ],
+      "negative_fixture_refs": [
+        "diagnostic_negative"
+      ],
+      "traceability_refs": [
+        "rule_diagnostic"
+      ],
+      "claim_exclusions": [
+        {
+          "id": "diagnostic_authority_limit",
+          "category": "coverage_acceptance",
+          "claim": "候选能力模型不批准覆盖、产品验收或原Goal完成。",
+          "source_refs": [
+            "no_resume",
+            "dev_boundary"
+          ],
+          "rationale": "用户要求先看覆盖与进度，原Goal暂停且原延期边界保留。"
+        }
+      ]
+    },
+    {
+      "id": "regression",
+      "node_kind": "m1",
+      "title": "执行可信回归检查",
+      "topic": "回归维护用户修改代码后，需要失败真实传播且各次运行环境独立。",
+      "scope": {
+        "boundary": {
+          "included": [
+            "用户可以获得以下处理：实际观察副作用，检查类型正反例，隔离临时文件与全局对象，并给出维护入口。"
+          ],
+          "excluded": [
+            "用户仍需在另行授权的任务中验证真实权限和未接线功能；完整产品和发布结果由其对应验收判断。"
+          ]
+        }
+      },
+      "purpose": "帮助用户避免测试只证明自己设定的预期或因无关错误假通过。",
+      "source_statement_refs": [
+        "rule_regression",
+        "dev_boundary",
+        "no_resume",
+        "quality_maintenance"
+      ],
+      "children": [],
+      "capability_type": "维护能力",
+      "inputs": [
+        {
+          "id": "regression_input",
+          "label": "用例、源码身份、类型样例与临时环境",
+          "artifact_type": "业务输入",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "id": "regression_output",
+          "label": "实际断言结果与非零失败退出",
+          "artifact_type": "业务结果",
+          "required": true
+        }
+      ],
+      "execution_semantics": {
+        "operation": "execute",
+        "materialized_output_ids": [
+          "regression_output"
+        ],
+        "validated_output_ids": [],
+        "unresolved_output_ids": []
+      },
+      "decision_semantics": {
+        "type": "业务处理",
+        "decision_inputs": [
+          "regression_input"
+        ],
+        "decision_outputs": [],
+        "terminal_outcomes": [],
+        "failure_outcomes": [],
+        "decision_rules": [
+          "实际观察副作用，检查类型正反例，隔离临时文件与全局对象，并给出维护入口。"
+        ],
+        "authority_owner": "项目回归工具"
+      },
+      "metadata_requirements": [],
+      "coverage_requirements": [
+        {
+          "id": "regression_input_contract",
+          "category": "input",
+          "ref": "inputs.regression_input",
+          "mandatory": true
+        },
+        {
+          "id": "regression_output_contract",
+          "category": "output",
+          "ref": "outputs.regression_output",
+          "mandatory": true
+        }
+      ],
+      "mandatory_coverage_requirement_ids": [
+        "regression_input_contract",
+        "regression_output_contract"
+      ],
+      "excluded_outputs": [],
+      "invariants": [
+        "实际观察副作用，检查类型正反例，隔离临时文件与全局对象，并给出维护入口。"
+      ],
+      "witness_artifact_refs": [
+        "regression_witness"
+      ],
+      "negative_fixture_refs": [
+        "regression_negative"
+      ],
+      "traceability_refs": [
+        "rule_regression"
+      ],
+      "claim_exclusions": [
+        {
+          "id": "regression_authority_limit",
+          "category": "coverage_acceptance",
+          "claim": "候选能力模型不批准覆盖、产品验收或原Goal完成。",
+          "source_refs": [
+            "no_resume",
+            "dev_boundary"
+          ],
+          "rationale": "用户要求先看覆盖与进度，原Goal暂停且原延期边界保留。"
+        }
+      ]
+    },
+    {
+      "id": "observation",
+      "node_kind": "m1",
+      "title": "执行项目观察场景",
+      "topic": "回归维护用户复用浏览器观察脚本时，需要清楚的业务步骤、数据和判断。",
+      "scope": {
+        "boundary": {
+          "included": [
+            "用户可以获得以下处理：把独有场景映射到少量项目操作与预期，通用浏览器能力优先复用成熟工具。"
+          ],
+          "excluded": [
+            "用户仍需在另行授权的任务中验证真实权限和未接线功能；完整产品和发布结果由其对应验收判断。"
+          ]
+        }
+      },
+      "purpose": "帮助用户降低复制脚本漏改成本，并避免稳定运行错误的业务预期。",
+      "source_statement_refs": [
+        "rule_observation",
+        "dev_boundary",
+        "no_resume",
+        "quality_maintenance"
+      ],
+      "children": [],
+      "capability_type": "维护能力",
+      "inputs": [
+        {
+          "id": "observation_input",
+          "label": "旧观察场景、独立数据与操作步骤",
+          "artifact_type": "业务输入",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "id": "observation_output",
+          "label": "可追溯的业务观察及断言结果",
+          "artifact_type": "业务结果",
+          "required": true
+        }
+      ],
+      "execution_semantics": {
+        "operation": "execute",
+        "materialized_output_ids": [
+          "observation_output"
+        ],
+        "validated_output_ids": [],
+        "unresolved_output_ids": []
+      },
+      "decision_semantics": {
+        "type": "业务处理",
+        "decision_inputs": [
+          "observation_input"
+        ],
+        "decision_outputs": [],
+        "terminal_outcomes": [],
+        "failure_outcomes": [],
+        "decision_rules": [
+          "把独有场景映射到少量项目操作与预期，通用浏览器能力优先复用成熟工具。"
+        ],
+        "authority_owner": "项目回归工具"
+      },
+      "metadata_requirements": [],
+      "coverage_requirements": [
+        {
+          "id": "observation_input_contract",
+          "category": "input",
+          "ref": "inputs.observation_input",
+          "mandatory": true
+        },
+        {
+          "id": "observation_output_contract",
+          "category": "output",
+          "ref": "outputs.observation_output",
+          "mandatory": true
+        }
+      ],
+      "mandatory_coverage_requirement_ids": [
+        "observation_input_contract",
+        "observation_output_contract"
+      ],
+      "excluded_outputs": [],
+      "invariants": [
+        "把独有场景映射到少量项目操作与预期，通用浏览器能力优先复用成熟工具。"
+      ],
+      "witness_artifact_refs": [
+        "observation_witness"
+      ],
+      "negative_fixture_refs": [
+        "observation_negative"
+      ],
+      "traceability_refs": [
+        "rule_observation"
+      ],
+      "claim_exclusions": [
+        {
+          "id": "observation_authority_limit",
+          "category": "coverage_acceptance",
+          "claim": "候选能力模型不批准覆盖、产品验收或原Goal完成。",
+          "source_refs": [
+            "no_resume",
+            "dev_boundary"
+          ],
+          "rationale": "用户要求先看覆盖与进度，原Goal暂停且原延期边界保留。"
+        }
+      ]
+    },
+    {
+      "id": "process",
+      "node_kind": "m1",
+      "title": "区分应用退出与主动停止",
+      "topic": "工具使用用户运行受控应用时，需要区分应用失败与主动停止。",
+      "scope": {
+        "boundary": {
+          "included": [
+            "用户可以获得以下处理：自然非零退出向上传播，预期停止与清理结果分别记录，并只清理自有资源。"
+          ],
+          "excluded": [
+            "用户仍需在另行授权的任务中验证真实权限和未接线功能；完整产品和发布结果由其对应验收判断。"
+          ]
+        }
+      },
+      "purpose": "帮助用户避免清理成功掩盖应用失败或干预他人的服务。",
+      "source_statement_refs": [
+        "rule_process",
+        "dev_boundary",
+        "no_resume",
+        "quality_maintenance"
+      ],
+      "children": [],
+      "capability_type": "维护能力",
+      "inputs": [
+        {
+          "id": "process_input",
+          "label": "受控子进程、退出事件与停止原因",
+          "artifact_type": "业务输入",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "id": "process_output",
+          "label": "分开的应用退出和资源清理结果",
+          "artifact_type": "业务结果",
+          "required": true
+        }
+      ],
+      "execution_semantics": {
+        "operation": "execute",
+        "materialized_output_ids": [
+          "process_output"
+        ],
+        "validated_output_ids": [],
+        "unresolved_output_ids": []
+      },
+      "decision_semantics": {
+        "type": "业务处理",
+        "decision_inputs": [
+          "process_input"
+        ],
+        "decision_outputs": [],
+        "terminal_outcomes": [],
+        "failure_outcomes": [],
+        "decision_rules": [
+          "自然非零退出向上传播，预期停止与清理结果分别记录，并只清理自有资源。"
+        ],
+        "authority_owner": "项目回归工具"
+      },
+      "metadata_requirements": [],
+      "coverage_requirements": [
+        {
+          "id": "process_input_contract",
+          "category": "input",
+          "ref": "inputs.process_input",
+          "mandatory": true
+        },
+        {
+          "id": "process_output_contract",
+          "category": "output",
+          "ref": "outputs.process_output",
+          "mandatory": true
+        }
+      ],
+      "mandatory_coverage_requirement_ids": [
+        "process_input_contract",
+        "process_output_contract"
+      ],
+      "excluded_outputs": [],
+      "invariants": [
+        "自然非零退出向上传播，预期停止与清理结果分别记录，并只清理自有资源。"
+      ],
+      "witness_artifact_refs": [
+        "process_witness"
+      ],
+      "negative_fixture_refs": [
+        "process_negative"
+      ],
+      "traceability_refs": [
+        "rule_process"
+      ],
+      "claim_exclusions": [
+        {
+          "id": "process_authority_limit",
+          "category": "coverage_acceptance",
+          "claim": "候选能力模型不批准覆盖、产品验收或原Goal完成。",
+          "source_refs": [
+            "no_resume",
+            "dev_boundary"
+          ],
+          "rationale": "用户要求先看覆盖与进度，原Goal暂停且原延期边界保留。"
+        }
+      ]
+    },
+    {
+      "id": "image",
+      "node_kind": "m1",
+      "title": "比较截图像素",
+      "topic": "测试维护用户比较两张截图时，需要尺寸与像素差异得到明确解释。",
+      "scope": {
+        "boundary": {
+          "included": [
+            "用户可以获得以下处理：尺寸不等直接标明不相等；精确像素、视觉容差与字节比较分别定义。"
+          ],
+          "excluded": [
+            "用户仍需在另行授权的任务中验证真实权限和未接线功能；完整产品和发布结果由其对应验收判断。"
+          ]
+        }
+      },
+      "purpose": "帮助用户避免尺寸变化却显示零差异，也避免换库悄悄放宽预期。",
+      "source_statement_refs": [
+        "rule_image",
+        "dev_boundary",
+        "no_resume",
+        "quality_maintenance"
+      ],
+      "children": [],
+      "capability_type": "维护能力",
+      "inputs": [
+        {
+          "id": "image_input",
+          "label": "两张图片与明确比较语义",
+          "artifact_type": "业务输入",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "id": "image_output",
+          "label": "尺寸判定、差异结果及失败退出",
+          "artifact_type": "业务结果",
+          "required": true
+        }
+      ],
+      "execution_semantics": {
+        "operation": "execute",
+        "materialized_output_ids": [
+          "image_output"
+        ],
+        "validated_output_ids": [],
+        "unresolved_output_ids": []
+      },
+      "decision_semantics": {
+        "type": "业务处理",
+        "decision_inputs": [
+          "image_input"
+        ],
+        "decision_outputs": [],
+        "terminal_outcomes": [],
+        "failure_outcomes": [],
+        "decision_rules": [
+          "尺寸不等直接标明不相等；精确像素、视觉容差与字节比较分别定义。"
+        ],
+        "authority_owner": "项目回归工具"
+      },
+      "metadata_requirements": [],
+      "coverage_requirements": [
+        {
+          "id": "image_input_contract",
+          "category": "input",
+          "ref": "inputs.image_input",
+          "mandatory": true
+        },
+        {
+          "id": "image_output_contract",
+          "category": "output",
+          "ref": "outputs.image_output",
+          "mandatory": true
+        }
+      ],
+      "mandatory_coverage_requirement_ids": [
+        "image_input_contract",
+        "image_output_contract"
+      ],
+      "excluded_outputs": [],
+      "invariants": [
+        "尺寸不等直接标明不相等；精确像素、视觉容差与字节比较分别定义。"
+      ],
+      "witness_artifact_refs": [
+        "image_witness"
+      ],
+      "negative_fixture_refs": [
+        "image_negative"
+      ],
+      "traceability_refs": [
+        "rule_image"
+      ],
+      "claim_exclusions": [
+        {
+          "id": "image_authority_limit",
+          "category": "coverage_acceptance",
+          "claim": "候选能力模型不批准覆盖、产品验收或原Goal完成。",
+          "source_refs": [
+            "no_resume",
+            "dev_boundary"
+          ],
+          "rationale": "用户要求先看覆盖与进度，原Goal暂停且原延期边界保留。"
+        }
+      ]
+    },
+    {
+      "id": "evidence_check",
+      "node_kind": "m1",
+      "title": "校验观察数据是否有效",
+      "topic": "测试维护用户检查结果文件时，需要运行方式不同也能识别同样的错误输入。",
+      "scope": {
+        "boundary": {
+          "included": [
+            "用户可以获得以下处理：明确检查所需字段和业务结果，普通Python与优化模式均传播错误。"
+          ],
+          "excluded": [
+            "用户仍需在另行授权的任务中验证真实权限和未接线功能；完整产品和发布结果由其对应验收判断。"
+          ]
+        }
+      },
+      "purpose": "帮助用户避免错误输入在Python优化模式下被误判为通过。",
+      "source_statement_refs": [
+        "rule_evidence_check",
+        "dev_boundary",
+        "no_resume",
+        "quality_maintenance"
+      ],
+      "children": [],
+      "capability_type": "维护能力",
+      "inputs": [
+        {
+          "id": "evidence_check_input",
+          "label": "待检查证据及业务判定规则",
+          "artifact_type": "业务输入",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "id": "evidence_check_output",
+          "label": "有效性判断和失败退出",
+          "artifact_type": "业务结果",
+          "required": true
+        }
+      ],
+      "execution_semantics": {
+        "operation": "execute",
+        "materialized_output_ids": [
+          "evidence_check_output"
+        ],
+        "validated_output_ids": [],
+        "unresolved_output_ids": []
+      },
+      "decision_semantics": {
+        "type": "业务处理",
+        "decision_inputs": [
+          "evidence_check_input"
+        ],
+        "decision_outputs": [],
+        "terminal_outcomes": [],
+        "failure_outcomes": [],
+        "decision_rules": [
+          "明确检查所需字段和业务结果，普通Python与优化模式均传播错误。"
+        ],
+        "authority_owner": "项目回归工具"
+      },
+      "metadata_requirements": [],
+      "coverage_requirements": [
+        {
+          "id": "evidence_check_input_contract",
+          "category": "input",
+          "ref": "inputs.evidence_check_input",
+          "mandatory": true
+        },
+        {
+          "id": "evidence_check_output_contract",
+          "category": "output",
+          "ref": "outputs.evidence_check_output",
+          "mandatory": true
+        }
+      ],
+      "mandatory_coverage_requirement_ids": [
+        "evidence_check_input_contract",
+        "evidence_check_output_contract"
+      ],
+      "excluded_outputs": [],
+      "invariants": [
+        "明确检查所需字段和业务结果，普通Python与优化模式均传播错误。"
+      ],
+      "witness_artifact_refs": [
+        "evidence_check_witness"
+      ],
+      "negative_fixture_refs": [
+        "evidence_check_negative"
+      ],
+      "traceability_refs": [
+        "rule_evidence_check"
+      ],
+      "claim_exclusions": [
+        {
+          "id": "evidence_check_authority_limit",
+          "category": "coverage_acceptance",
+          "claim": "候选能力模型不批准覆盖、产品验收或原Goal完成。",
+          "source_refs": [
+            "no_resume",
+            "dev_boundary"
+          ],
+          "rationale": "用户要求先看覆盖与进度，原Goal暂停且原延期边界保留。"
+        }
+      ]
+    },
+    {
+      "id": "persistence",
+      "node_kind": "m1",
+      "title": "重新打开已保存配置",
+      "topic": "仪表盘编辑用户保存并离开仪表盘后，需要重开仍得到先前保存的配置与结果。",
+      "scope": {
+        "boundary": {
+          "included": [
+            "用户可以获得以下处理：通过同一资源的保存和重新读取确认配置、过滤语义与结果一致。"
+          ],
+          "excluded": [
+            "用户仍需在另行授权的任务中验证真实权限和未接线功能；完整产品和发布结果由其对应验收判断。"
+          ]
+        }
+      },
+      "purpose": "帮助用户避免界面提示成功但重新打开后配置丢失。",
+      "source_statement_refs": [
+        "rule_persistence",
+        "dev_boundary",
+        "no_resume",
+        "quality_consistency"
+      ],
+      "children": [],
+      "capability_type": "用户能力",
+      "inputs": [
+        {
+          "id": "persistence_input",
+          "label": "保存后的资源身份与再次加载动作",
+          "artifact_type": "业务输入",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "id": "persistence_output",
+          "label": "重开后的配置与查询结果",
+          "artifact_type": "业务结果",
+          "required": true
+        }
+      ],
+      "execution_semantics": {
+        "operation": "execute",
+        "materialized_output_ids": [
+          "persistence_output"
+        ],
+        "validated_output_ids": [],
+        "unresolved_output_ids": []
+      },
+      "decision_semantics": {
+        "type": "业务处理",
+        "decision_inputs": [
+          "persistence_input"
+        ],
+        "decision_outputs": [],
+        "terminal_outcomes": [],
+        "failure_outcomes": [],
+        "decision_rules": [
+          "通过同一资源的保存和重新读取确认配置、过滤语义与结果一致。"
+        ],
+        "authority_owner": "DataEase编辑器"
+      },
+      "metadata_requirements": [],
+      "coverage_requirements": [
+        {
+          "id": "persistence_input_contract",
+          "category": "input",
+          "ref": "inputs.persistence_input",
+          "mandatory": true
+        },
+        {
+          "id": "persistence_output_contract",
+          "category": "output",
+          "ref": "outputs.persistence_output",
+          "mandatory": true
+        }
+      ],
+      "mandatory_coverage_requirement_ids": [
+        "persistence_input_contract",
+        "persistence_output_contract"
+      ],
+      "excluded_outputs": [],
+      "invariants": [
+        "通过同一资源的保存和重新读取确认配置、过滤语义与结果一致。"
+      ],
+      "witness_artifact_refs": [
+        "persistence_witness"
+      ],
+      "negative_fixture_refs": [
+        "persistence_negative"
+      ],
+      "traceability_refs": [
+        "rule_persistence"
+      ],
+      "claim_exclusions": [
+        {
+          "id": "persistence_authority_limit",
+          "category": "coverage_acceptance",
+          "claim": "候选能力模型不批准覆盖、产品验收或原Goal完成。",
+          "source_refs": [
+            "no_resume",
+            "dev_boundary"
+          ],
+          "rationale": "用户要求先看覆盖与进度，原Goal暂停且原延期边界保留。"
+        }
+      ]
+    },
+    {
+      "id": "map_query",
+      "node_kind": "m1",
+      "title": "执行地图过滤查询",
+      "topic": "仪表盘编辑用户查看地图数据时，需要聚合和明细结果遵守相同过滤条件。",
+      "scope": {
+        "boundary": {
+          "included": [
+            "用户可以获得以下处理：地图真实查询处理保留筛选、聚合、明细与方言信息继承。"
+          ],
+          "excluded": [
+            "用户仍需在另行授权的任务中验证真实权限和未接线功能；完整产品和发布结果由其对应验收判断。"
+          ]
+        }
+      },
+      "purpose": "帮助用户避免地图展示结果与过滤预期不一致。",
+      "source_statement_refs": [
+        "rule_map_query",
+        "dev_boundary",
+        "no_resume",
+        "quality_consistency"
+      ],
+      "children": [],
+      "capability_type": "用户能力",
+      "inputs": [
+        {
+          "id": "map_query_input",
+          "label": "地图字段、过滤条件、数据与方言上下文",
+          "artifact_type": "业务输入",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "id": "map_query_output",
+          "label": "过滤后的聚合与明细结果",
+          "artifact_type": "业务结果",
+          "required": true
+        }
+      ],
+      "execution_semantics": {
+        "operation": "execute",
+        "materialized_output_ids": [
+          "map_query_output"
+        ],
+        "validated_output_ids": [],
+        "unresolved_output_ids": []
+      },
+      "decision_semantics": {
+        "type": "业务处理",
+        "decision_inputs": [
+          "map_query_input"
+        ],
+        "decision_outputs": [],
+        "terminal_outcomes": [],
+        "failure_outcomes": [],
+        "decision_rules": [
+          "地图真实查询处理保留筛选、聚合、明细与方言信息继承。"
+        ],
+        "authority_owner": "DataEase编辑器"
+      },
+      "metadata_requirements": [],
+      "coverage_requirements": [
+        {
+          "id": "map_query_input_contract",
+          "category": "input",
+          "ref": "inputs.map_query_input",
+          "mandatory": true
+        },
+        {
+          "id": "map_query_output_contract",
+          "category": "output",
+          "ref": "outputs.map_query_output",
+          "mandatory": true
+        }
+      ],
+      "mandatory_coverage_requirement_ids": [
+        "map_query_input_contract",
+        "map_query_output_contract"
+      ],
+      "excluded_outputs": [],
+      "invariants": [
+        "地图真实查询处理保留筛选、聚合、明细与方言信息继承。"
+      ],
+      "witness_artifact_refs": [
+        "map_query_witness"
+      ],
+      "negative_fixture_refs": [
+        "map_query_negative"
+      ],
+      "traceability_refs": [
+        "rule_map_query"
+      ],
+      "claim_exclusions": [
+        {
+          "id": "map_query_authority_limit",
+          "category": "coverage_acceptance",
+          "claim": "候选能力模型不批准覆盖、产品验收或原Goal完成。",
+          "source_refs": [
+            "no_resume",
+            "dev_boundary"
+          ],
+          "rationale": "用户要求先看覆盖与进度，原Goal暂停且原延期边界保留。"
+        }
+      ]
+    }
+  ],
+  "target_profiles": [
+    {
+      "id": "quality_bi_01",
+      "label": "仪表盘编辑链路可靠性与代码质量",
+      "source_target_id": "quality_bi_01",
+      "description": "non_executable_vision_profile；让界面反馈、内部状态与保存结果一致，并降低后续修改漏修和测试误报的风险。",
+      "claim_ceiling": "non_executable_vision_profile；只有本Goal贡献子集，不穷尽BI、不作Goal完成判定，不批准覆盖。",
+      "coverage_goals": [
+        {
+          "id": "contract",
+          "minimum_coverage_state": "design_only",
+          "minimum_lifecycle_state": "contract_defined",
+          "required_validation_posture": "producer_checked"
+        },
+        {
+          "id": "implementation",
+          "minimum_coverage_state": "bounded_runtime",
+          "minimum_lifecycle_state": "implemented",
+          "required_validation_posture": "independently_validated"
+        }
+      ],
+      "requirements": [
+        {
+          "id": "quality_consistency",
+          "source_requirement_ref": "quality_consistency",
+          "title": "让界面反馈、内部状态与保存结果一致",
+          "node_ids": [
+            "history",
+            "config",
+            "save",
+            "paste",
+            "query",
+            "async",
+            "persistence",
+            "map_query"
+          ],
+          "coverage_type": "direct",
+          "validation_owner": "独立于对应实现者的功能与回归审查者",
+          "witness_evidence_mapping": [
+            {
+              "node_id": "history",
+              "witness_ref": "history_witness",
+              "rationale": "逐能力核其历史有界证据与保留缺口，不能共享一份全能报告。"
+            },
+            {
+              "node_id": "config",
+              "witness_ref": "config_witness",
+              "rationale": "逐能力核其历史有界证据与保留缺口，不能共享一份全能报告。"
+            },
+            {
+              "node_id": "save",
+              "witness_ref": "save_witness",
+              "rationale": "逐能力核其历史有界证据与保留缺口，不能共享一份全能报告。"
+            },
+            {
+              "node_id": "paste",
+              "witness_ref": "paste_witness",
+              "rationale": "逐能力核其历史有界证据与保留缺口，不能共享一份全能报告。"
+            },
+            {
+              "node_id": "query",
+              "witness_ref": "query_witness",
+              "rationale": "逐能力核其历史有界证据与保留缺口，不能共享一份全能报告。"
+            },
+            {
+              "node_id": "async",
+              "witness_ref": "async_witness",
+              "rationale": "逐能力核其历史有界证据与保留缺口，不能共享一份全能报告。"
+            },
+            {
+              "node_id": "persistence",
+              "witness_ref": "persistence_witness",
+              "rationale": "逐能力核其历史有界证据与保留缺口，不能共享一份全能报告。"
+            },
+            {
+              "node_id": "map_query",
+              "witness_ref": "map_query_witness",
+              "rationale": "逐能力核其历史有界证据与保留缺口，不能共享一份全能报告。"
+            }
+          ],
+          "nf_evidence_mapping": [
+            {
+              "node_id": "history",
+              "negative_ref": "history_negative",
+              "rationale": "异常条件按各能力合同检查；未实施项继续为缺口。"
+            },
+            {
+              "node_id": "config",
+              "negative_ref": "config_negative",
+              "rationale": "异常条件按各能力合同检查；未实施项继续为缺口。"
+            },
+            {
+              "node_id": "save",
+              "negative_ref": "save_negative",
+              "rationale": "异常条件按各能力合同检查；未实施项继续为缺口。"
+            },
+            {
+              "node_id": "paste",
+              "negative_ref": "paste_negative",
+              "rationale": "异常条件按各能力合同检查；未实施项继续为缺口。"
+            },
+            {
+              "node_id": "query",
+              "negative_ref": "query_negative",
+              "rationale": "异常条件按各能力合同检查；未实施项继续为缺口。"
+            },
+            {
+              "node_id": "async",
+              "negative_ref": "async_negative",
+              "rationale": "异常条件按各能力合同检查；未实施项继续为缺口。"
+            },
+            {
+              "node_id": "persistence",
+              "negative_ref": "persistence_negative",
+              "rationale": "异常条件按各能力合同检查；未实施项继续为缺口。"
+            },
+            {
+              "node_id": "map_query",
+              "negative_ref": "map_query_negative",
+              "rationale": "异常条件按各能力合同检查；未实施项继续为缺口。"
+            }
+          ],
+          "claim_ceiling": "non_executable_vision_profile；长期方向在本Goal登记问题上的贡献子集，不穷尽整个BI；不替代原24CR/11QAC/7Sessions完成判定。",
+          "missing_items": [],
+          "required_coverage_requirement_ids": [
+            "history_input_contract",
+            "history_output_contract",
+            "config_input_contract",
+            "config_output_contract",
+            "save_input_contract",
+            "save_output_contract",
+            "paste_input_contract",
+            "paste_output_contract",
+            "query_input_contract",
+            "query_output_contract",
+            "async_input_contract",
+            "async_output_contract",
+            "persistence_input_contract",
+            "persistence_output_contract",
+            "map_query_input_contract",
+            "map_query_output_contract"
+          ],
+          "acceptance_predicates": [
+            "让界面反馈、内部状态与保存结果一致",
+            "仅在明确边界有可信运行和独立审查时判断覆盖，不按任务数量推导。"
+          ],
+          "gap_policy": "mandatory_gap_blocks_met"
+        },
+        {
+          "id": "quality_maintenance",
+          "source_requirement_ref": "quality_maintenance",
+          "title": "降低后续修改漏修和测试误报的风险",
+          "node_ids": [
+            "dispose",
+            "query",
+            "diagnostic",
+            "regression",
+            "observation",
+            "process",
+            "image",
+            "evidence_check"
+          ],
+          "coverage_type": "direct",
+          "validation_owner": "独立于对应实现者的功能与回归审查者",
+          "witness_evidence_mapping": [
+            {
+              "node_id": "dispose",
+              "witness_ref": "dispose_witness",
+              "rationale": "逐能力核其历史有界证据与保留缺口，不能共享一份全能报告。"
+            },
+            {
+              "node_id": "query",
+              "witness_ref": "query_witness",
+              "rationale": "逐能力核其历史有界证据与保留缺口，不能共享一份全能报告。"
+            },
+            {
+              "node_id": "diagnostic",
+              "witness_ref": "diagnostic_witness",
+              "rationale": "逐能力核其历史有界证据与保留缺口，不能共享一份全能报告。"
+            },
+            {
+              "node_id": "regression",
+              "witness_ref": "regression_witness",
+              "rationale": "逐能力核其历史有界证据与保留缺口，不能共享一份全能报告。"
+            },
+            {
+              "node_id": "observation",
+              "witness_ref": "observation_witness",
+              "rationale": "逐能力核其历史有界证据与保留缺口，不能共享一份全能报告。"
+            },
+            {
+              "node_id": "process",
+              "witness_ref": "process_witness",
+              "rationale": "逐能力核其历史有界证据与保留缺口，不能共享一份全能报告。"
+            },
+            {
+              "node_id": "image",
+              "witness_ref": "image_witness",
+              "rationale": "逐能力核其历史有界证据与保留缺口，不能共享一份全能报告。"
+            },
+            {
+              "node_id": "evidence_check",
+              "witness_ref": "evidence_check_witness",
+              "rationale": "逐能力核其历史有界证据与保留缺口，不能共享一份全能报告。"
+            }
+          ],
+          "nf_evidence_mapping": [
+            {
+              "node_id": "dispose",
+              "negative_ref": "dispose_negative",
+              "rationale": "异常条件按各能力合同检查；未实施项继续为缺口。"
+            },
+            {
+              "node_id": "query",
+              "negative_ref": "query_negative",
+              "rationale": "异常条件按各能力合同检查；未实施项继续为缺口。"
+            },
+            {
+              "node_id": "diagnostic",
+              "negative_ref": "diagnostic_negative",
+              "rationale": "异常条件按各能力合同检查；未实施项继续为缺口。"
+            },
+            {
+              "node_id": "regression",
+              "negative_ref": "regression_negative",
+              "rationale": "异常条件按各能力合同检查；未实施项继续为缺口。"
+            },
+            {
+              "node_id": "observation",
+              "negative_ref": "observation_negative",
+              "rationale": "异常条件按各能力合同检查；未实施项继续为缺口。"
+            },
+            {
+              "node_id": "process",
+              "negative_ref": "process_negative",
+              "rationale": "异常条件按各能力合同检查；未实施项继续为缺口。"
+            },
+            {
+              "node_id": "image",
+              "negative_ref": "image_negative",
+              "rationale": "异常条件按各能力合同检查；未实施项继续为缺口。"
+            },
+            {
+              "node_id": "evidence_check",
+              "negative_ref": "evidence_check_negative",
+              "rationale": "异常条件按各能力合同检查；未实施项继续为缺口。"
+            }
+          ],
+          "claim_ceiling": "non_executable_vision_profile；长期方向在本Goal登记问题上的贡献子集，不穷尽整个BI；不替代原24CR/11QAC/7Sessions完成判定。",
+          "missing_items": [],
+          "required_coverage_requirement_ids": [
+            "dispose_input_contract",
+            "dispose_output_contract",
+            "query_input_contract",
+            "query_output_contract",
+            "diagnostic_input_contract",
+            "diagnostic_output_contract",
+            "regression_input_contract",
+            "regression_output_contract",
+            "observation_input_contract",
+            "observation_output_contract",
+            "process_input_contract",
+            "process_output_contract",
+            "image_input_contract",
+            "image_output_contract",
+            "evidence_check_input_contract",
+            "evidence_check_output_contract"
+          ],
+          "acceptance_predicates": [
+            "降低后续修改漏修和测试误报的风险",
+            "仅在明确边界有可信运行和独立审查时判断覆盖，不按任务数量推导。"
+          ],
+          "gap_policy": "mandatory_gap_blocks_met"
+        }
+      ]
+    }
+  ],
+  "traceability_catalog": {
+    "requirements": [
+      {
+        "id": "quality_consistency",
+        "source_statement_ref": "quality_consistency",
+        "description": "让界面反馈、内部状态与保存结果一致"
+      },
+      {
+        "id": "quality_maintenance",
+        "source_statement_ref": "quality_maintenance",
+        "description": "降低后续修改漏修和测试误报的风险"
+      }
+    ],
+    "acceptance_criteria": [],
+    "non_functionals": [
+      {
+        "id": "history_negative",
+        "node_id": "history",
+        "status": "historical_bounded_evidence",
+        "description": "按源合同的失败与非法输入边界；运行身份和具体反例见各Session独立报告。"
+      },
+      {
+        "id": "config_negative",
+        "node_id": "config",
+        "status": "historical_bounded_evidence",
+        "description": "按源合同的失败与非法输入边界；运行身份和具体反例见各Session独立报告。"
+      },
+      {
+        "id": "save_negative",
+        "node_id": "save",
+        "status": "historical_bounded_evidence",
+        "description": "按源合同的失败与非法输入边界；运行身份和具体反例见各Session独立报告。"
+      },
+      {
+        "id": "paste_negative",
+        "node_id": "paste",
+        "status": "historical_bounded_evidence",
+        "description": "按源合同的失败与非法输入边界；运行身份和具体反例见各Session独立报告。"
+      },
+      {
+        "id": "dispose_negative",
+        "node_id": "dispose",
+        "status": "historical_bounded_evidence",
+        "description": "按源合同的失败与非法输入边界；运行身份和具体反例见各Session独立报告。"
+      },
+      {
+        "id": "query_negative",
+        "node_id": "query",
+        "status": "historical_bounded_evidence",
+        "description": "按源合同的失败与非法输入边界；运行身份和具体反例见各Session独立报告。"
+      },
+      {
+        "id": "async_negative",
+        "node_id": "async",
+        "status": "historical_bounded_evidence",
+        "description": "按源合同的失败与非法输入边界；运行身份和具体反例见各Session独立报告。"
+      },
+      {
+        "id": "diagnostic_negative",
+        "node_id": "diagnostic",
+        "status": "historical_bounded_evidence",
+        "description": "按源合同的失败与非法输入边界；运行身份和具体反例见各Session独立报告。"
+      },
+      {
+        "id": "regression_negative",
+        "node_id": "regression",
+        "status": "historical_bounded_evidence",
+        "description": "按源合同的失败与非法输入边界；运行身份和具体反例见各Session独立报告。"
+      },
+      {
+        "id": "observation_negative",
+        "node_id": "observation",
+        "status": "planned_not_executed",
+        "description": "按源合同的失败与非法输入边界；运行身份和具体反例见各Session独立报告。"
+      },
+      {
+        "id": "process_negative",
+        "node_id": "process",
+        "status": "planned_not_executed",
+        "description": "按源合同的失败与非法输入边界；运行身份和具体反例见各Session独立报告。"
+      },
+      {
+        "id": "image_negative",
+        "node_id": "image",
+        "status": "planned_not_executed",
+        "description": "按源合同的失败与非法输入边界；运行身份和具体反例见各Session独立报告。"
+      },
+      {
+        "id": "evidence_check_negative",
+        "node_id": "evidence_check",
+        "status": "planned_not_executed",
+        "description": "按源合同的失败与非法输入边界；运行身份和具体反例见各Session独立报告。"
+      },
+      {
+        "id": "persistence_negative",
+        "node_id": "persistence",
+        "status": "planned_not_executed",
+        "description": "按源合同的失败与非法输入边界；运行身份和具体反例见各Session独立报告。"
+      },
+      {
+        "id": "map_query_negative",
+        "node_id": "map_query",
+        "status": "historical_bounded_evidence",
+        "description": "按源合同的失败与非法输入边界；运行身份和具体反例见各Session独立报告。"
+      }
+    ],
+    "witness_artifacts": [
+      {
+        "id": "history_witness",
+        "node_id": "history",
+        "status": "historical_bounded_evidence",
+        "description": "历史独立报告支持对应函数/真实Store或SFC适配/声明seam边界；本次未重跑产品，未证明当前浏览器、服务器保存重开、真实权限或所有数据库。"
+      },
+      {
+        "id": "config_witness",
+        "node_id": "config",
+        "status": "historical_bounded_evidence",
+        "description": "历史独立报告支持对应函数/真实Store或SFC适配/声明seam边界；本次未重跑产品，未证明当前浏览器、服务器保存重开、真实权限或所有数据库。"
+      },
+      {
+        "id": "save_witness",
+        "node_id": "save",
+        "status": "historical_bounded_evidence",
+        "description": "历史独立报告支持对应函数/真实Store或SFC适配/声明seam边界；本次未重跑产品，未证明当前浏览器、服务器保存重开、真实权限或所有数据库。"
+      },
+      {
+        "id": "paste_witness",
+        "node_id": "paste",
+        "status": "historical_bounded_evidence",
+        "description": "历史独立报告支持对应函数/真实Store或SFC适配/声明seam边界；本次未重跑产品，未证明当前浏览器、服务器保存重开、真实权限或所有数据库。"
+      },
+      {
+        "id": "dispose_witness",
+        "node_id": "dispose",
+        "status": "historical_bounded_evidence",
+        "description": "历史独立报告支持对应函数/真实Store或SFC适配/声明seam边界；本次未重跑产品，未证明当前浏览器、服务器保存重开、真实权限或所有数据库。"
+      },
+      {
+        "id": "query_witness",
+        "node_id": "query",
+        "status": "historical_bounded_evidence",
+        "description": "历史独立报告支持对应函数/真实Store或SFC适配/声明seam边界；本次未重跑产品，未证明当前浏览器、服务器保存重开、真实权限或所有数据库。"
+      },
+      {
+        "id": "async_witness",
+        "node_id": "async",
+        "status": "historical_bounded_evidence",
+        "description": "历史独立报告支持对应函数/真实Store或SFC适配/声明seam边界；本次未重跑产品，未证明当前浏览器、服务器保存重开、真实权限或所有数据库。"
+      },
+      {
+        "id": "diagnostic_witness",
+        "node_id": "diagnostic",
+        "status": "historical_bounded_evidence",
+        "description": "历史独立报告支持对应函数/真实Store或SFC适配/声明seam边界；本次未重跑产品，未证明当前浏览器、服务器保存重开、真实权限或所有数据库。"
+      },
+      {
+        "id": "regression_witness",
+        "node_id": "regression",
+        "status": "historical_bounded_evidence",
+        "description": "历史独立报告支持对应函数/真实Store或SFC适配/声明seam边界；本次未重跑产品，未证明当前浏览器、服务器保存重开、真实权限或所有数据库。"
+      },
+      {
+        "id": "observation_witness",
+        "node_id": "observation",
+        "status": "planned_not_executed",
+        "description": "目标行为已有合同/设计，不代表本轮缺陷已修复；旧工具仍可能有部分能力，修复效果和当前可复用覆盖尚未证实。"
+      },
+      {
+        "id": "process_witness",
+        "node_id": "process",
+        "status": "planned_not_executed",
+        "description": "目标行为已有合同/设计，不代表本轮缺陷已修复；旧工具仍可能有部分能力，修复效果和当前可复用覆盖尚未证实。"
+      },
+      {
+        "id": "image_witness",
+        "node_id": "image",
+        "status": "planned_not_executed",
+        "description": "目标行为已有合同/设计，不代表本轮缺陷已修复；旧工具仍可能有部分能力，修复效果和当前可复用覆盖尚未证实。"
+      },
+      {
+        "id": "evidence_check_witness",
+        "node_id": "evidence_check",
+        "status": "planned_not_executed",
+        "description": "目标行为已有合同/设计，不代表本轮缺陷已修复；旧工具仍可能有部分能力，修复效果和当前可复用覆盖尚未证实。"
+      },
+      {
+        "id": "persistence_witness",
+        "node_id": "persistence",
+        "status": "planned_not_executed",
+        "description": "目标行为已有合同/设计，不代表本轮缺陷已修复；旧工具仍可能有部分能力，修复效果和当前可复用覆盖尚未证实。"
+      },
+      {
+        "id": "map_query_witness",
+        "node_id": "map_query",
+        "status": "historical_bounded_evidence",
+        "description": "已有真实Handler+合成H2本地回归源码，静态读取支持该测试边界；本次未执行，历史真实库材料未逐列重核，干净检出可得性另核。"
+      }
+    ],
+    "required_outputs": []
+  },
+  "lifecycle_contract": {
+    "capability_lifecycle_vocabulary": [
+      "draft",
+      "contract_defined",
+      "implemented",
+      "maintained",
+      "deprecated"
+    ]
+  },
+  "authority_boundary": "只依据候选KYM与来源归集；原24/11/7不改变，原Goal保持暂停。",
+  "verdict": "NOT_EVALUATED",
+  "functional_acceptance": "not_evaluated",
+  "safety_acceptance": "not_evaluated",
+  "claim_ceiling": "限定15项编辑和维护能力的候选证据视图；没有本次产品重跑、发布或原Goal完成。Profile引用原明确长期方向，两条价值要求的Met/Gap不替代原35义务；不是DataEase全产品分母。",
+  "lineage": [
+    {
+      "projection_ledger": ".kym-tco/dataease-quality-remediation/tco/models/projection-ledger-r001.json",
+      "grouping_rationale": "按编辑/查询与维护工具两类使用者组织；各能力独立验证、独立轴，不按Session或任务计入能力分母。",
+      "runtime_witness_limit": "历史项目报告不是该CLI新造执行见证，因此本次最高test_bound；历史独立有界通过在进度项中完整保留。"
+    }
+  ]
+}

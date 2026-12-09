@@ -3007,6 +3007,7 @@ export default {
     variable_name_empty: '參數名稱不能為空'
   },
   v_query: {
+    configuration_not_applied: '目前設定未套用，請重新開啟設定後重試',
     display_sort: '顯示欄位和排序欄位不一致，無法進行自訂排序',
     custom_sort: '自訂排序',
     msg_center: '訊息中心',

@@ -1,0 +1,486 @@
+      session!.phase = 'open'
+      session!.dirty = true
+      session!.editGeneration += 1
+      try {
+        callbacks.publishEvents()
+      } catch (error) {
+        failQueryCapability()
+        throw error
+      }
+      return { ok: true as const, revision: session!.revision, commitId: session!.commitId }
+    },
+
+    readDesign(component: unknown) {
+      if (
+        !usable() ||
+        !component ||
+        typeof component !== 'object' ||
+        component !== currentComponent
+      )
+        return fail('UNMANAGED_SESSION')
+      const capsule = capsules.get(component as object) || currentCapsule
+      if (
+        !capsule ||
+        capsule.epoch !== session!.epoch ||
+        capsule.revision !== session!.revision ||
+        capsule.commitId !== session!.commitId
+      )
+        return fail('STALE_CAPSULE')
+      return { ok: true as const, value: clone(capsule.designRoot) }
+    },
+
+    recordManifest(rawSnapshot: unknown, actuallyAppended: boolean) {
+      if (!usable() || !actuallyAppended || !rawSnapshot || typeof rawSnapshot !== 'object')
+        return false
+      if (
+        !currentCapsule ||
+        currentCapsule.epoch !== session!.epoch ||
+        !isRecord(rawSnapshot) ||
+        !Array.isArray(rawSnapshot.componentData) ||
+        !rawSnapshot.componentData.every(isRecord)
+      )
+        return false
+      const designComponent = currentCapsule.designRoot.find(
+        component => component.id === currentCapsule!.componentId
+      )
+      const historyRoot = clone(rawSnapshot.componentData) as JsonRecord[]
+      const historyTargets = historyRoot.filter(
+        component => component.id === currentCapsule!.componentId
+      )
+      if (!designComponent || historyTargets.length !== 1) return false
+      historyTargets[0].propValue = clone(designComponent.propValue)
+      historyTargets[0].cascade = clone(designComponent.cascade)
+      manifests.set(rawSnapshot as object, {
+        epoch: session!.epoch,
+        capsule: {
+          ...currentCapsule,
+          designRoot: historyRoot,
+          rawComponent: historyTargets[0]
+        }
+      })
+      return true
+    },
+
+    prepareHistory(rawSnapshot: unknown, currentDvInfo: unknown) {
+      if (!usable() || !rawSnapshot || typeof rawSnapshot !== 'object')
+        return fail('UNMANAGED_SESSION')
+      if (!isRecord(rawSnapshot) || !isRecord(currentDvInfo)) return fail('INVALID_HISTORY')
+      const snapshot = clone(rawSnapshot) as JsonRecord
+      const dvInfo = isRecord(snapshot.dvInfo) ? snapshot.dvInfo : {}
+      ;['id', 'pid', 'dataState', 'contentId'].forEach(key => {
+        if (Object.hasOwn(currentDvInfo, key)) dvInfo[key] = clone(currentDvInfo[key])
+      })
+      snapshot.dvInfo = dvInfo
+      const manifest = manifests.get(rawSnapshot as object)
+      if (!manifest || manifest.epoch !== session!.epoch) {
+        failQueryCapability()
+        return {
+          ok: false as const,
+          reason: 'MANIFEST_UNAVAILABLE',
+          fallback: snapshot
+        }
+      }
+      const restoredRoot = clone(manifest.capsule.designRoot)
+      snapshot.componentData = restoredRoot
+      return {
+        ok: true as const,
+        value: snapshot,
+        capsule: {
+          ...manifest.capsule,
+          designRoot: restoredRoot,
+          rawComponent: restoredRoot.find(
+            component => component.id === manifest.capsule.componentId
+          )!
+        }
+      }
+    },
+
+    commitHistory(
+      prepared: unknown,
+      callbacks: {
+        moveIndex: () => void
+        publishSnapshot: (snapshot: JsonRecord) => void
+        publishSelection: () => void
+        publishEvents: () => void
+      }
+    ) {
+      if (!isRecord(prepared)) return fail('UNMANAGED_SESSION')
+      if (prepared.reason === 'MANIFEST_UNAVAILABLE' && isRecord(prepared.fallback)) {
+        callbacks.moveIndex()
+        callbacks.publishSnapshot(prepared.fallback)
+        callbacks.publishSelection()
+        callbacks.publishEvents()
+        return { ok: false as const, reason: 'UNMANAGED_FALLBACK' }
+      }
+      if (!usable() || !isRecord(prepared.value)) return fail('UNMANAGED_SESSION')
+      const capsule = prepared.capsule as Capsule | undefined
+      const historyComponent = capsule?.designRoot.find(
+        component => component.id === capsule.componentId
+      )
+      if (!capsule || capsule.epoch !== session!.epoch || !historyComponent)
+        return fail('INVALID_HISTORY')
+      session!.phase = 'publishing'
+      session!.tokenGeneration += 1
+      try {
+        callbacks.moveIndex()
+        callbacks.publishSnapshot(prepared.value as JsonRecord)
+        callbacks.publishSelection()
+        session!.revision += 1
+        session!.commitId = `history-${session!.revision}`
+        const nextCapsule = { ...capsule, revision: session!.revision, commitId: session!.commitId }
+        nextCapsule.rawComponent = historyComponent
+        capsules.set(historyComponent, nextCapsule)
+        currentCapsule = nextCapsule
+        currentComponent = historyComponent
+        session!.phase = 'open'
+        session!.dirty = true
+        session!.editGeneration += 1
+        callbacks.publishEvents()
+      } catch (error) {
+        failQueryCapability()
+        throw error
+      }
+      return { ok: true as const, revision: session!.revision, commitId: session!.commitId }
+    },
+
+    allowsQuery(component: unknown) {
+      if (!session || session.phase === 'unmanaged') return true
+      return session.phase === 'open' && component === currentComponent
+    },
+
+    markDocumentEdited,
+
+    withFilterPasteDocumentEdit<T>(
+      run: (
+        ownEditToken: object,
+        isOwnerCurrent: () => boolean
+      ) => {
+        value: T
+        succeeded: boolean
+        restored: boolean
+        documentChanged: boolean
+        residualOwnDocumentState: ResidualOwnDocumentState
+        currentRoot: boolean
+      }
+    ) {
+      const token = Object.freeze({})
+      const edit: PasteEdit = {
+        owner: session,
+        before: session ? { ...session } : null,
+        externalVersion: externalEditVersion,
+        saveVersion: saveFactsVersion,
+        ownDelta: 0,
+        consumed: false,
+        active: true
+      }
+      pasteEdits.set(token, edit)
+      const isOwnerCurrent = () =>
+        session === edit.owner &&
+        (!session ||
+          (session.epoch === edit.before!.epoch &&
+            session.phase === edit.before!.phase &&
+            session.revision === edit.before!.revision &&
+            session.commitId === edit.before!.commitId &&
+            session.tokenGeneration === edit.before!.tokenGeneration &&
+            session.saveActive === edit.before!.saveActive))
+      try {
+        const result = run(token, isOwnerCurrent)
+        const before = edit.before
+        const sameOwner = isOwnerCurrent()
+        const saveChanged = edit.saveVersion !== saveFactsVersion
+        const stable =
+          sameOwner &&
+          !saveChanged &&
+          externalEditVersion === edit.externalVersion &&
+          (!session ||
+            (session.targetId === before!.targetId &&
+              session.scope === before!.scope &&
+              session.scopeGeneration === before!.scopeGeneration &&
+              session.scopeIdentity === before!.scopeIdentity &&
+              session.editGeneration === before!.editGeneration + edit.ownDelta))
+        const ownerRestored = !result.succeeded && result.restored && stable && result.currentRoot
+        if (ownerRestored && session && before) {
+          session.editGeneration = before.editGeneration
+          session.dirty = before.dirty
+        } else if (
+          !result.succeeded &&
+          sameOwner &&
+          result.currentRoot &&
+          ((saveChanged && result.documentChanged) ||
+            (edit.ownDelta === 0 && result.residualOwnDocumentState !== 'none'))
+        ) {
+          // 保存观察后的补偿属于新编辑，未登记的自有残余也须保持dirty。
+          markDocumentEdited()
+        }
+        return {
+          value: result.value,
+          ownerRestored,
+          saveFactsChanged: saveChanged,
+          ownerChanged: !sameOwner
+        }
+      } finally {
+        edit.active = false
+        pasteEdits.delete(token)
+      }
+    },
+
+    captureSaveIntent(input: unknown, application = defaultActivation()) {
+      if (!session?.saveActive) return fail('UNMANAGED_SESSION')
+      const captured = captureSave(input)
+      if (captured.ok === false) return captured
+      const scope = resolveScope(captured.value.payload, application)
+      if (
+        captured.value.method === 'saveCanvas' &&
+        [...pending.values()].some(
+          token =>
+            token.isCreate &&
+            (token.scope === scope ||
+              (token.epoch === session!.epoch &&
+                token.applicationGeneration === application.generation))
+        )
+      )
+        return fail('BUSY_CREATE')
+      if (
+        captured.value.method === 'saveCanvas' &&
+        [...unknown.values()].some(token => token.isCreate && token.scope === scope)
+      )
+        return fail('BUSY_CREATE_OUTCOME_UNKNOWN')
+      saveFactsVersion++
+      if (session.scope !== scope || session.scopeGeneration !== application.generation) {
+        session.targetId = captured.value.method === 'updateCanvas' ? captured.value.targetId : null
+        session.lastAckSeq = lastAckInScope(scope)
+        session.dirty = true
+        session.saveOrderUncertain = overlappingScopes.has(scope) || hasUnknownInScope(scope)
+      }
+      session.scope = scope
+      session.scopeGeneration = application.generation
+      session.scopeIdentity = scopeIdentityFor(captured.value.payload, application)
+      if (hasPendingInScope(scope)) {
+        overlappingScopes.add(scope)
+        session.saveOrderUncertain = true
+        session.dirty = true
+      }
+      const seq = ++saveSequence
+      session.saveSeq = seq
+      const token: SaveToken = {
+        epoch: session.epoch,
+        seq,
+        revision: session.revision,
+        commitId: session.commitId,
+        tokenGeneration: session.tokenGeneration,
+        applicationGeneration: application.generation,
+        applicationTuple: [...application.tuple] as CanvasSaveTuple,
+        scope,
+        optType: captured.value.optType,
+        editGeneration: session.editGeneration,
+        targetId: captured.value.targetId,
+        method: captured.value.method,
+        intentDigest: captured.value.intentDigest,
+        payload: clone(captured.value.payload),
+        appCanvasNameCheck: clone(captured.value.appCanvasNameCheck),
+        dvNameCheck: clone(captured.value.dvNameCheck),
+        sent: false,
+        isCreate: captured.value.method === 'saveCanvas'
+      }
+      pending.set(seq, token)
+      return { ok: true as const, token: clone(token), capture: captured.value }
+    },
+
+    validateSaveTarget(token: unknown, dvInfo: unknown, application?: CanvasSaveActivation) {
+      const active = activeToken(token)
+      if (
+        !session?.saveActive ||
+        !active ||
+        !isRecord(dvInfo) ||
+        active.epoch !== session.epoch ||
+        !sameApplication(active, application)
+      )
+        return false
+      const method = dvInfo.id && dvInfo.optType !== 'copy' ? 'updateCanvas' : 'saveCanvas'
+      return (
+        method === active.method &&
+        (dvInfo.id ?? null) === active.targetId &&
+        (dvInfo.optType ?? null) === active.optType
+      )
+    },
+
+    markSaveSent(token: unknown, application?: CanvasSaveActivation) {
+      const active = activeToken(token)
+      if (
+        !session?.saveActive ||
+        !active ||
+        active.sent ||
+        active.epoch !== session.epoch ||
+        !sameApplication(active, application)
+      )
+        return false
+      saveFactsVersion++
+      active.sent = true
+      return true
+    },
+
+    settleSave(
+      token: unknown,
+      result: unknown,
+      currentIntentDigest?: string,
+      application?: CanvasSaveActivation
+    ) {
+      if (!isRecord(token) || !isRecord(result)) return fail('INVALID_TOKEN')
+      if (!['unknown', 'definitely_not_written', 'success'].includes(String(result.status)))
+        return fail('INVALID_RESULT')
+      const active = activeToken(token)
+      if (!active) {
+        // A late reply may add an ACK fact to the old unknown entry, but cannot resolve it.
+        const prior = unknown.get(Number(token.seq))
+        if (
+          prior &&
+          prior.epoch === token.epoch &&
+          prior.intentDigest === token.intentDigest &&
+          result.status === 'success'
+        ) {
+          saveFactsVersion++
+          archivedAcks.set(prior.seq, {
+            resourceId: result.resourceId ?? prior.targetId,
+            scope: prior.scope
+          })
+        }
+        return fail('STALE_TOKEN')
+      }
+      saveFactsVersion++
+      pending.delete(active.seq)
+      const applies =
+        !!session?.saveActive &&
+        active.epoch === session.epoch &&
+        sameApplication(active, application)
+      const uncertain = (reason: string) => {
+        active.unknownReason = reason
+        unknown.set(active.seq, active)
+        if (applies) {
+          session!.saveOrderUncertain = true
+          session!.dirty = true
+        }
+        return {
+          ok: true as const,
+          outcome: 'unknown' as const,
+          application: 'none' as const,
+          dirty: true
+        }
+      }
+      if (result.status === 'unknown')
+        return uncertain(
+          typeof result.reason === 'string' ? result.reason : 'transport_outcome_unknown'
+        )
+      if (result.status === 'definitely_not_written') {
+        if (applies) session!.dirty = true
+        retireScopeOverlap(active.scope)
+        return {
+          ok: true as const,
+          outcome: 'not_written' as const,
+          application: 'none' as const,
+          dirty: true
+        }
+      }
+      if (active.isCreate && (typeof result.resourceId !== 'string' || !result.resourceId.trim()))
+        return uncertain('create_succeeded_without_scalar_resource_id')
+      archivedAcks.set(active.seq, {
+        resourceId: result.resourceId ?? active.targetId,
+        scope: active.scope
+      })
+      if (!applies) {
+        retireScopeOverlap(active.scope)
+        return {
+          ok: true as const,
+          outcome: 'success' as const,
+          application: 'none' as const,
+          dirty: true
+        }
+      }
+      session!.lastAckSeq = Math.max(session!.lastAckSeq, active.seq)
+      if (active.isCreate && session!.targetId == null) {
+        session!.targetId = result.resourceId
+        session!.scope = scopeFor(
+          { ...active.payload, id: result.resourceId, optType: null },
+          { generation: active.applicationGeneration, tuple: active.applicationTuple }
+        )
+        session!.scopeGeneration = active.applicationGeneration
+        session!.scopeIdentity = scopeIdentityFor(
+          { ...active.payload, id: result.resourceId, optType: null },
+          { generation: active.applicationGeneration, tuple: active.applicationTuple }
+        )
+      }
+      const targetMatches = active.isCreate
+        ? session!.targetId === result.resourceId
+        : active.targetId === session!.targetId
+      const unchanged =
+        active.editGeneration === session!.editGeneration &&
+        currentIntentDigest === active.intentDigest &&
+        targetMatches
+      const currentUnknown = hasUnknownInScope(active.scope)
+      const currentPending = hasPendingInScope(active.scope)
+      const overlap = overlappingScopes.has(active.scope)
+      const canClear = !currentUnknown && !currentPending && !overlap && unchanged
+      session!.dirty = !canClear
+      if (canClear) session!.saveOrderUncertain = false
+      else if (overlap) session!.saveOrderUncertain = true
+      retireScopeOverlap(active.scope)
+      return {
+        ok: true as const,
+        outcome: 'success' as const,
+        application: canClear
+          ? ('clean' as const)
+          : active.isCreate
+          ? ('identity_only' as const)
+          : ('none' as const),
+        dirty: session!.dirty,
+        lastAckSeq: session!.lastAckSeq,
+        resourceId: active.isCreate ? (result.resourceId as string) : undefined
+      }
+    },
+
+    getState(application?: CanvasSaveActivation, dvInfo?: JsonRecord) {
+      if (!session)
+        return { phase: 'unmanaged' as const, authenticated: false, blocksCreate: false }
+      const currentScope = application && dvInfo ? resolveScope(dvInfo, application) : session.scope
+      const currentApplication =
+        !application ||
+        (session.scopeGeneration === application.generation && session.scope === currentScope)
+      return {
+        phase: session.phase,
+        saveAuthenticated: session.saveActive,
+        authenticated: session.phase === 'open',
+        blocksCreate: [...unknown.values(), ...pending.values()].some(
+          token => token.isCreate && (!currentScope || token.scope === currentScope)
+        ),
+        hasUnsettledSaveInScope: [...unknown.values(), ...pending.values()].some(
+          token => !currentScope || token.scope === currentScope
+        ),
+        epoch: session.epoch,
+        revision: session.revision,
+        commitId: session.commitId,
+        tokenGeneration: session.tokenGeneration,
+        editGeneration: session.editGeneration,
+        pending: [...pending.keys()],
+        outcomeUnknown: [...unknown.keys()],
+        lastAckSeq: currentApplication
+          ? session.lastAckSeq
+          : currentScope
+          ? lastAckInScope(currentScope)
+          : 0,
+        saveOrderUncertain: currentApplication
+          ? session.saveOrderUncertain
+          : !!currentScope &&
+            (overlappingScopes.has(currentScope) || hasUnknownInScope(currentScope)),
+        dirty: currentApplication ? session.dirty : true,
+        targetId: currentApplication
+          ? session.targetId
+          : dvInfo?.id != null && dvInfo.optType !== 'copy'
+          ? dvInfo.id
+          : null,
+        archivedAckSeqs: [...archivedAcks.keys()]
+      }
+    },
+
+    exitQueryCapability,
+    invalidate
+  }
+}

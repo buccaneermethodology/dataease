@@ -1,0 +1,449 @@
+{
+  "schema_version": "sp007_findings_ledger_v1",
+  "goal_id": "DE-QUALITY-001",
+  "stage_plan_id": "SP-007",
+  "source": {
+    "kind": "本聊天24项静态code review发现的结构化投影",
+    "commit": "becc2c6ea413157b00243b8bbc5d7b5242e5b96f",
+    "source_request_ref": "source-request.md",
+    "original_report_durable_export": null,
+    "limitation": "原完整审查报告留在本聊天；本台账根据已传递的审查上下文整理，不冒充原报告逐字副本、全量重审或运行证据。旧行号待启动复核。",
+    "instruction_assessment_ref": "instruction-assessment-r002.md",
+    "static_reassessment_scope": "本轮针对24项主张读取源码/测试及必要契约；无运行复现，不代表全文件重审"
+  },
+  "lifecycle_status": "doing",
+  "delivery_state": "当前20/24保持。S052成熟工具重规划六件已交齐，Playwright Test＋DataEase业务辅助/fixture/断言、pngjs与webServer优先；进入同工件第2轮独立预审。两项直接依赖候选版本/许可已读元数据，未安装/实现；12风险未当作已关闭。S053待序。",
+  "authority": "用户已明确授权执行DE-QUALITY-001；按修正版范围和Session顺序",
+  "execution_authorized": true,
+  "denominator": 24,
+  "closed_count": 20,
+  "completed_repair_count": 20,
+  "closure_rule": "成立需修复和独立复核；误报/已有修复/不适用需反证和独立复核；未验/阻塞/延期不关闭；缩分母须明确用户批准",
+  "findings": [
+    {
+      "id": "CR-01",
+      "original_number": 1,
+      "title": "Pinia代理与WeakMap快照键不一致",
+      "priority": "P1",
+      "nature": "行为问题",
+      "owner_session": "DE-EXEC-S048",
+      "final_review_session": "DE-EXEC-S053",
+      "candidate_module": false,
+      "source_positions": [
+        {
+          "path": "core/core-frontend/src/store/modules/data-visualization/snapshot.ts",
+          "review_line_ranges": [
+            "229"
+          ],
+          "line_status": "原静态审查定位；启动时重新核对"
+        },
+        {
+          "path": "core/core-frontend/src/store/modules/data-visualization/dvMain.ts",
+          "review_line_ranges": [
+            "572-576"
+          ],
+          "line_status": "原静态审查定位；启动时重新核对"
+        },
+        {
+          "path": "core/core-frontend/src/custom-component/filter-copy/query-single-select-session.ts",
+          "review_line_ranges": [
+            "495"
+          ],
+          "line_status": "原静态审查定位；启动时重新核对"
+        }
+      ],
+      "static_evidence_summary": "普通newSnapshot登记manifest；Pinia读取可能为代理，而WeakMap按对象身份查询且未统一toRaw。",
+      "trigger_or_maintenance_impact": "经真实Pinia撤销时可能查不到manifest，invalidate并进入MANIFEST_UNAVAILABLE回退；普通对象测试不覆盖。",
+      "planned_change": "统一快照身份及所有登记/读取契约；与CR-02联合修复。",
+      "validation_requirements": [
+        "真实Pinia记录、撤销、重做；验证manifest命中与生命周期仍有效"
+      ],
+      "acceptance_criteria_ids": [
+        "QAC-02"
+      ],
+      "evidence_level": "原聊天静态审查；本轮仅登记，未重新验证成立性",
+      "runtime_reproduced": null,
+      "verification_status": "独立有界通过（S048真实Pinia/原SFC片段/保存API seam层；最终状态回读中）",
+      "disposition_status": "已完成独立有界复核",
+      "disposition": {
+        "kind": "fixed",
+        "owner_session": "DE-EXEC-S048",
+        "closed_at": "2026-11-13T08:03:40.694255+00:00",
+        "scope": "真实Vue/Pinia、原组件按钮/函数AST及实际API wrapper到request seam；不代S053浏览器/持久化/权限",
+        "root_cause": "快照登记普通对象、Pinia读取代理，WeakMap未统一raw身份。",
+        "implementation_ref": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s048/builder-repair-r001/handoff.md",
+        "prevention": "同冻结39案、184子轨迹及独立74+40+24+5补测；保护性/负控与原演进约束保持",
+        "residual_risk": "标准Vue类型既有失败；S053保存重开与DEV49、原延期、无nonce保守保护/CAS与跨进程恢复界限保持",
+        "terminal_candidate": "独立通过处置已登记，Session最终状态仍须窄回读"
+      },
+      "repair_evidence_refs": [
+        "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s048/builder-repair-r001/results.json",
+        "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s048/validation/review-r002.md",
+        "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s048/validation/case-decisions-r002.json"
+      ],
+      "counterevidence_refs": [],
+      "independent_review": {
+        "reviewer": "/root/s048_validator",
+        "verdict": "PASS_BOUNDED_PRE_CLOSEOUT",
+        "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s048/validation/review-r002.md",
+        "sha256": "7b2af701f17eaa507bd2a5bfb82ea4b2d180783edfddaba7a246135eb64e3341",
+        "decisions_ref": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s048/validation/case-decisions-r002.json",
+        "decisions_sha256": "7125788276007ecf3a21851a0b37c97146671bbeb73f85566f649937a02c330f",
+        "final_state_binding_validated": false
+      },
+      "closed": true,
+      "pre_execution_static_assessment": {
+        "ref": "instruction-assessment-r002.md",
+        "method": "读取相关源码/测试/必要契约",
+        "runtime_execution": false,
+        "disposition_closed": false
+      }
+    },
+    {
+      "id": "CR-02",
+      "original_number": 2,
+      "title": "历史恢复复制两份根并绑定错误对象",
+      "priority": "P1",
+      "nature": "行为问题",
+      "owner_session": "DE-EXEC-S048",
+      "final_review_session": "DE-EXEC-S053",
+      "candidate_module": false,
+      "source_positions": [
+        {
+          "path": "core/core-frontend/src/custom-component/filter-copy/query-single-select-session.ts",
+          "review_line_ranges": [
+            "504-508",
+            "530-548",
+            "560-562"
+          ],
+          "line_status": "原静态审查定位；启动时重新核对"
+        },
+        {
+          "path": "core/core-frontend/tests/filter-copy-query-reference/query-single-select-session.test.ts",
+          "review_line_ranges": [
+            "425-452"
+          ],
+          "line_status": "原静态审查定位；启动时重新核对"
+        }
+      ],
+      "static_evidence_summary": "snapshot.componentData与capsule.designRoot分别clone；发布prepared.value，却绑定另一根的historyComponent；allowsQuery用引用相等。",
+      "trigger_or_maintenance_impact": "CR-01修复后仍可能在恢复路径拒绝真正发布的组件；现有测试只查内容/事件。",
+      "planned_change": "恢复以同一份发布根建立生命周期，明确对象所有权。",
+      "validation_requirements": [
+        "恢复后对实际Store组件调用allowsQuery/readDesign并进行查询、重做"
+      ],
+      "acceptance_criteria_ids": [
+        "QAC-02"
+      ],
+      "evidence_level": "原聊天静态审查；本轮仅登记，未重新验证成立性",
+      "runtime_reproduced": null,
+      "verification_status": "独立有界通过（S048真实Pinia/原SFC片段/保存API seam层；最终状态回读中）",
+      "disposition_status": "已完成独立有界复核",
+      "disposition": {
+        "kind": "fixed",
+        "owner_session": "DE-EXEC-S048",
+        "closed_at": "2026-11-13T08:03:40.694255+00:00",
+        "scope": "真实Vue/Pinia、原组件按钮/函数AST及实际API wrapper到request seam；不代S053浏览器/持久化/权限",
+        "root_cause": "恢复发布根与capsule绑定根分别复制，实际组件身份分离。",
+        "implementation_ref": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s048/builder-repair-r001/handoff.md",
+        "prevention": "同冻结39案、184子轨迹及独立74+40+24+5补测；保护性/负控与原演进约束保持",
+        "residual_risk": "标准Vue类型既有失败；S053保存重开与DEV49、原延期、无nonce保守保护/CAS与跨进程恢复界限保持",
+        "terminal_candidate": "独立通过处置已登记，Session最终状态仍须窄回读"
+      },
+      "repair_evidence_refs": [
+        "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s048/builder-repair-r001/results.json",
+        "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s048/validation/review-r002.md",
+        "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s048/validation/case-decisions-r002.json"
+      ],
+      "counterevidence_refs": [],
+      "independent_review": {
+        "reviewer": "/root/s048_validator",
+        "verdict": "PASS_BOUNDED_PRE_CLOSEOUT",
+        "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s048/validation/review-r002.md",
+        "sha256": "7b2af701f17eaa507bd2a5bfb82ea4b2d180783edfddaba7a246135eb64e3341",
+        "decisions_ref": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s048/validation/case-decisions-r002.json",
+        "decisions_sha256": "7125788276007ecf3a21851a0b37c97146671bbeb73f85566f649937a02c330f",
+        "final_state_binding_validated": false
+      },
+      "closed": true,
+      "pre_execution_static_assessment": {
+        "ref": "instruction-assessment-r002.md",
+        "method": "读取相关源码/测试/必要契约",
+        "runtime_execution": false,
+        "disposition_closed": false
+      }
+    },
+    {
+      "id": "CR-03",
+      "original_number": 3,
+      "title": "窄单选生命周期接管普通查询配置并静默返回",
+      "priority": "P1",
+      "nature": "行为问题",
+      "owner_session": "DE-EXEC-S048",
+      "final_review_session": "DE-EXEC-S053",
+      "candidate_module": false,
+      "source_positions": [
+        {
+          "path": "core/core-frontend/src/views/dashboard/index.vue",
+          "review_line_ranges": [
+            "301"
+          ],
+          "line_status": "原静态审查定位；启动时重新核对"
+        },
+        {
+          "path": "core/core-frontend/src/custom-component/v-query/QueryConditionConfiguration.vue",
+          "review_line_ranges": [
+            "1606-1678"
+          ],
+          "line_status": "原静态审查定位；启动时重新核对"
+        }
+      ],
+      "static_evidence_summary": "非模板新仪表盘开启生命周期；配置只按phase=open进入窄carrier；不支持形态invalidate后直接return，无提交/提示；接线不受DEV开关保护。",
+      "trigger_or_maintenance_impact": "日期、多选或多条件第一次确认可能无效，影响原有流程。",
+      "planned_change": "先判形态再接管；受管失败明确反馈，不静默降级掩盖失败。",
+      "validation_requirements": [
+        "普通日期/多选/多条件一次确认；支持单选成功与失败提示；DEV启用边界"
+      ],
+      "acceptance_criteria_ids": [
+        "QAC-02"
+      ],
+      "evidence_level": "原聊天静态审查；本轮仅登记，未重新验证成立性",
+      "runtime_reproduced": null,
+      "verification_status": "独立有界通过（S048真实Pinia/原SFC片段/保存API seam层；最终状态回读中）",
+      "disposition_status": "已完成独立有界复核",
+      "disposition": {
+        "kind": "fixed",
+        "owner_session": "DE-EXEC-S048",
+        "closed_at": "2026-11-13T08:03:40.694255+00:00",
+        "scope": "真实Vue/Pinia、原组件按钮/函数AST及实际API wrapper到request seam；不代S053浏览器/持久化/权限",
+        "root_cause": "窄能力接管普通配置，受管失败和普通形态分流边界不清。",
+        "implementation_ref": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s048/builder-repair-r001/handoff.md",
+        "prevention": "同冻结39案、184子轨迹及独立74+40+24+5补测；保护性/负控与原演进约束保持",
+        "residual_risk": "标准Vue类型既有失败；S053保存重开与DEV49、原延期、无nonce保守保护/CAS与跨进程恢复界限保持",
+        "terminal_candidate": "独立通过处置已登记，Session最终状态仍须窄回读"
+      },
+      "repair_evidence_refs": [
+        "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s048/builder-repair-r001/results.json",
+        "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s048/validation/review-r002.md",
+        "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s048/validation/case-decisions-r002.json"
+      ],
+      "counterevidence_refs": [],
+      "independent_review": {
+        "reviewer": "/root/s048_validator",
+        "verdict": "PASS_BOUNDED_PRE_CLOSEOUT",
+        "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s048/validation/review-r002.md",
+        "sha256": "7b2af701f17eaa507bd2a5bfb82ea4b2d180783edfddaba7a246135eb64e3341",
+        "decisions_ref": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s048/validation/case-decisions-r002.json",
+        "decisions_sha256": "7125788276007ecf3a21851a0b37c97146671bbeb73f85566f649937a02c330f",
+        "final_state_binding_validated": false
+      },
+      "closed": true,
+      "pre_execution_static_assessment": {
+        "ref": "instruction-assessment-r002.md",
+        "method": "读取相关源码/测试/必要契约",
+        "runtime_execution": false,
+        "disposition_closed": false
+      }
+    },
+    {
+      "id": "CR-04",
+      "original_number": 4,
+      "title": "保存token跨代际后无法退役",
+      "priority": "P1",
+      "nature": "行为问题",
+      "owner_session": "DE-EXEC-S048",
+      "final_review_session": "DE-EXEC-S053",
+      "candidate_module": false,
+      "source_positions": [
+        {
+          "path": "core/core-frontend/src/custom-component/filter-copy/query-single-select-session.ts",
+          "review_line_ranges": [
+            "407-408",
+            "536-537",
+            "648-655"
+          ],
+          "line_status": "原静态审查定位；启动时重新核对"
+        },
+        {
+          "path": "core/core-frontend/src/utils/canvasUtils.ts",
+          "review_line_ranges": [
+            "902-906"
+          ],
+          "line_status": "原静态审查定位；启动时重新核对"
+        }
+      ],
+      "static_evidence_summary": "代际变化后settle先检查stale再pending.delete；校验失败也可能落入stale。",
+      "trigger_or_maintenance_impact": "保存中确认/历史恢复可能留下pending；create永久BUSY_CREATE或update保持dirty。",
+      "planned_change": "分开请求结算/退役与响应应用到当前画布的资格。",
+      "validation_requirements": [
+        "保存中确认/undo/redo；未发送、失败、迟到成功、create/update及重试；pending清零但不覆盖新状态"
+      ],
+      "acceptance_criteria_ids": [
+        "QAC-03"
+      ],
+      "evidence_level": "原聊天静态审查；本轮仅登记，未重新验证成立性",
+      "runtime_reproduced": null,
+      "verification_status": "独立有界通过（S048真实Pinia/原SFC片段/保存API seam层；最终状态回读中）",
+      "disposition_status": "已完成独立有界复核",
+      "disposition": {
+        "kind": "fixed",
+        "owner_session": "DE-EXEC-S048",
+        "closed_at": "2026-11-13T08:03:40.694255+00:00",
+        "scope": "真实Vue/Pinia、原组件按钮/函数AST及实际API wrapper到request seam；不代S053浏览器/持久化/权限",
+        "root_cause": "请求退役与编辑/当前应用代次耦合，范围重叠与来源状态混用。",
+        "implementation_ref": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s048/builder-repair-r001/handoff.md",
+        "prevention": "同冻结39案、184子轨迹及独立74+40+24+5补测；保护性/负控与原演进约束保持",
+        "residual_risk": "标准Vue类型既有失败；S053保存重开与DEV49、原延期、无nonce保守保护/CAS与跨进程恢复界限保持",
+        "terminal_candidate": "独立通过处置已登记，Session最终状态仍须窄回读"
+      },
+      "repair_evidence_refs": [
+        "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s048/builder-repair-r001/results.json",
+        "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s048/validation/review-r002.md",
+        "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s048/validation/case-decisions-r002.json"
+      ],
+      "counterevidence_refs": [],
+      "independent_review": {
+        "reviewer": "/root/s048_validator",
+        "verdict": "PASS_BOUNDED_PRE_CLOSEOUT",
+        "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s048/validation/review-r002.md",
+        "sha256": "7b2af701f17eaa507bd2a5bfb82ea4b2d180783edfddaba7a246135eb64e3341",
+        "decisions_ref": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s048/validation/case-decisions-r002.json",
+        "decisions_sha256": "7125788276007ecf3a21851a0b37c97146671bbeb73f85566f649937a02c330f",
+        "final_state_binding_validated": false
+      },
+      "closed": true,
+      "pre_execution_static_assessment": {
+        "ref": "instruction-assessment-r002.md",
+        "method": "读取相关源码/测试/必要契约",
+        "runtime_execution": false,
+        "disposition_closed": false
+      }
+    },
+    {
+      "id": "CR-05",
+      "original_number": 5,
+      "title": "粘贴发布中途失败缺少回滚",
+      "priority": "P2",
+      "nature": "行为问题",
+      "owner_session": "DE-EXEC-S049",
+      "final_review_session": "DE-EXEC-S053",
+      "candidate_module": false,
+      "source_positions": [
+        {
+          "path": "core/core-frontend/src/views/chart/components/views/index.vue",
+          "review_line_ranges": [
+            "751-804"
+          ],
+          "line_status": "原静态审查定位；启动时重新核对"
+        }
+      ],
+      "static_evidence_summary": "依次写过滤、binding、lastRequest、details、metadata、renderer和snapshot；catch只报paste_failed，finally清候选。",
+      "trigger_or_maintenance_impact": "发布setter抛错时可能部分状态已改变而界面报失败；尚未浏览器复现。",
+      "planned_change": "先准备提交包；定义发布事务/恢复；提交后清理错误单独分类。",
+      "validation_requirements": [
+        "每个发布步骤注入异常，核对Store、查询、画面、快照与资源；提交后cleanup失败验证"
+      ],
+      "acceptance_criteria_ids": [
+        "QAC-04"
+      ],
+      "evidence_level": "原聊天静态审查；本轮仅登记，未重新验证成立性",
+      "runtime_reproduced": null,
+      "verification_status": "独立实现/测试有界通过，实际收尾已登记，最终状态核验接续",
+      "disposition_status": "已完成独立有界复核",
+      "disposition": {
+        "kind": "fixed",
+        "owner_session": "DE-EXEC-S049",
+        "closed_at": "2026-11-17T11:52:37.201502+00:00",
+        "scope": "真实Vue/Pinia、原SFC和明确SDK/DOM/API seam，当前r008+c380测试组合",
+        "root_cause": "多setter采用缺完整准备和部分失败恢复，提交结果与后续资源收尾需要按各自事实处理。",
+        "implementation_ref": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/implementation-delta-r002.json",
+        "prevention": "原89/733/147/51身份、正常54、地图35+14、正式oracle有效变异、组件祖先真实坏实现及字段负控保持",
+        "residual_risk": "原浏览器/SDK内部/服务器持久化/真实权限及后续QAC/DEV49按原责任承担",
+        "terminal_candidate": "当前r003独立支持，实际closeout最终状态待后续独立核验"
+      },
+      "repair_evidence_refs": [
+        "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/production-map-refresh-repair-output-r001/results.json",
+        "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/test-c2-component-report-repair-output-r001/final-r001/results.json",
+        "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/normal-default54-r008-r003/results.json",
+        "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/validation-implementation-r003/review-r003.md",
+        "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/validation-implementation-r003/case-decisions-r003.json"
+      ],
+      "counterevidence_refs": [],
+      "independent_review": {
+        "reviewer": "/root/s049_validator",
+        "verdict": "pass_bounded_delta",
+        "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/validation-implementation-r003/review-r003.md",
+        "sha256": "a3ef1353c67fa6911275deabd5111165e1a925396e9c1be9380d1226a905543d",
+        "decisions_ref": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/validation-implementation-r003/case-decisions-r003.json",
+        "decisions_sha256": "22b0c5ab3023eb2e5a0d21c28c53c8a21394c1c60cdeb9628dd9ad356ee651a8",
+        "checkpoint": "pre_closeout_implementation_test_delta",
+        "final_state_binding_validated": false
+      },
+      "closed": true,
+      "pre_execution_static_assessment": {
+        "ref": "instruction-assessment-r002.md",
+        "method": "读取相关源码/测试/必要契约",
+        "runtime_execution": false,
+        "disposition_closed": false,
+        "correction": "提交后request.finish和observation均有一次性结算；不能推断cleanup失败会反转成功。保留提交中途缺回滚与cleanup异常收尾问题。"
+      }
+    },
+    {
+      "id": "CR-06",
+      "original_number": 6,
+      "title": "将settle.ok误当保存成功",
+      "priority": "P2",
+      "nature": "行为问题",
+      "owner_session": "DE-EXEC-S048",
+      "final_review_session": "DE-EXEC-S053",
+      "candidate_module": false,
+      "source_positions": [
+        {
+          "path": "core/core-frontend/src/custom-component/filter-copy/query-single-select-session.ts",
+          "review_line_ranges": [
+            "669-674"
+          ],
+          "line_status": "原静态审查定位；启动时重新核对"
+        },
+        {
+          "path": "core/core-frontend/src/utils/canvasUtils.ts",
+          "review_line_ranges": [
+            "911-928"
+          ],
+          "line_status": "原静态审查定位；启动时重新核对"
+        }
+      ],
+      "static_evidence_summary": "create缺ID可返回ok=true/outcome=unknown/dirty=true，调用方只看ok继续成功回调。",
+      "trigger_or_maintenance_impact": "结果未知却显示成功，用户可能误判已保存。",
+      "planned_change": "显式区分settle完成和persist成功，按outcome处理回调及dirty。",
+      "validation_requirements": [
+        "缺ID、成功、失败、未知及迟到响应；成功回调只在已确认保存时执行"
+      ],
+      "acceptance_criteria_ids": [
+        "QAC-03"
+      ],
+      "evidence_level": "原聊天静态审查；本轮仅登记，未重新验证成立性",
+      "runtime_reproduced": null,
+      "verification_status": "独立有界通过（S048真实Pinia/原SFC片段/保存API seam层；最终状态回读中）",
+      "disposition_status": "已完成独立有界复核",
+      "disposition": {
+        "kind": "fixed",
+        "owner_session": "DE-EXEC-S048",
+        "closed_at": "2026-11-13T08:03:40.694255+00:00",
+        "scope": "真实Vue/Pinia、原组件按钮/函数AST及实际API wrapper到request seam；不代S053浏览器/持久化/权限",
+        "root_cause": "结算完成误当保存成功，远端、本地及当前画布应用没有独立结果轴。",
+        "implementation_ref": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s048/builder-repair-r001/handoff.md",
+        "prevention": "同冻结39案、184子轨迹及独立74+40+24+5补测；保护性/负控与原演进约束保持",
+        "residual_risk": "标准Vue类型既有失败；S053保存重开与DEV49、原延期、无nonce保守保护/CAS与跨进程恢复界限保持",
+        "terminal_candidate": "独立通过处置已登记，Session最终状态仍须窄回读"
+      },
+      "repair_evidence_refs": [
+        "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s048/builder-repair-r001/results.json",
+        "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s048/validation/review-r002.md",
+        "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s048/validation/case-decisions-r002.json"
+      ],
+      "counterevidence_refs": [],
+      "independent_review": {
+        "reviewer": "/root/s048_validator",
+        "verdict": "PASS_BOUNDED_PRE_CLOSEOUT",
+        "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s048/validation/review-r002.md",

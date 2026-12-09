@@ -1,0 +1,720 @@
+diff --git a/core/core-frontend/tests/quality/s052-tooling/frontend-identity/prepare-owned-frontend.mjs b/core/core-frontend/tests/quality/s052-tooling/frontend-identity/prepare-owned-frontend.mjs
+new file mode 100644
+--- /dev/null
++++ b/core/core-frontend/tests/quality/s052-tooling/frontend-identity/prepare-owned-frontend.mjs
+@@ -0,0 +1,288 @@
++import { createHash } from 'node:crypto'
++import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
++import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
++import { fileURLToPath } from 'node:url'
++
++export const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../../..')
++const plan = join(repo, 'Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-frontend-identity-plan-r001')
++const designPath = join(plan, 'resolved-r003/completion-contract.json')
++const designSha = '83bdb82c7c242ea77b3c4fe610b7ede8b6ef5e1dae56bf9099f71abce8bbf1ff'
++const manifestSha = '13fb1759864967dea766d0a5f0ed2f684361899f80ff4d6096eb1733cceba51d'
++const recoveryPath = join(repo, 'Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-private-recovery-r002/completion-contract.json')
++const recoverySha = '2f1ab2f23a528ce2e9867d4ec8693f8ad8524cb44955f7f51e45af1ae202f924'
++const sha = bytes => createHash('sha256').update(bytes).digest('hex')
++const fail = code => { throw new Error(`S052_FI_${code}`) }
++const canonical = value => {
++  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`
++  if (value && typeof value === 'object') return `{${Object.keys(value).sort().map(k => `${JSON.stringify(k)}:${canonical(value[k])}`).join(',')}}`
++  return JSON.stringify(value)
++}
++
++function regular(path, mode) {
++  const stat = lstatSync(path)
++  if (!stat.isFile() || stat.isSymbolicLink() || (mode !== undefined && (stat.mode & 0o777) !== mode)) fail('REGULAR_FILE_REQUIRED')
++  return stat
++}
++
++function hashedJson(path, digest) {
++  regular(path)
++  const bytes = readFileSync(path)
++  if (sha(bytes) !== digest) fail('BOUND_INPUT_DRIFT')
++  return JSON.parse(bytes.toString('utf8'))
++}
++
++function refPath(ref) { return isAbsolute(ref.path) ? ref.path : resolve(repo, ref.path) }
++function verifyRef(ref) {
++  const path = refPath(ref)
++  regular(path)
++  const bytes = readFileSync(path)
++  if (sha(bytes) !== ref.sha256 || (ref.bytes !== undefined && bytes.length !== ref.bytes)) fail('SOURCE_OR_TOOL_DRIFT')
++}
++
++export function loadDesign() {
++  const contract = hashedJson(designPath, designSha)
++  const manifestPath = refPath(contract.input_manifest_ref)
++  if (contract.input_manifest_ref.sha256 !== manifestSha) fail('MANIFEST_BINDING_INVALID')
++  const manifest = hashedJson(manifestPath, manifestSha)
++  return { contract, manifest, manifestPath }
++}
++
++function packageSnapshot(source) {
++  const entries = []
++  const scopes = []
++  for (const outer of readdirSync(source).sort()) {
++    if (outer.startsWith('.')) continue
++    const outerPath = join(source, outer)
++    const stat = lstatSync(outerPath)
++    if (!stat.isDirectory() || stat.isSymbolicLink()) fail('PACKAGE_ENTRY_INVALID')
++    if (outer.startsWith('@')) scopes.push(outer)
++    for (const entry of outer.startsWith('@') ? readdirSync(outerPath).sort().map(name => `${outer}/${name}`) : [outer]) {
++      if (entry.split('/').some(part => part.startsWith('.'))) fail('HIDDEN_PACKAGE_ENTRY')
++      const path = join(source, entry)
++      if (!lstatSync(path).isDirectory() || lstatSync(path).isSymbolicLink() || realpathSync(path) !== path) fail('PACKAGE_ENTRY_INVALID')
++      regular(join(path, 'package.json'))
++      entries.push({ entry, realpath: path, package_json_sha256: sha(readFileSync(join(path, 'package.json'))) })
++    }
++  }
++  return { entries, scopes }
++}
++
++// 只读。普通 import 不调用它，也不创建 phase、缓存或链接。
++export function verifyInputs() {
++  const setup = loadDesign()
++  const { contract, manifest } = setup
++  if (manifest.frontend_source_files.length !== 2411 || manifest.direct_installed_dependencies.length !== 137) fail('INPUT_DENOMINATOR_DRIFT')
++  const sourceRoot = join(repo, 'core/core-frontend')
++  const seen = new Set()
++  for (const item of manifest.frontend_source_files) {
++    const rel = item.private_relative_path
++    if (typeof rel !== 'string' || isAbsolute(rel) || rel.split(/[\\/]/).includes('..') || seen.has(rel) || resolve(sourceRoot, rel) !== refPath(item)) fail('SOURCE_WHITELIST_INVALID')
++    seen.add(rel)
++    if (realpathSync(refPath(item)) !== refPath(item)) fail('SOURCE_SYMLINK_PATH')
++    verifyRef(item)
++  }
++  const current = new Set([...seen].filter(path => !path.includes('/')))
++  const visit = (path, rel) => {
++    for (const name of readdirSync(path).sort()) {
++      const entry = join(path, name)
++      const stat = lstatSync(entry)
++      if (stat.isSymbolicLink()) fail('SOURCE_SYMLINK_PATH')
++      const child = `${rel}/${name}`
++      if (stat.isDirectory()) visit(entry, child)
++      else if (stat.isFile()) current.add(child)
++      else fail('SOURCE_SPECIAL_FILE')
++    }
++  }
++  for (const directory of ['src', 'public', 'config', 'types']) visit(join(sourceRoot, directory), directory)
++  if (canonical([...current].sort()) !== canonical([...seen].sort())) fail('SOURCE_INVENTORY_DRIFT')
++  for (const item of manifest.direct_installed_dependencies) verifyRef({ path: item.package_json, sha256: item.sha256 })
++  for (const key of ['tool_and_plugin_refs', 'semantic_source_refs', 'cold_prepare_reuse_refs', 'selected_mature_source_refs']) {
++    for (const item of manifest[key]) verifyRef(item)
++  }
++  verifyRef(contract.current_private_readiness_ref)
++  verifyRef(contract.original_pre_review_ref)
++  for (const item of contract.selection_assessment_refs) verifyRef(item)
++  const source = contract.dependency_reuse.node_modules_link.package_entry_links.source_root
++  const snapshot = packageSnapshot(source)
++  if (snapshot.entries.length !== 1127 || snapshot.scopes.length !== 46 || sha(Buffer.from(canonical(snapshot.entries))) !== manifest.dependency_package_topology_canonical_sha256 || canonical(snapshot.entries) !== canonical(manifest.dependency_package_entries) || canonical(snapshot.scopes) !== canonical(manifest.dependency_private_scope_directories)) fail('PACKAGE_TOPOLOGY_DRIFT')
++  return { ...setup, snapshot }
++}
++
++function directory(path) {
++  const stat = lstatSync(path)
++  if (!stat.isDirectory() || stat.isSymbolicLink() || realpathSync(path) !== path || (stat.mode & 0o777) !== 0o700) fail('PRIVATE_DIRECTORY_REQUIRED')
++}
++
++function makeDirs(path, phase) {
++  if (path !== phase && !path.startsWith(phase + sep)) fail('WRITE_OUTSIDE_PHASE')
++  if (existsSync(path)) { directory(path); return }
++  if (path !== phase) makeDirs(dirname(path), phase)
++  mkdirSync(path, { mode: 0o700 })
++}
++
++export function writePrivateOnce(path, value) {
++  directory(dirname(path))
++  writeFileSync(path, typeof value === 'string' || Buffer.isBuffer(value) ? value : JSON.stringify(value, null, 2) + '\n', { flag: 'wx', mode: 0o600 })
++}
++
++function wrapperSource(contract) {
++  const cfg = contract.vite_configuration.generated_wrapper.config
++  return `import { defineConfig, mergeConfig } from 'vite'\nimport common from './common'\nimport dev from './dev'\nimport pages from './pages'\nimport viteStylelint from 'vite-plugin-stylelint'\n\nconst config = mergeConfig(common, mergeConfig(dev, pages))\nconst matches = config.plugins.filter(plugin => plugin?.name === 'vite:stylelint')\nif (matches.length !== 1) throw new Error('S052_FI_STYLELINT_PLUGIN_IDENTITY')\nconfig.plugins = config.plugins.map(plugin => plugin?.name === 'vite:stylelint'\n  ? viteStylelint({ cache: true, cacheLocation: ${JSON.stringify(join(contract.paths.cache, 'stylelint/.stylelintcache'))}, fix: false })\n  : plugin)\nexport default defineConfig(mergeConfig(config, ${JSON.stringify(cfg, null, 2)}))\n`
++}
++
++// 只派生非秘密 controls；后端配置/DB/凭据仍由原 prepare-owned-config 独立准备。
++function backendControls(contract) {
++  const previous = hashedJson(recoveryPath, recoverySha)
++  const originalPolicy = hashedJson(refPath(previous.base_contract_ref), previous.base_contract_ref.sha256)
++  const policy = structuredClone(originalPolicy)
++  const oldRoot = previous.bound_private_root
++  const newRoot = contract.paths.backend_root
++  const reroot = value => typeof value === 'string' ? value.split(oldRoot).join(newRoot) : Array.isArray(value) ? value.map(reroot) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, reroot(item)])) : value
++  // 只改当前运行字段；历史证据引用和原冻结说明不误 reroot。
++  policy.planned_private_paths = reroot(policy.planned_private_paths)
++  policy.config_key_map = policy.config_key_map.map(item => ({ ...item, planned_value_or_policy: reroot(item.planned_value_or_policy) }))
++  if (policy.config_key_map.length !== 28) fail('BACKEND_POLICY_DENOMINATOR')
++  const controls = contract.backend_preparation.nonsecret_controls
++  const policyBytes = JSON.stringify(policy, null, 2) + '\n'
++  const binding = {
++    schema_version: 's052_frontend_identity_backend_binding_v1',
++    source_recovery_ref: { path: recoveryPath, sha256: recoverySha },
++    base_contract_ref: { path: controls.policy, sha256: sha(Buffer.from(policyBytes)) },
++    ...Object.fromEntries(['bound_jar_candidate', 'bound_java', 'bound_node', 'bound_playwright_cli'].map(key => [key, previous[key]])),
++    bound_port: contract.vite_configuration.ports.backend,
++    bound_private_root: newRoot,
++    root_must_not_exist: true,
++    startup_command: contract.backend_preparation.startup_command,
++    cwd: contract.standard_runner.webServer.cwd,
++    webServer: contract.standard_runner.webServer,
++    binding_input_policy: { path: controls.binding, required_env_names: ['S052_PRIVATE_BINDING_PATH', 'S052_PRIVATE_BINDING_SHA256'] }
++  }
++  return { policyBytes, binding }
++}
++
++export function prepareOwnedFrontend() {
++  process.umask(0o077)
++  const { contract, manifest, snapshot, manifestPath } = verifyInputs()
++  const P = contract.paths.phase_root
++  const F = contract.paths.frontend_root
++  if (existsSync(P)) fail('PHASE_MUST_BE_NEW')
++  for (let path = dirname(P); path !== dirname(path); path = dirname(path)) {
++    if (existsSync(path) && lstatSync(path).isSymbolicLink()) fail('SYMLINK_PARENT')
++  }
++  const controls = backendControls(contract)
++  const wrapper = wrapperSource(contract)
++  for (const path of [P, F, contract.paths.cache, join(P, 'control'), contract.paths.envDir, contract.paths.home, contract.paths.tmp, contract.paths.evidence, join(P, 'auth-state'), join(F, 'node_modules/.vite-temp'), join(F, 'node_modules/.cache'), join(contract.paths.cache, 'stylelint')]) makeDirs(path, P)
++  const copied = []
++  for (const item of manifest.frontend_source_files) {
++    const destination = join(F, item.private_relative_path)
++    makeDirs(dirname(destination), P)
++    let bytes = readFileSync(refPath(item))
++    if (item.path === contract.private_dev_delta.source) {
++      if (sha(bytes) !== contract.private_dev_delta.before_sha256) fail('DEV_BEFORE_DRIFT')
++      writePrivateOnce(join(P, 'control/dev.before.ts'), bytes)
++      let source = bytes.toString('utf8')
++      for (const replacement of contract.private_dev_delta.replace_exact) {
++        if (source.split(replacement.old).length - 1 !== replacement.occurrences) fail('DEV_REPLACEMENT_COUNT')
++        source = source.split(replacement.old).join(replacement.new)
++      }
++      bytes = Buffer.from(source)
++      if (sha(bytes) !== contract.private_dev_delta.after_sha256) fail('DEV_AFTER_DRIFT')
++      writePrivateOnce(join(P, 'control/dev.delta.json'), contract.private_dev_delta)
++    }
++    writePrivateOnce(destination, bytes)
++    copied.push({ path: destination, original_sha256: item.sha256, sha256: sha(bytes), bytes: bytes.length, derived: item.path === contract.private_dev_delta.source })
++  }
++  for (const scope of snapshot.scopes) makeDirs(join(F, 'node_modules', scope), P)
++  for (const item of snapshot.entries) symlinkSync(item.realpath, join(F, 'node_modules', item.entry), 'dir')
++  writePrivateOnce(contract.vite_configuration.generated_wrapper.path, wrapper)
++  const backend = contract.backend_preparation.nonsecret_controls
++  writePrivateOnce(backend.policy, controls.policyBytes)
++  writePrivateOnce(backend.binding, controls.binding)
++  const sourceRefs = contract.implementation_files.map(path => ({ path, sha256: sha(readFileSync(path)) }))
++  const binding = {
++    schema_version: 's052_frontend_identity_runtime_binding_v1',
++    binding_input_policy: { path: contract.standard_runner.command.env_exact.S052_FRONTEND_IDENTITY_BINDING_PATH },
++    design_ref: { path: designPath, sha256: designSha },
++    manifest_ref: { path: manifestPath, sha256: manifestSha },
++    source_refs: sourceRefs,
++    copied_sources: copied,
++    wrapper: { path: contract.vite_configuration.generated_wrapper.path, sha256: sha(Buffer.from(wrapper)) },
++    backend_binding: { path: backend.binding, sha256: sha(readFileSync(backend.binding)) },
++    dependency_topology_sha256: manifest.dependency_package_topology_canonical_sha256,
++    preparation_scope: 'private frontend and non-secret controls only; backend not prepared; no service/auth run',
++    java_exit_gate: 'not_integrated; raw Java result Unknown'
++  }
++  const bindingPath = binding.binding_input_policy.path
++  writePrivateOnce(bindingPath, binding)
++  writePrivateOnce(join(P, 'control/frontend-preparation.json'), { schema_version: 's052_frontend_preparation_v1', sourceCount: copied.length, packageLinkCount: snapshot.entries.length, scopeDirectoryCount: snapshot.scopes.length, backendCreated: false, runtimeResults: 'not_run', binding: { path: bindingPath, sha256: sha(readFileSync(bindingPath)) } })
++  verifyPrepared(binding, contract)
++  return { bindingPath, bindingSha256: sha(readFileSync(bindingPath)), backendBindingPath: backend.binding, backendBindingSha256: binding.backend_binding.sha256, sourceCount: copied.length, packageLinkCount: snapshot.entries.length }
++}
++
++export function verifyPrepared(binding, contract) {
++  const F = contract.paths.frontend_root
++  for (const path of [contract.paths.phase_root, F, join(F, 'node_modules'), ...contract.dependency_reuse.node_modules_link.private_real_hidden_cache_dirs, contract.paths.envDir, contract.paths.evidence, join(contract.paths.phase_root, 'auth-state')]) directory(path)
++  if (readdirSync(contract.paths.envDir).length) fail('EMPTY_ENV_DIR_REQUIRED')
++  for (const item of binding.copied_sources) {
++    const rel = relative(F, item.path)
++    if (rel.startsWith('..') || isAbsolute(rel)) fail('COPY_PATH_OUTSIDE_FRONTEND')
++    verifyRef(item)
++    regular(item.path, 0o600)
++  }
++  verifyRef(binding.wrapper)
++  const { manifest } = loadDesign()
++  for (const scope of manifest.dependency_private_scope_directories) directory(join(F, 'node_modules', scope))
++  for (const item of manifest.dependency_package_entries) {
++    const destination = join(F, 'node_modules', item.entry)
++    if (!lstatSync(destination).isSymbolicLink() || realpathSync(destination) !== item.realpath) fail('PACKAGE_LINK_DRIFT')
++  }
++}
++
++export function loadRuntime() {
++  const path = process.env.S052_FRONTEND_IDENTITY_BINDING_PATH
++  const digest = process.env.S052_FRONTEND_IDENTITY_BINDING_SHA256
++  if (!path || !isAbsolute(path) || !digest || !/^[a-f0-9]{64}$/.test(digest)) fail('EXPLICIT_BINDING_PATH_AND_SHA_REQUIRED')
++  const { contract, manifest } = loadDesign()
++  if (path !== contract.standard_runner.command.env_exact.S052_FRONTEND_IDENTITY_BINDING_PATH) fail('BINDING_PATH_MISMATCH')
++  const binding = hashedJson(path, digest)
++  regular(path, 0o600)
++  if (binding.schema_version !== 's052_frontend_identity_runtime_binding_v1' || binding.binding_input_policy?.path !== path || binding.design_ref?.path !== designPath || binding.design_ref?.sha256 !== designSha || binding.manifest_ref?.path !== refPath(contract.input_manifest_ref) || binding.manifest_ref?.sha256 !== manifestSha || binding.dependency_topology_sha256 !== manifest.dependency_package_topology_canonical_sha256) fail('BINDING_IDENTITY_INVALID')
++  if (binding.source_refs?.length !== 4 || canonical(binding.source_refs.map(item => item.path)) !== canonical(contract.implementation_files)) fail('MAINTAINED_SOURCE_SET_INVALID')
++  for (const item of binding.source_refs) verifyRef(item)
++  if (binding.copied_sources?.length !== manifest.frontend_source_files.length) fail('COPIED_SOURCE_SET_INVALID')
++  for (let i = 0; i < manifest.frontend_source_files.length; i++) {
++    const original = manifest.frontend_source_files[i]
++    const copy = binding.copied_sources[i]
++    const expected = original.path === contract.private_dev_delta.source ? contract.private_dev_delta.after_sha256 : original.sha256
++    if (copy.path !== join(contract.paths.frontend_root, original.private_relative_path) || copy.sha256 !== expected || copy.original_sha256 !== original.sha256) fail('COPIED_SOURCE_BINDING_INVALID')
++  }
++  if (binding.wrapper?.path !== contract.vite_configuration.generated_wrapper.path || binding.wrapper.sha256 !== sha(Buffer.from(wrapperSource(contract)))) fail('WRAPPER_BINDING_INVALID')
++  if (binding.backend_binding?.path !== contract.backend_preparation.nonsecret_controls.binding) fail('BACKEND_BINDING_PATH_INVALID')
++  verifyRef(binding.backend_binding)
++  return { contract, manifest, binding }
++}
++
++export function verifyRuntimeEnvironment(contract) {
++  if (realpathSync(process.cwd()) !== contract.paths.frontend_root) fail('PRIVATE_CWD_REQUIRED')
++  for (const [key, value] of Object.entries(contract.standard_runner.command.env_exact)) {
++    if (key === 'S052_FRONTEND_IDENTITY_BINDING_SHA256') continue
++    if (process.env[key] !== value) fail('RUNTIME_ENVIRONMENT_MISMATCH')
++  }
++  for (const key of ['NODE_OPTIONS', 'NODE_PATH', 'PW_TEST_REPORTER', 'PWTEST_WATCH', 'PW_TEST_CONNECT_WS_ENDPOINT', 'PW_TEST_REUSE_CONTEXT', 'SELENIUM_REMOTE_URL']) {
++    if (Object.hasOwn(process.env, key)) fail('RUNTIME_OVERRIDE_PRESENT')
++  }
++}
++
++if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
++  try {
++    if (process.argv.length !== 3) fail('EXPLICIT_ACTION_REQUIRED')
++    if (process.argv[2] === '--check-inputs') {
++      const { manifest, snapshot } = verifyInputs()
++      console.log(JSON.stringify({ sourceCount: manifest.frontend_source_files.length, directDependencies: manifest.direct_installed_dependencies.length, packageEntries: snapshot.entries.length, phaseCreated: false }))
++    } else if (process.argv[2] === '--prepare') console.log(JSON.stringify(prepareOwnedFrontend()))
++    else fail('EXPLICIT_ACTION_REQUIRED')
++  } catch {
++    console.error('S052_FI_PREPARATION_OR_INPUT_CHECK_REJECTED')
++    process.exitCode = 1
++  }
++}
+diff --git a/core/core-frontend/tests/quality/s052-tooling/frontend-identity/playwright.config.mjs b/core/core-frontend/tests/quality/s052-tooling/frontend-identity/playwright.config.mjs
+new file mode 100644
+--- /dev/null
++++ b/core/core-frontend/tests/quality/s052-tooling/frontend-identity/playwright.config.mjs
+@@ -0,0 +1,27 @@
++import { defineConfig } from '@playwright/test'
++import { dirname, join } from 'node:path'
++import { fileURLToPath } from 'node:url'
++import { loadRuntime, verifyPrepared, verifyRuntimeEnvironment } from './prepare-owned-frontend.mjs'
++
++process.umask(0o077)
++const { contract, binding } = loadRuntime()
++verifyRuntimeEnvironment(contract)
++verifyPrepared(binding, contract)
++
++// 当前只有标准Java webServer。Java薄见证另经独立交付/绑定/准入后再接，当前raw=Unknown。
++export default defineConfig({
++  testDir: dirname(fileURLToPath(import.meta.url)),
++  testMatch: 'identity.spec.mjs',
++  workers: 1,
++  retries: 0,
++  repeatEach: 1,
++  fullyParallel: false,
++  maxFailures: 1,
++  forbidOnly: true,
++  timeout: 120000,
++  globalTimeout: 480000,
++  reporter: [['list'], ['json', { outputFile: join(contract.paths.evidence, 'playwright-report.json') }]],
++  outputDir: join(contract.paths.evidence, 'test-results'),
++  use: { channel: 'chrome', headless: true, trace: 'off', screenshot: 'off', video: 'off' },
++  webServer: { ...contract.standard_runner.webServer }
++})
+diff --git a/core/core-frontend/tests/quality/s052-tooling/frontend-identity/identity.spec.mjs b/core/core-frontend/tests/quality/s052-tooling/frontend-identity/identity.spec.mjs
+new file mode 100644
+--- /dev/null
++++ b/core/core-frontend/tests/quality/s052-tooling/frontend-identity/identity.spec.mjs
+@@ -0,0 +1,341 @@
++import { test as base, expect } from '@playwright/test'
++import { randomBytes } from 'node:crypto'
++import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
++import { join } from 'node:path'
++import { loadRuntime, verifyInputs, verifyPrepared, verifyRuntimeEnvironment, writePrivateOnce } from './prepare-owned-frontend.mjs'
++
++const safeError = fingerprint => new Error(`S052_FI_${fingerprint}`)
++const requireTrue = (value, fingerprint) => { if (value !== true) throw safeError(fingerprint) }
++
++function privateRegular(path) {
++  const stat = lstatSync(path)
++  requireTrue(stat.isFile() && !stat.isSymbolicLink() && realpathSync(path) === path && (stat.mode & 0o777) === 0o600, 'PRIVATE_FILE_REQUIRED')
++}
++
++// 只在未来真实运行内读取当前任务凭据；值/派生摘要不进入结果或断言。
++function ownPassword(contract) {
++  const path = join(contract.paths.backend_root, 'credentials/substitule.json')
++  privateRegular(path)
++  const value = JSON.parse(readFileSync(path, 'utf8')).pwd
++  requireTrue(typeof value === 'string' && value.length > 0, 'OWN_CREDENTIAL_NOT_READY')
++  return value
++}
++
++function startupLogGate(contract) {
++  const path = join(contract.paths.backend_root, 'logs')
++  const names = readdirSync(path).filter(name => name === 'info.log' || name === 'error.log').sort()
++  requireTrue(names.includes('info.log') && names.includes('error.log'), 'BACKEND_LOGS_NOT_READY')
++  let genericErrors = 0
++  let initializationErrors = 0
++  for (const name of names) {
++    const file = join(path, name)
++    privateRegular(file)
++    const lines = readFileSync(file, 'utf8').split(/\r?\n/)
++    genericErrors += lines.filter(line => /\bERROR\b/.test(line)).length
++    initializationErrors += lines.filter(line => /Fail to init engine connection|DataSourceInitStartListener.*(?:ERROR|Exception)|JsonUtil.*(?:H2|file:)|H2.*file:.*(?:reject|denied|not allowed)/i.test(line)).length
++  }
++  // 在任何auth负例之前取完整当前启动窗口；负例会由真实DEException合法写ERROR。
++  requireTrue(genericErrors === 0 && initializationErrors === 0, 'BACKEND_INITIALIZATION_ERROR')
++  return { logsPresent: true, startupGenericErrorCount: genericErrors, initializationFingerprintCount: initializationErrors, window: 'complete current startup logs before authentication cases; not final EOF' }
++}
++
++async function backendReadiness(contract) {
++  const origin = `http://127.0.0.1:${contract.vite_configuration.ports.backend}`
++  const result = { modelDesktop: false, communityUserInfo: false, engineH2Record: false }
++  const get = async path => {
++    const response = await fetch(origin + path, { signal: AbortSignal.timeout(10000), redirect: 'error' })
++    requireTrue(response.status === 200, 'BACKEND_HTTP_NOT_READY')
++    const body = await response.json()
++    requireTrue(!Object.hasOwn(body ?? {}, 'code') || body.code === 0, 'BACKEND_BUSINESS_NOT_READY')
++    return body && typeof body === 'object' && Object.hasOwn(body, 'data') ? body.data : body
++  }
++  result.modelDesktop = await get('/de2api/model') === true
++  const user = await get('/de2api/user/info')
++  result.communityUserInfo = user?.id === '1' && user?.oid === '1'
++  await expect.poll(async () => {
++    try {
++      const engine = await get('/de2api/engine/getEngine')
++      result.engineH2Record = typeof engine?.id === 'string' && engine.id.length > 0 && engine.type === 'h2'
++      return result.engineH2Record
++    } catch { return false }
++  }, { timeout: 10000, message: 'S052_FI_BACKEND_ENGINE_NOT_READY' }).toBe(true)
++  requireTrue(result.modelDesktop && result.communityUserInfo, 'BACKEND_IDENTITY_NOT_READY')
++  return { ...result, startupLogs: startupLogGate(contract) }
++}
++
++function resolvedConfigObservation(server, contract) {
++  const actual = server.config
++  const planned = contract.vite_configuration.generated_wrapper.config
++  const allowed = [...planned.server.fs.allow].sort()
++  const actualAllowed = [...actual.server.fs.allow].sort()
++  // 原依赖根已包含Vite client，当前正常路径无需额外client条目。
++  requireTrue(actual.root === planned.root && actual.cacheDir === planned.cacheDir && actual.envDir === planned.envDir && actual.mode === 'dev', 'RESOLVED_ROOT_OR_MODE')
++  requireTrue(actual.server.fs.strict === true && JSON.stringify(actualAllowed) === JSON.stringify(allowed), 'RESOLVED_FS_ALLOW')
++  for (const pattern of ['.env', '.env.*', '*.{crt,pem}', '**/.git/**']) requireTrue(actual.server.fs.deny.includes(pattern), 'RESOLVED_FS_DENY')
++  requireTrue(actual.server.host === '127.0.0.1' && actual.server.port === 18348 && actual.server.strictPort === true, 'RESOLVED_SERVER_BINDING')
++  const backend = `http://127.0.0.1:${contract.vite_configuration.ports.backend}`
++  for (const prefix of ['/api', '/api/f']) requireTrue(actual.server.proxy?.[prefix]?.target === backend, 'RESOLVED_PROXY_TARGET')
++  return { root: actual.root, cacheDir: actual.cacheDir, envDir: actual.envDir, mode: actual.mode, fs: { strict: true, allow: actualAllowed, defaultDenyPreserved: true }, port: actual.server.port, bothProxyTargetsOwned: true }
++}
++
++const test = base.extend({
++  ownedVite: [async ({}, use) => {
++    let server
++    let contract
++    let primaryError = null
++    let cleanupError = null
++    const observed = { schema_version: 's052_owned_vite_fixture_observation_v1', created: false, listened: false, closeReturned: false, ownedHttpServerNotListening: null, setupOrUseFailed: false, cleanupFailed: false, JavaRawExit: 'Unknown', fullResourceCleanup: 'Unknown', preHandleFailureCleanup: 'Unknown' }
++    try {
++      const setup = loadRuntime()
++      contract = setup.contract
++      verifyRuntimeEnvironment(contract)
++      verifyInputs()
++      verifyPrepared(setup.binding, contract)
++      observed.backendReadiness = await backendReadiness(contract)
++      const { createServer } = await import('vite')
++      server = await createServer({ configFile: contract.vite_configuration.generated_wrapper.path, mode: 'dev', clearScreen: false })
++      observed.created = true
++      observed.resolvedConfig = resolvedConfigObservation(server, contract)
++      await server.listen()
++      requireTrue(server.httpServer?.listening === true, 'VITE_NOT_LISTENING')
++      observed.listened = true
++      await use({ contract })
++    } catch {
++      observed.setupOrUseFailed = true
++      primaryError = safeError('VITE_FIXTURE_SETUP_OR_USE_FAILED')
++    } finally {
++      if (server) {
++        try {
++          await server.close()
++          observed.closeReturned = true
++          observed.ownedHttpServerNotListening = server.httpServer?.listening === false
++          requireTrue(observed.ownedHttpServerNotListening, 'VITE_STILL_LISTENING')
++        } catch {
++          observed.cleanupFailed = true
++          cleanupError = safeError('VITE_FIXTURE_CLEANUP_FAILED')
++        }
++      }
++      if (contract) {
++        try { writePrivateOnce(join(contract.paths.evidence, 'vite-fixture-observations.json'), observed) }
++        catch {
++          observed.cleanupFailed = true
++          cleanupError = cleanupError ?? safeError('VITE_FIXTURE_EVIDENCE_WRITE_FAILED')
++        }
++      }
++    }
++    // 不让finally覆盖主错误；标准case本身的错误仍由Playwright保留。
++    const errors = [primaryError, cleanupError].filter(Boolean)
++    if (errors.length === 2) throw new AggregateError(errors, 'S052_FI_VITE_PRIMARY_AND_CLEANUP_FAILED')
++    if (errors.length) throw errors[0]
++  }, { scope: 'worker', timeout: 180000 }]
++})
++
++function mutationPath(path) {
++  return /\/(?:saveCanvas|updateCanvas)(?:\/|$)/i.test(path) ||
++    /\/datasource\/(?:save|update|uploadFile|uploadCsv)(?:\/|$)/i.test(path) ||
++    /\/dataset(?:Tree)?\/(?:create|save|update)(?:\/|$)/i.test(path) ||
++    /\/engine\/(?:save|validate)(?:\/|$)/i.test(path) ||
++    /\/(?:uploadCsv|csvUpload)(?:\/|$)/i.test(path)
++}
++
++async function guardedContext(browser, contract, aggregate, statePath) {
++  const context = await browser.newContext({ ...(statePath ? { storageState: statePath } : {}), serviceWorkers: 'block' })
++  const allowed = new Set(contract.network_and_secret_evidence.page_origins_allow)
++  const paths = new Map()
++  const observation = { requestCount: 0, loginPostCount: 0, loginResponseCount: 0, loginResponseHttpOkCount: 0, dekeyResponseHttpOkCount: 0, deniedBusinessMutationCount: 0, deniedExternalCount: 0, requestFailureCount: 0, teardownRequestFailureCount: 0, moduleHttpFailureCount: 0, pageErrorCount: 0, websocketCount: 0 }
++  const tracked = { context, observation, paths, closing: false }
++  aggregate.push(tracked)
++  const routeFailure = () => {
++    if (tracked.closing) observation.teardownRequestFailureCount++
++    else observation.requestFailureCount++
++  }
++  try {
++    await context.route('**/*', async route => {
++      try {
++        const request = route.request()
++        const url = new URL(request.url())
++        observation.requestCount++
++        if (!allowed.has(url.origin)) { observation.deniedExternalCount++; await route.abort(); return }
++        const key = `${request.method()} ${url.pathname}`
++        paths.set(key, (paths.get(key) ?? 0) + 1)
++        if (mutationPath(url.pathname)) { observation.deniedBusinessMutationCount++; await route.abort(); return }
++        if (url.pathname === '/api/login/localLogin' && request.method() === 'POST') observation.loginPostCount++
++        await route.continue()
++      } catch { routeFailure() }
++    })
++    await context.routeWebSocket('**/*', async route => {
++      try {
++        const url = new URL(route.url())
++        const origin = url.origin.replace(/^ws/, 'http')
++        if (!allowed.has(origin)) { observation.deniedExternalCount++; await route.close(); return }
++        observation.websocketCount++
++        route.connectToServer()
++      } catch { routeFailure() }
++    })
++    context.on('requestfailed', routeFailure)
++    context.on('response', response => {
++      const url = new URL(response.url())
++      if (url.pathname === '/api/login/localLogin' && response.request().method() === 'POST') {
++        observation.loginResponseCount++
++        if (response.status() === 200) observation.loginResponseHttpOkCount++
++      }
++      if (url.pathname === '/api/dekey' && response.status() === 200) observation.dekeyResponseHttpOkCount++
++      if (response.status() >= 400 && (url.pathname.startsWith('/src/') || url.pathname.startsWith('/config/') || url.pathname === '/index.html' || url.pathname === '/')) observation.moduleHttpFailureCount++
++    })
++    context.on('page', page => { page.on('pageerror', () => { observation.pageErrorCount++ }) })
++    return { context, observation }
++  } catch {
++    try { await closeContext(context, aggregate) }
++    catch {
++      throw new AggregateError([safeError('CONTEXT_GUARD_SETUP_FAILED'), safeError('CONTEXT_GUARD_CLEANUP_FAILED')], 'S052_FI_CONTEXT_GUARD_PRIMARY_AND_CLEANUP_FAILED')
++    }
++    throw safeError('CONTEXT_GUARD_SETUP_FAILED')
++  }
++}
++
++function assertNetwork(aggregate) {
++  for (const { observation } of aggregate) {
++    requireTrue(observation.deniedBusinessMutationCount === 0, 'UNEXPECTED_BUSINESS_MUTATION')
++    requireTrue(observation.deniedExternalCount === 0, 'EXTERNAL_ORIGIN_REQUESTED')
++    requireTrue(observation.requestFailureCount === 0 && observation.moduleHttpFailureCount === 0 && observation.pageErrorCount === 0, 'PAGE_OR_NETWORK_NOT_READY')
++  }
++}
++
++async function closeContext(context, network) {
++  const tracked = network.find(item => item.context === context)
++  if (tracked) tracked.closing = true
++  await context.close()
++}
++
++// 每个浏览器回调内部捕获原异常，只返回固定fingerprint/布尔，不把Axios或秘密值抛回Node。
++async function bootstrap(page, contract, expectedToken) {
++  await page.goto(contract.normal_identity_setup.bootstrap_url, { waitUntil: 'domcontentloaded' })
++  await expect.poll(async () => page.evaluate(async expected => {
++    try {
++      const { useUserStoreWithOut } = await import('/src/store/modules/user.ts')
++      const { useCache } = await import('/src/hooks/web/useCache.ts')
++      const store = useUserStoreWithOut()
++      const { wsCache } = useCache()
++      const token = wsCache.get('user.token')
++      return store.getUid === '1' && store.getOid === '1' && wsCache.get('user.uid') === store.getUid && wsCache.get('user.oid') === store.getOid &&
++        (expected ? typeof token === 'string' && token.length > 0 && store.getToken === token && store.getTime === wsCache.get('user.time') && Number.isFinite(store.getTime) && store.getTime > 0 && store.getExp === wsCache.get('user.exp') : !token && !store.getToken && !wsCache.get('user.time'))
++    } catch { return false }
++  }, expectedToken), { timeout: 30000, message: 'S052_FI_REAL_BOOTSTRAP_NOT_READY' }).toBe(true)
++}
++
++async function realLogin(page, password, negative) {
++  return page.evaluate(async ({ password, negative }) => {
++    const result = { modulesLoaded: false, dekeyReady: false, encryptionReady: false, actualLoginResolved: false, tokenReturned: false, applicationRejected: false, wrongPasswordMessageMatched: false, cacheTokenAbsent: false, cacheWrittenByRealModule: false, fingerprint: 'SETUP_NOT_READY' }
++    try {
++      const { ensureDekey, rsaEncryp } = await import('/src/utils/encryption.ts')
++      const { loginApi } = await import('/src/api/login.ts')
++      const { useCache } = await import('/src/hooks/web/useCache.ts')
++      const { wsCache } = useCache()
++      result.modulesLoaded = true
++      await ensureDekey()
++      result.dekeyReady = true
++      const name = rsaEncryp('admin')
++      const pwd = rsaEncryp(password)
++      if (typeof name !== 'string' || !name || typeof pwd !== 'string' || !pwd) return { ...result, fingerprint: 'ENCRYPTION_NOT_READY' }
++      result.encryptionReady = true
++      try {
++        const response = await loginApi({ name, pwd })
++        result.actualLoginResolved = true
++        const data = response?.data
++        result.tokenReturned = typeof data?.token === 'string' && data.token.length > 0
++        if (!negative && response?.code === 0 && result.tokenReturned && typeof data.exp === 'number' && Number.isFinite(data.exp) && data.exp >= 0) {
++          wsCache.set('user.token', data.token)
++          wsCache.set('user.exp', data.exp)
++          wsCache.set('user.time', Date.now())
++          result.cacheWrittenByRealModule = wsCache.get('user.token') === data.token && wsCache.get('user.exp') === data.exp && Number.isFinite(wsCache.get('user.time'))
++          result.fingerprint = 'REAL_LOGIN_TOKEN_AND_CACHE'
++        } else result.fingerprint = 'LOGIN_RESPONSE_NOT_ACCEPTED'
++      } catch (error) {
++        // 当前community错误口令分支的3个公开译文；其它异常一律不算负控成功。
++        const message = typeof error === 'string' ? error : error?.response?.data?.msg
++        result.wrongPasswordMessageMatched = ['用户名或密码错误', '用戶名或密碼錯誤', 'Username or password is incorrect'].includes(message)
++        result.applicationRejected = negative && result.dekeyReady && result.encryptionReady && result.wrongPasswordMessageMatched
++        result.fingerprint = result.applicationRejected ? 'EXACT_APPLICATION_WRONG_PASSWORD_REJECTION' : 'LOGIN_OR_TRANSPORT_FAILURE'
++      }
++      result.cacheTokenAbsent = !wsCache.get('user.token')
++      return result
++    } catch { return { ...result, fingerprint: 'MODULE_OR_DEKEY_FAILURE' } }
++  }, { password, negative })
++}
++
++async function runIdentityCase(caseId, browser, contract) {
++  const contexts = []
++  const network = []
++  let primaryError = null
++  const cleanupErrors = []
++  let stage = 'new_context'
++  const result = { schema_version: 's052_frontend_identity_case_observation_v1', caseId, sourceScope: 'identity API setup only; no CSV/chart/business save implemented', actualResult: 'not_ready', primaryFailureStage: null, cleanupFailureCount: 0, JavaRawExit: 'Unknown', identityIsRealPermissionsProof: false }
++  try {
++    const first = await guardedContext(browser, contract, network)
++    contexts.push(first.context)
++    const page = await first.context.newPage()
++    stage = 'empty_real_bootstrap'
++    await bootstrap(page, contract, false)
++    result.emptyTokenBootstrapObserved = true
++    let password = ownPassword(contract)
++    if (caseId === 'FI02') {
++      let wrong = `S052-wrong-${randomBytes(32).toString('hex')}`
++      requireTrue(wrong !== password, 'WRONG_PASSWORD_MUST_DIFFER')
++      password = wrong
++      wrong = null
++    }
++    stage = 'real_module_login'
++    try { result.login = await realLogin(page, password, caseId === 'FI02') }
++    finally { password = null }
++    requireTrue(result.login.modulesLoaded && result.login.dekeyReady && result.login.encryptionReady, 'REAL_AUTH_MODULES_NOT_READY')
++    requireTrue(first.observation.loginPostCount === 1 && first.observation.loginResponseCount === 1 && first.observation.loginResponseHttpOkCount === 1 && first.observation.dekeyResponseHttpOkCount >= 1, 'AUTH_APPLICATION_RESPONSE_NOT_OBSERVED')
++    if (caseId === 'FI01') {
++      requireTrue(result.login.actualLoginResolved && result.login.tokenReturned && result.login.cacheWrittenByRealModule, 'NORMAL_LOGIN_NOT_ACCEPTED')
++      stage = 'private_storage_state'
++      requireTrue(!existsSync(contract.paths.secret_auth_state), 'STORAGE_STATE_MUST_BE_NEW')
++      await first.context.storageState({ path: contract.paths.secret_auth_state })
++      privateRegular(contract.paths.secret_auth_state)
++      result.storageStateMode0600 = true
++      await closeContext(first.context, network)
++      contexts.splice(contexts.indexOf(first.context), 1)
++      stage = 'new_context_real_bootstrap'
++      const second = await guardedContext(browser, contract, network, contract.paths.secret_auth_state)
++      contexts.push(second.context)
++      const restored = await second.context.newPage()
++      await bootstrap(restored, contract, true)
++      result.freshContextRealUidOidAndCacheStoreConsistent = true
++      result.expZeroAllowed = true
++    } else {
++      requireTrue(result.login.applicationRejected && result.login.wrongPasswordMessageMatched && !result.login.tokenReturned && result.login.cacheTokenAbsent, 'WRONG_PASSWORD_NOT_APPLICATION_REJECTION')
++    }
++    stage = 'network_boundary'
++    assertNetwork(network)
++    result.actualResult = 'observed_pass_bounded_case_candidate'
++  } catch {
++    result.primaryFailureStage = stage
++    primaryError = safeError(`${caseId}_FAILED_AT_${stage.toUpperCase()}`)
++  } finally {
++    for (const context of contexts.reverse()) {
++      try { await closeContext(context, network) } catch { cleanupErrors.push(safeError(`${caseId}_CONTEXT_CLOSE_FAILED`)) }
++    }
++    try { assertNetwork(network) } catch { cleanupErrors.push(safeError(`${caseId}_FINAL_NETWORK_BOUNDARY_FAILED`)) }
++    result.cleanupFailureCount = cleanupErrors.length
++    if (cleanupErrors.length) result.actualResult = 'not_ready'
++    try {
++      result.network = network.map(({ observation, paths }) => ({ ...observation, methodPathsWithoutQuery: [...paths].map(([methodPath, count]) => ({ methodPath, count })) }))
++      // 两个case自己的实际计数，非硬编码“无业务写”声明。
++      writePrivateOnce(join(contract.paths.evidence, `${caseId.toLowerCase()}-identity-observations.json`), result)
++    } catch { cleanupErrors.push(safeError(`${caseId}_EVIDENCE_WRITE_FAILED`)) }
++  }
++  const errors = [primaryError, ...cleanupErrors].filter(Boolean)
++  if (errors.length > 1) throw new AggregateError(errors, `S052_FI_${caseId}_PRIMARY_AND_CLEANUP_FAILURES`)
++  if (errors.length) throw errors[0]
++}
++
++test('FI01 正常真实登录与新context消费任务私有state', async ({ ownedVite, browser }) => {
++  await runIdentityCase('FI01', browser, ownedVite.contract)
++})
++
++test('FI02 一次错误任务口令由真实应用明确拒绝', async ({ ownedVite, browser }) => {
++  await runIdentityCase('FI02', browser, ownedVite.contract)
++})
+diff --git a/core/core-frontend/tests/quality/s052-tooling/frontend-identity/README.md b/core/core-frontend/tests/quality/s052-tooling/frontend-identity/README.md
+new file mode 100644
+--- /dev/null
++++ b/core/core-frontend/tests/quality/s052-tooling/frontend-identity/README.md
+@@ -0,0 +1,44 @@
++# 当前源码私有前端与真实身份 setup
++
++本目录是 S052 的四源码候选。当前只完成静态自核；私有树准备、链接、Java/Vite/Chrome、FI01/FI02、storageState 消费与实际清理都 **not_run**。原 24CR/11QAC/7Sessions、20/24、三个业务 oracle 和所有延期保持；本片不创建 CSV、数据集、图表或画布，不关闭 CR22/S052/Goal。
++
++固定输入是 `runtime-frontend-identity-plan-r001/resolved-r003` 四件与原 Reviewer 第2轮独立报告。代码中的路径/SHA 是已审输入绑定，不是任意命令、来源或用户配置接口。实际执行前由 root 冻结当前四源、每一步输入/输出、端口与对应 execution request/admission。本轮 source-only 准入不允许以下准备或运行。
++
++## 显式入口与未来顺序
++
++`prepare-owned-frontend.mjs` 普通 import 无动作；`--check-inputs` 只读核2411源、137直接metadata、1127包入口/46scope、关键工具与已审来源，不创建 phase。`--prepare` 是有副作用的独立入口，未来必须先验相应准入；它拒绝已有 phase，不自动重试或清旧目录。
++
++未来一次准备只会：
++
++1. 按冻结普通文件白名单复制当前前端到任务 frontend，保留 dev 原件和精确2target＋1port差异/派生摘要；不复制真实env、用户rc、旧日志或根generated d.ts。
++2. 创建真实私有 node_modules/scope 目录，逐1127包链接既有依赖；不链接整个根/scope或共享隐藏cache/.bin，不复制全依赖、不安装。私有 .vite-temp/.cache 为真实目录。
++3. 生成 `.mts` 薄 wrapper，复用 common/dev/pages、默认bundle及成熟插件；精确替换唯一 stylelint 的 cacheLocation/fix:false，保留 AutoImport 默认cache=false。d.ts、optimizer/lint缓存定向私有。
++4. 生成非秘密 backend policy/binding 和 frontend binding；仅 reroot 当前路径字段，不改历史证据引用。**不创建 backend 根、配置、数据库或凭据**。输出仅这些非秘密 binding 的路径/SHA。
++
++随后 root 应另行按 backend binding 的实际路径/SHA 调用现有 `private-runtime/prepare-owned-config.mjs`，仍须匹配准入。该维护模块负责新空 backend 的随机凭据与双配置，不能复制旧 cold run 或重启旧实例。
++
++前端 binding 路径固定为新 phase/control/frontend-identity-binding.json；运行必须显式提供 `S052_FRONTEND_IDENTITY_BINDING_PATH` 和实际 SHA。缺失、路径错、摘要/源/派生/依赖拓扑漂移都拒绝，无旧合同 fallback。准备产生的 binding 没有自身摘要，实际 SHA 由后续 execution request 绑定。
++
++标准 Playwright CLI 必须从私有 frontend cwd 运行，使用合同的固定 Node/CLI、精确非继承公开环境和私有 HOME/TMPDIR；禁止全局 chdir、reporter/UI/watch/remote覆盖。配置只保留一个 Java 标准 webServer。两案通过同一个标准 worker fixture 动态 import 公开 Vite `createServer/listen/close`，不另造loader/manager/信号转发。
++
++## 实际观察与秘密边界
++
++fixture 先重新观察新后端 model/userinfo/engine，并扫描当前完整启动日志窗口，再起 Vite。listen 只是TCP就绪，还需真实模块/bootstrap/auth断言。resolved config 仅记录必要root/cache/envDir/fs/ports布尔，不转储环境或请求。
++
++FI01 在正常 `/#/401` 技术页面执行真实bootstrap；通过实际 encryption/login/useCache 模块做 API setup，使用新任务凭据在浏览器内存中加密/登录，仅写正常 token/exp/time cache。标准 storageState 存任务0600私有文件，关闭首context；新context正常bootstrap后只读核真实uid/oid和cache/Store token/time/exp一致，exp=0合法。不写Pinia伪身份、不手造JWT/AES/RSA/cache格式。
++
++FI02 用独立fresh context和一次与当前任务pwd不同的随机错误口令。既要观察一次真实localLogin POST/HTTP响应，也要匹配当前community后端错误口令分支的公开译文；模块缺失、解密、网络、timeout或其它服务错误均not_ready，不能靠无token或catch直接过关。正常desktop无token也可能取得uid1，不能把可达性当认证。
++
++浏览器route只允许两个自有origin；业务saveCanvas/updateCanvas、datasource save/upload、dataset create及engine save/validate等意外请求abort并失败，普通POST读查询不一律视为业务写。WebSocket使用标准routeWebSocket，对自有连接connectToServer，外部连接关闭/失败；没有mock成功响应。报告只记去query的method/path和实际计数/布尔，绝不记auth body/header/query、密码/token/dekey/state或其派生摘要。trace/HAR/截图/视频关闭；所有原错误在边界转换为固定fingerprint，不输出raw Axios对象。
++
++源码范围声明与实际计数字段分开。启动日志ERROR Gate是在任何auth负例前的完整当前窗口；真实错误口令的DEException本来会记ERROR，不能用“全程ERROR0”否定合法负例。最终完整stdout/log EOF和所有初始化指纹仍须由运行collector/独立Validation核，当前fixture不冒充最终EOF验收。
++
++主错误和cleanup错误分别保留，双错使用AggregateError固定fingerprint。Vite.close内部allSettled可能吸收子关闭错误；close返回和公开自有httpServer.listening=false只支持有限观察，不证明全部资源/子孙/进程组/全IO。createServer未返回handle就失败时无handle可close；标准worker终止仅是有限保底，Unknown保留。1 worker、0 retry、repeat1、maxFailures1，不在失败后用另一个worker复用同一根续跑。
++
++## Java 薄见证的最小接线点
++
++当前源码直接使用已审的单Java `webServer.command`，**Java raw exit/code/signal 为Unknown**。没有占位import、mock reporter或假Gate通过。另一lane的真实observer/reporter/config尚须完成其独立源码/运行交付。
++
++后续若接线，root应绑定那份实际接口/源SHA、同run collector与每case合同/准入，仅在本配置的唯一 `webServer.command` 和 reporter顺序处接入已审Java observer/Gate；保持API/环境Gate、Vite worker、FI01/FI02和秘密边界。不能按未来文件名猜import或把single owner当终态已验，不能开放任意helper/argv来绕开固定输入。该集成必须另有实际完整diff和独立验证，本source候选不代签。
++
++所有失败、新旧raw/DB/log保留；不删除auth state或原cold证据来美化输出。新任务state/配置/DB保持私有并排除源码包/公开报告。当前不证明真实权限、每请求JWT验签、DEV图表会话、OS/Chrome全部网络/IO或产品完成。

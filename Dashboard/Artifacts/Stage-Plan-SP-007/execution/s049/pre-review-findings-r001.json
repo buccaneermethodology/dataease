@@ -1,0 +1,453 @@
+{
+  "schema_version": "de_quality_s049_pre_review_v1",
+  "session_id": "DE-EXEC-S049",
+  "reviewer": "/root/s049_pre_review",
+  "role": "semantic",
+  "mode": "full_baseline",
+  "review_round": 1,
+  "max_rounds": 3,
+  "remaining_rounds": 2,
+  "artifact_identity": "DE-EXEC-S049/design-r001",
+  "interruption_resumed_same_round": true,
+  "reviewed_at_utc": "2026-11-16T01:58:40.848006+00:00",
+  "bound_artifacts": [
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/design-r001.md",
+      "sha256": "c5b09e2c47b8a8a7c7b224df9da1285c222e6bac90b9b6ee29d95c1cb7ce8715"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/cases-r001.json",
+      "sha256": "36d21a81af34c527ae8ed670d0dba81ea2564909a7036da881db1348a2774f6f"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/source-trace-r001.json",
+      "sha256": "5c0f4de2c32b9003e1e47bb188a43030a0b46813a9f19e05f57d11e25c64a3df"
+    }
+  ],
+  "card": {
+    "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/pre-review-package-r001/card.json",
+    "sha256": "cf011ce90aa3e2f915913529f64d430140b1644e412de04f3e418b0e670723b8",
+    "validation": "pass"
+  },
+  "design_freeze_validity": {
+    "verdict": "NEEDS_REPAIR",
+    "reason": "四项阻断涉及原声明范围的oracle/完成判定/重试生命周期/资源family遗漏。"
+  },
+  "implementation_entry_readiness": {
+    "verdict": "NOT_READY",
+    "scope": "当前完整生产Builder包",
+    "admission_granted": false,
+    "reason": "设计冻结前修复四项。正式harness未落地本身符合测试先行时序。"
+  },
+  "findings": [
+    {
+      "id": "S049-PR1-F01",
+      "priority": "P2",
+      "blocking": true,
+      "classification": "oracle_and_state_ownership_gap",
+      "title": "恢复异常和外部状态变化仍缺有界可执行oracle",
+      "original_cr_ids": [
+        "CR-05"
+      ],
+      "original_qac_ids": [
+        "QAC-04",
+        "QAC-08"
+      ],
+      "sources": [
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/design-r001.md",
+          "line": 69
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/design-r001.md",
+          "line": 77
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/design-r001.md",
+          "line": 81
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/design-r001.md",
+          "line": 85
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/cases-r001.json",
+          "json_pointer": "/cases/39"
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/cases-r001.json",
+          "json_pointer": "/cases/87"
+        },
+        {
+          "path": "core/core-frontend/src/custom-component/filter-copy/query-single-select-session.ts",
+          "line": 675
+        },
+        {
+          "path": "core/core-frontend/src/custom-component/filter-copy/query-single-select-session.ts",
+          "line": 770
+        },
+        {
+          "path": "core/core-frontend/src/custom-component/filter-copy/query-single-select-session.ts",
+          "line": 804
+        },
+        {
+          "path": "core/core-frontend/src/views/chart/components/views/index.vue",
+          "line": 542
+        }
+      ],
+      "observed": "U01 expected和fingerprint为null。foreign-edit四变体没有具体写点/补偿范围，统一dirty=true。checkpoint已列绑定字段不足以独自辨别所有save sent/settle/scope变化。",
+      "impact": "实现可能恢复旧dirty或吞掉外部同步变化，或借恢复异常政策未定延误本来可自主冻结的内部行为。",
+      "minimum_fix": [
+        "拆开正常恢复、恢复自身故障、外部编辑/身份变化、save事实变化四类条件并冻结expected/fingerprint。",
+        "明确owner私有guard与journal补偿所有权，不恢复pending/unknown/saveSeq/ACK，dirty依据当前有效owner。",
+        "采用有界尝试、继续其他项、保留主错误/恢复错误和既有失败反馈。新增重载/人工恢复产品流程不作前置。"
+      ],
+      "residual_family": [
+        "W01-W22",
+        "wrapper两个sync watcher",
+        "UI targetGeneration",
+        "snapshot/owner save entrypoints"
+      ],
+      "human_decision_required": false,
+      "implementation_entry_effect": "block_full_production_entry"
+    },
+    {
+      "id": "S049-PR1-F02",
+      "priority": "P2",
+      "blocking": true,
+      "classification": "adapter_completion_oracle_gap",
+      "title": "顶层重试正常返回不能统一证明资源释放完成",
+      "original_cr_ids": [
+        "CR-07"
+      ],
+      "original_qac_ids": [
+        "QAC-04",
+        "QAC-08"
+      ],
+      "sources": [
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/design-r001.md",
+          "line": 89
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/design-r001.md",
+          "line": 106
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/cases-r001.json",
+          "json_pointer": "/cases/88"
+        },
+        {
+          "path": "core/core-frontend/node_modules/@antv/s2/esm/sheet-type/spread-sheet.js",
+          "line": 431
+        },
+        {
+          "path": "core/core-frontend/node_modules/tinymce/tinymce.js",
+          "line": 19208
+        },
+        {
+          "path": "core/core-frontend/node_modules/@antv/l7plot/dist/esm/core/map/index.js",
+          "line": 545
+        },
+        {
+          "path": "core/core-frontend/node_modules/@antv/l7-core/es/services/scene/SceneService.js",
+          "line": 279
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/pre-review-output/adapter-result-r001.json"
+        }
+      ],
+      "observed": "S2 destroy和TinyMCE remove均在部分内部清理前设置终态标志。真实原方法受控探针显示第一次中断后第二次调用正常返回但剩余清理为0。U02仍无oracle。",
+      "impact": "generic cleanup状态机可能将未释放/未知的项标released并释放最后的重试引用。",
+      "minimum_fix": [
+        "按有限adapter冻结可重试性、完成证据和partial/unknown处置。",
+        "无法确认完成时保留failed或未确认完成及错误，继续其他资源，不将单个destroyed/removed标志当完成证据。",
+        "填U02 expected/fingerprint，不要求修改vendor或保证任意第三方内部错误最终恢复。"
+      ],
+      "residual_family": [
+        "S2",
+        "TinyMCE",
+        "G2 handle/scope",
+        "L7/L7Plot/scene/dotLayer",
+        "first-party复合cleanup"
+      ],
+      "human_decision_required": false,
+      "implementation_entry_effect": "block_resource_contract"
+    },
+    {
+      "id": "S049-PR1-F03",
+      "priority": "P2",
+      "blocking": true,
+      "classification": "historical_authority_and_lifecycle_gap",
+      "title": "旧c2 no-retry被升为硬约束且显式retry缺真实终结生命周期",
+      "original_cr_ids": [
+        "CR-07",
+        "CR-13"
+      ],
+      "original_qac_ids": [
+        "QAC-04",
+        "QAC-06"
+      ],
+      "sources": [
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/design-r001.md",
+          "line": 19
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/design-r001.md",
+          "line": 91
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/design-r001.md",
+          "line": 93
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/design-r001.md",
+          "line": 149
+        },
+        {
+          "path": "core/core-frontend/tests/c2-refresh-disposal/README.md",
+          "line": 3
+        },
+        {
+          "path": "core/core-frontend/tests/c2-refresh-disposal/check.mjs",
+          "line": 190
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/completion-contract.json",
+          "json_pointer": "/findings/6"
+        }
+      ],
+      "observed": "旧c2冻结计数来自有界历史修复且整包BLOCKED，throw seam不delegate SDK body。当前设计据其要求初次失败后重复dispose不重试，另加retry API。卸载后仅称已有持有者保留引用，未指定生产持有者和释放时机。",
+      "impact": "为了历史expectation新增API仍可能没有生产调用者，组件卸载后failed列表不可达或长期保留，原失败重试义务缺实际闭环。",
+      "minimum_fix": [
+        "按当前CR07冻结安全重复清理与失败重试生命周期，给实际owner/调用点/卸载后有界终结。",
+        "显式retry API仅在有收益和调用点时保留，允许后续真实dispose入口安全重试failed项。",
+        "保留历史原件并对旧c2逐case说明现行oracle演进，保留正常释放/成功恰一次/代次隔离/引用先清空等有效保护。"
+      ],
+      "residual_family": [
+        "adopted old nodes",
+        "prepare failure/cancel/timeout",
+        "target/type switch",
+        "parent/child unmount",
+        "late-ready",
+        "G2 remove/replace failure"
+      ],
+      "human_decision_required": false,
+      "implementation_entry_effect": "block_current_cleanup_design"
+    },
+    {
+      "id": "S049-PR1-F04",
+      "priority": "P2",
+      "blocking": true,
+      "classification": "declared_resource_family_incomplete",
+      "title": "map label真实根因与G2内部资源未进入完整映射和候选写域",
+      "original_cr_ids": [
+        "CR-07"
+      ],
+      "original_qac_ids": [
+        "QAC-04",
+        "QAC-08"
+      ],
+      "sources": [
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/design-r001.md",
+          "line": 100
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/cases-r001.json",
+          "json_pointer": "/resource_family"
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/source-trace-r001.json",
+          "json_pointer": "/builder_candidate_write_scope"
+        },
+        {
+          "path": "core/core-frontend/src/views/chart/components/js/panel/charts/map/label-layout.ts",
+          "line": 273
+        },
+        {
+          "path": "core/core-frontend/src/views/chart/components/views/components/ChartComponentG2Plot.vue",
+          "line": 888
+        },
+        {
+          "path": "core/core-frontend/src/views/chart/components/views/components/ChartComponentG2Plot.vue",
+          "line": 737
+        },
+        {
+          "path": "core/core-frontend/src/views/chart/components/views/components/ChartComponentG2Plot.vue",
+          "line": 1618
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/pre-review-output/map-label-result-r001.json"
+        }
+      ],
+      "observed": "attachMapLabels.cleanup先destroyed=true再连续scene.off/cancelFrame/disconnect/map.off/map.off/svg.remove，受控原函数已证首项异常跳后项且第二次不重试。label-layout未在57refs/33写域。g2-owned实际resize cleanup未入六slot，legacy三个legend adapter被合并一个slot。",
+      "impact": "只修外层bridge会仍然跳过label内部资源并在重试时误判成功，282声明variants无法证明该family完整。",
+      "minimum_fix": [
+        "加入label清理链与必要窄写域，修本次声明family内的内部按项清理。",
+        "补G2 owned resize、legacy assist/tiled/pagination及mapTimer和S2 resolveRenderChart的明确资源/结算映射。",
+        "逐slot给创建/退役owner、source/fixture/入口、故障点、case/variant与观察，补缺失variants后重算计数并保留既有ID/失败。"
+      ],
+      "residual_family": [
+        "map/bubble-map/point-fallback attachMapLabels",
+        "flow/heat/symbolic scene registrations",
+        "G2 owned/legacy",
+        "S2/richtext/picture/wrapper/FilterPasteRenderer"
+      ],
+      "human_decision_required": false,
+      "implementation_entry_effect": "block_full_family_freeze_and_current_write_scope"
+    },
+    {
+      "id": "S049-PR1-N01",
+      "priority": "P3",
+      "blocking": false,
+      "classification": "bounded_design_simplification",
+      "title": "journal/checkpoint及条件写域保留最小实现依据",
+      "sources": [
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/design-r001.md",
+          "line": 49
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/design-r001.md",
+          "line": 77
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/design-r001.md",
+          "line": 153
+        }
+      ],
+      "observed": "22写点和私有编辑代次真实，局部journal有收益。七个新内部checkpoint/snapshot API及条件写域需要按实际实现保持窄范围。",
+      "minimum_fix": [
+        "可评估预分配和提交尾部标记减少回退需求，保留方案则记录guard与最小消费者。",
+        "UI hook/user/三语言只在实际需要时修改。"
+      ],
+      "human_decision_required": false
+    },
+    {
+      "id": "S049-PR1-N02",
+      "priority": "P3",
+      "blocking": false,
+      "classification": "execution_trace_accounting",
+      "title": "声明variant数需要与正式实际轨迹一一对应",
+      "sources": [
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/cases-r001.json",
+          "json_pointer": "/trace_count"
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/cases-r001.json",
+          "json_pointer": "/cases/38"
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/cases-r001.json",
+          "json_pointer": "/cases/73"
+        }
+      ],
+      "observed": "282含两条null-oracle。若干when描述多个不同路径但variants未展开。正式harness尚不存在，当前not_run如实。",
+      "minimum_fix": [
+        "registry为每条实际轨迹绑定唯一ID、fixture、argv与观察，明确一个variant内多子轨迹计数。",
+        "允许Builder测试阶段先落harness并在未修生产基线取得可信RED，不要求设计期全量GREEN。"
+      ],
+      "human_decision_required": false
+    }
+  ],
+  "blocking_finding_ids": [
+    "S049-PR1-F01",
+    "S049-PR1-F02",
+    "S049-PR1-F03",
+    "S049-PR1-F04"
+  ],
+  "nonblocking_finding_ids": [
+    "S049-PR1-N01",
+    "S049-PR1-N02"
+  ],
+  "new_human_decisions_required": [],
+  "original_denominator": {
+    "cr": 24,
+    "qac": 11,
+    "sessions": 7
+  },
+  "prior_closed_state": {
+    "cr_count": 10,
+    "qac_closed": [
+      "QAC-02"
+    ],
+    "changed_by_this_review": false
+  },
+  "coverage": {
+    "case_count": 89,
+    "variant_count": 282,
+    "source_refs_hash_verified": 57,
+    "candidate_write_paths_verified": 33,
+    "resource_family_declared": 9,
+    "subscription_family_declared": 4,
+    "all_cases_semantically_reviewed": true,
+    "formal_cases_executed": 0,
+    "original_probes_rerun": 5,
+    "additional_probes": 3,
+    "inventory_ref": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/pre-review-output/structural-audit-r001.json"
+  },
+  "evidence": [
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/pre-review-output/baseline-probe-r001.mjs",
+      "sha256": "7516eb2053212710c9ff58178775214632052311225a62203648725ef1c92a56"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/pre-review-output/baseline-result-r001.json",
+      "sha256": "3948c0eee55d937c5e6ae8ccc5362fa4835983d81eab873e6a4b2e42063a9ecf"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/pre-review-output/adapter-probe-r001.mjs",
+      "sha256": "fbf8fbbb3acdf9ca8c49babe4e4c471f065a2a0ca24ef17e0cf111de4493d8bb"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/pre-review-output/adapter-result-r001.json",
+      "sha256": "30fd80b6fe9f1b0cb628e8c0a3c87ca2de03820e1fa855b8a8b50e408dd09117"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/pre-review-output/map-label-probe-r001.mjs",
+      "sha256": "81feaf612346dc8dc40077fd65fe0c44dbdd5be1595198252ebab3503ea4b85d"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/pre-review-output/map-label-result-r001.json",
+      "sha256": "2f32c576e73d2f838c3031f70dedfda57f6cdee00a3bfdc14d99d1339c20cace"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/pre-review-output/structural-audit-r001.json",
+      "sha256": "eb285c8934cbd675f8a2bbd67c2e7e9168259c5294868bbfe31da8be01cce022"
+    }
+  ],
+  "not_checked": [
+    {
+      "scope": "正式89case",
+      "reason": "正式入口尚不存在。本轮冻结设计，后续测试阶段先落harness再可信RED。"
+    },
+    {
+      "scope": "原53入口/S048184轨迹/40owner/7shape/9演进/c2 50全量执行",
+      "reason": "本轮未改生产/原测试，按设计列为准入后回归。本轮审查其合同、runner和证据绑定。"
+    },
+    {
+      "scope": "真实SDK/浏览器/GPU/完整保存重开/权限/数据库/DEV49",
+      "reason": "本轮仅受控方法/原函数/模块探针，无对应真实环境执行授权或入口。"
+    },
+    {
+      "scope": "全部vendor API幂等语义",
+      "reason": "仅对已声明有限adapter查当前源码和特定反例，不扩大为全库审计。"
+    }
+  ],
+  "repair_prediction": "F01-F04消除后可进入第2轮Delta Review并评估有界实现准入。无新用户审批前置，无任意第三方异常最终释放保证。",
+  "write_scope_observed": [
+    "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/pre-review-r001.md",
+    "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/pre-review-findings-r001.json",
+    "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s049/pre-review-output/"
+  ],
+  "claim_ceiling": "独立设计预审与隔离基线核实。未签发准入，未修复或关闭CR/QAC，未完成Goal。",
+  "memory_usage": {
+    "path": "MEMORY.md",
+    "lines": "233-236",
+    "use": "导航既有SP007范围和静态证据边界，当前authority与事实均现场重核",
+    "rollout_id": "01a1b02f-dfe1-7b72-b738-2ca0b44692df"
+  }
+}

@@ -1,5 +1,11 @@
 <script lang="ts" setup>
 import {
+  createFilterPasteCleanupScope,
+  mergeFilterPasteCleanupReports,
+  type CleanupReport,
+  type CleanupScope
+} from '@/custom-component/filter-copy/mvp-filter-paste-cleanup'
+import {
   computed,
   CSSProperties,
   inject,
@@ -379,6 +385,9 @@ const debounceRender = debounce(async () => {
         afterLayout = resolve
         cancelS2Wait = () => reject(new Error('paste_cancelled'))
       })
+      const layoutCleanup = createFilterPasteCleanupScope()
+      layoutCleanups.push(layoutCleanup)
+      layoutCleanup.add('s2:layout-off', () => sheet.off(S2Event.LAYOUT_AFTER_RENDER, afterLayout))
       sheet.on(S2Event.LAYOUT_AFTER_RENDER, afterLayout)
       try {
         const rendering = sheet.render()
@@ -396,7 +405,7 @@ const debounceRender = debounce(async () => {
         strict.resolve()
       } finally {
         cancelS2Wait = undefined
-        sheet.off(S2Event.LAYOUT_AFTER_RENDER, afterLayout)
+        layoutCleanup.dispose()
       }
     } else {
       myChart?.render()
@@ -824,6 +833,49 @@ const resizeAction = resizeColumn => {
   }
   emitter.emit('set-table-column-width', tableWidth)
 }
+const layoutCleanups: CleanupScope[] = []
+let preparedS2Cleanup: (() => CleanupReport) | undefined
+const createS2Cleanup = () => {
+  const cleanup = createFilterPasteCleanupScope()
+  let captured = false
+  return () => {
+    if (!captured) {
+      captured = true
+      const sheet = myChart
+      myChart = null
+      const cancelLayout = cancelS2Wait
+      cancelS2Wait = undefined
+      const strict = strictS2Render
+      strictS2Render = null
+      const renderTimer = timer
+      const currentScrollTimer = scrollTimer
+      const observer = resizeObserver
+      timer = null
+      scrollTimer = null
+      resizeObserver = undefined
+      cleanup.add('s2:layout-settle', () => cancelLayout?.())
+      cleanup.add('s2:strict-settle', () => strict?.reject(new Error('paste_cancelled')))
+      cleanup.add('s2:render-settle', resolveRenderChart)
+      cleanup.add('s2:debounce', () => debounceRender.cancel())
+      cleanup.add('s2:render-timer', () => clearTimeout(renderTimer ?? undefined))
+      cleanup.add('s2:scroll-timer', () => clearTimeout(currentScrollTimer ?? undefined))
+      cleanup.add('s2:facet-timer', () => sheet?.facet?.timer?.stop())
+      cleanup.add('s2:scroll-frame', () => sheet?.facet?.cancelScrollFrame())
+      cleanup.add('s2:observer', () => observer?.disconnect())
+      if (sheet)
+        cleanup.add('s2:sdk', invocation => {
+          invocation.enterVendor()
+          sheet.destroy()
+        })
+    }
+    cleanup.dispose()
+    layoutCleanups.forEach(scope => scope.dispose())
+    return mergeFilterPasteCleanupReports([
+      cleanup.report(),
+      ...layoutCleanups.map(scope => scope.report())
+    ])
+  }
+}
 const prepareFilterPaste = async (
   input: PreparedQuery,
   binding: PasteBinding,
@@ -833,21 +885,15 @@ const prepareFilterPaste = async (
   filterPasteBinding.value = binding
   let alive = true
   const current = () => alive && !chartComponentUnmounted && isCurrent()
+  const disposeResources = createS2Cleanup()
+  const preparationCleanup = createFilterPasteCleanupScope()
   const dispose = () => {
-    if (!alive) return
     alive = false
-    cancelS2Wait?.()
-    strictS2Render?.reject(new Error('paste_cancelled'))
-    strictS2Render = null
-    debounceRender.cancel()
-    clearTimeout(timer)
-    clearTimeout(scrollTimer)
-    mouseMove()
-    myChart?.facet?.cancelScrollFrame()
-    myChart?.destroy()
-    myChart = null
+    return mergeFilterPasteCleanupReports([disposeResources(), preparationCleanup.dispose()])
   }
+  preparedS2Cleanup = dispose
   let timeout: ReturnType<typeof setTimeout>
+  preparationCleanup.add('chart:preparation-timeout', () => clearTimeout(timeout))
   try {
     if (!current()) throw new Error('paste_cancelled')
     const response = cloneDeep(input.response)
@@ -882,7 +928,7 @@ const prepareFilterPaste = async (
     dispose()
     return { ok: false, reason: 'paste_render_failed' }
   } finally {
-    clearTimeout(timeout)
+    preparationCleanup.dispose()
   }
 }
 defineExpose({
@@ -893,7 +939,7 @@ defineExpose({
   trackMenu
 })
 
-let timer
+let timer: ReturnType<typeof setTimeout> | null = null
 const resize = (width, height) => {
   if (!isPasteActive()) return
   if (timer) {
@@ -922,7 +968,7 @@ const resize = (width, height) => {
 }
 const preSize = [0, 0]
 const TOLERANCE = 1
-let resizeObserver: ResizeObserver
+let resizeObserver: ResizeObserver | undefined
 onMounted(() => {
   resizeObserver = new ResizeObserver(([entry] = []) => {
     if (!isPasteActive()) return
@@ -945,23 +991,9 @@ onMounted(() => {
   resizeObserver.observe(document.getElementById(containerId))
 })
 onBeforeUnmount(() => {
-  try {
-    chartComponentUnmounted = true
-    timer && clearTimeout(timer)
-    scrollTimer && clearTimeout(scrollTimer)
-    debounceRender.cancel()
-    cancelS2Wait?.()
-    strictS2Render?.reject(new Error('paste_cancelled'))
-    strictS2Render = null
-    resolveRenderChart()
-    myChart?.facet?.timer?.stop()
-    myChart?.facet?.cancelScrollFrame()
-    myChart?.destroy()
-    myChart = null
-    resizeObserver?.disconnect()
-  } catch (e) {
-    console.warn(e)
-  }
+  chartComponentUnmounted = true
+  const dispose = preparedS2Cleanup || createS2Cleanup()
+  dispose()
 })
 
 const autoStyle = computed(() => {

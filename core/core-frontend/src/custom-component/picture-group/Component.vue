@@ -16,6 +16,11 @@
 
 <script setup lang="ts">
 import {
+  createFilterPasteCleanupScope,
+  mergeFilterPasteCleanupReports,
+  type CleanupScope
+} from '@/custom-component/filter-copy/mvp-filter-paste-cleanup'
+import {
   CSSProperties,
   computed,
   nextTick,
@@ -347,6 +352,30 @@ onBeforeMount(() => {
   if (!isPasteCandidate.value) buildInnerRefreshTimer()
 })
 
+const imageWaitCleanups: CleanupScope[] = []
+const pictureCleanup = createFilterPasteCleanupScope()
+let pictureCleanupCaptured = false
+const disposePicture = () => {
+  pictureAlive = false
+  if (!pictureCleanupCaptured) {
+    pictureCleanupCaptured = true
+    const cancel = cancelImageWait
+    const carousel = carouselTimer
+    const refresh = innerRefreshTimer
+    cancelImageWait = null
+    carouselTimer = null
+    innerRefreshTimer = null
+    pictureCleanup.add('picture:wait-settle', () => cancel?.())
+    pictureCleanup.add('picture:carousel', () => clearInterval(carousel))
+    pictureCleanup.add('picture:refresh', () => clearInterval(refresh))
+  }
+  pictureCleanup.dispose()
+  imageWaitCleanups.forEach(scope => scope.dispose())
+  return mergeFilterPasteCleanupReports([
+    pictureCleanup.report(),
+    ...imageWaitCleanups.map(scope => scope.report())
+  ])
+}
 const waitForPreparedImage = (isCurrent: () => boolean) =>
   new Promise<boolean>(resolve => {
     const image = pictureImage.value
@@ -356,6 +385,8 @@ const waitForPreparedImage = (isCurrent: () => boolean) =>
       resolve(false)
       return
     }
+    const waitCleanup = createFilterPasteCleanupScope()
+    imageWaitCleanups.push(waitCleanup)
     let settled = false
     let decoding = false
     let resourceReady = false
@@ -374,10 +405,9 @@ const waitForPreparedImage = (isCurrent: () => boolean) =>
     const finish = (ok: boolean) => {
       if (settled) return
       settled = true
-      clearTimeout(timer)
-      image.removeEventListener('load', loaded)
-      image.removeEventListener('error', failed)
-      cancelImageWait = null
+      // 结算和释放分轴，解绑异常不丢失本次 Promise 的结果。
+      waitCleanup.dispose()
+      if (cancelImageWait === failed) cancelImageWait = null
       resolve(ok)
     }
     const failed = () => finish(false)
@@ -401,9 +431,12 @@ const waitForPreparedImage = (isCurrent: () => boolean) =>
         finish(false)
       }
     }
+    waitCleanup.add('picture:load-off', () => image.removeEventListener('load', loaded))
+    waitCleanup.add('picture:error-off', () => image.removeEventListener('error', failed))
     image.addEventListener('load', loaded)
     image.addEventListener('error', failed)
     const timer = setTimeout(failed, 10000)
+    waitCleanup.add('picture:wait-timer', () => clearTimeout(timer))
     cancelImageWait = failed
     // 缓存地址可能在 DOM patch 和资源扫描之间变化，稳定前不能解码占位图。
     const prepareResource = async () => {
@@ -453,7 +486,6 @@ const prepareFilterPaste = async (
     if (state.showUrl && !(await waitForPreparedImage(isCurrent)))
       return { ok: false, reason: 'paste_render_failed' }
     if (!pictureAlive || !isCurrent()) return { ok: false, reason: 'paste_stale' }
-    let disposed = false
     return {
       ok: true,
       handle: {
@@ -468,14 +500,7 @@ const prepareFilterPaste = async (
             ? { fields: cloneDeep(input.response.data?.fields || []) }
             : {})
         },
-        dispose() {
-          if (disposed) return
-          disposed = true
-          pictureAlive = false
-          cancelImageWait?.()
-          if (carouselTimer) clearInterval(carouselTimer)
-          if (innerRefreshTimer) clearInterval(innerRefreshTimer)
-        }
+        dispose: disposePicture
       }
     }
   } catch {
@@ -492,12 +517,7 @@ watch(isPasteCandidate, candidate => {
     )
   }
 })
-onBeforeUnmount(() => {
-  pictureAlive = false
-  cancelImageWait?.()
-  if (carouselTimer) clearInterval(carouselTimer)
-  if (innerRefreshTimer) clearInterval(innerRefreshTimer)
-})
+onBeforeUnmount(disposePicture)
 
 defineExpose({
   calcData,

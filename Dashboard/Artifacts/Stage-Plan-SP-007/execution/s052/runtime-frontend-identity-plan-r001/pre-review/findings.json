@@ -1,0 +1,146 @@
+{
+  "schema_version": "s052_frontend_identity_design_independent_pre_review_findings.v1",
+  "at_utc": "2026-11-27T01:53:13.036012+00:00",
+  "reviewer": "/root/s052_webserver_api_pre_review",
+  "round": 1,
+  "mode": "full_baseline",
+  "Design_Freeze_Validity": "FAIL",
+  "Implementation_Entry_Readiness": "FAIL",
+  "Overall_Verdict": "BLOCKED_CURRENT_DESIGN",
+  "boundary_review": "PASS_BOUNDED_NO_OVERCLAIM",
+  "verdict_zh": "范围边界有界，但runner与保留配置源码不兼容，当前设计不可直接实施",
+  "blocking_count": 1,
+  "nonblocking_count": 1,
+  "findings": [
+    {
+      "id": "S052-FI-PRE1-B01",
+      "blocking": true,
+      "severity": "P1",
+      "kind": "static_loader_source_incompatibility",
+      "semantic_lens": {
+        "type": "S4 semantic ambiguity / S5 unverifiability",
+        "surface": "L3 execution / L5 validation",
+        "countermeasure": "修订Design并绑定具体loader/私有派生/写域后作delta复核"
+      },
+      "title": "固定runner未提供common/pagesConfig需要的裸__dirname",
+      "locations": [
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-frontend-identity-plan-r001/design/completion-contract.json",
+          "start": 104,
+          "end": 105
+        },
+        {
+          "path": "core/core-frontend/config/common.ts",
+          "start": 54
+        },
+        {
+          "path": "core/core-frontend/config/pagesConfig.ts",
+          "start": 26
+        },
+        {
+          "path": "core/core-frontend/node_modules/vite/dist/node/module-runner.js",
+          "start": 1059,
+          "end": 1077
+        },
+        {
+          "path": "core/core-frontend/node_modules/vite/dist/node/module-runner.js",
+          "start": 1243,
+          "end": 1284
+        },
+        {
+          "path": "core/core-frontend/node_modules/vite/dist/node/chunks/dep-Dm0c1Wj2.js",
+          "start": 49444,
+          "end": 49467
+        }
+      ],
+      "cause": "wrapper静态导入的两个配置模块仍使用__dirname；runner的AsyncFunction只注入ESM context，裸__dirname注入属于bundle路径；当前私有delta仅dev.ts，不处理这两处",
+      "impact": "尚不能安全进入Vite启动及后续auth观察；不能只标普通not_run/Unknown来准入",
+      "evidence_layer": "static source comparison, not observed runtime failure or behavior RED",
+      "repair_owner": "Design author",
+      "requested_repair": "选择最小成熟加载方案并冻结必要私有派生及全部写域；穷举两处同类consumer；不改生产源、不默认回退共享bundle、不新建loader/manager",
+      "status": "open",
+      "not_product_CR25": true
+    },
+    {
+      "id": "S052-FI-PRE1-N01",
+      "blocking": false,
+      "severity": "P2",
+      "kind": "non-blocking cleanup / descriptive_config_generation_mapping",
+      "title": "fs_allow需明确生成Vite真正的server.fs.allow",
+      "locations": [
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-frontend-identity-plan-r001/design/completion-contract.json",
+          "start": 136,
+          "end": 145
+        },
+        {
+          "path": "core/core-frontend/node_modules/vite/dist/node/chunks/dep-Dm0c1Wj2.js",
+          "start": 38986,
+          "end": 38990
+        },
+        {
+          "path": "core/core-frontend/node_modules/vite/dist/node/index.d.ts",
+          "start": 2999,
+          "end": 3014
+        }
+      ],
+      "cause": "当前描述性config字段fs_allow不是Vite选项；同对象proxy/build含文字占位，没有可执行wrapper，不推已发生越界",
+      "requested_cleanup": "明确nested server.fs.allow生成规则并在实际resolved config核原允许列表、strict/deny保持；不改变原意的允许集合，不新增平台",
+      "why_nonblocking": "当前为描述性生成约定，意图允许集合已明确；整理不会改变原验收或允许/拒绝意图，实际wrapper未生成",
+      "status": "open_cleanup_before_actual_config_acceptance"
+    }
+  ],
+  "builder_repair_required": [
+    "B01由作者修订loader/私有派生/写域并复核",
+    "实际wrapper按N01生成nested server.fs.allow且核有效列表"
+  ],
+  "checked_without_additional_blocker": [
+    "2411白名单与137依赖metadata精确集合/摘要",
+    "私有dev.ts两target和port派生及双消费者",
+    "插件d.ts/cache写域设计和原件保全",
+    "公开env与用户rc排除",
+    "新backend空根及显式prepare复用",
+    "r002实际独立报告只作先验",
+    "标准Playwright服务/fixtures/Chrome静态存在",
+    "真实401bootstrap/pathValid与避开市场",
+    "真实dekey/RSA/login/cache/Store调用链",
+    "标准storageState新context消费",
+    "FI02真实应用拒绝与秘密边界",
+    "原范围/claim/无CSV图表save或新平台"
+  ],
+  "not_run": [
+    "prepare",
+    "Vite/loader/plugins",
+    "new backend",
+    "Chrome/browser",
+    "normal bootstrap/WS/CORS",
+    "real auth FI01/FI02",
+    "storageState fresh-context consumption",
+    "actual plugin writes and lifecycle"
+  ],
+  "entry_conditions": [
+    "B01解决且实际修复delta独立复核",
+    "N01明确nested fs.allow及其核验规则",
+    "r002实际report/Jar/source refs未漂移",
+    "源/metadata/工具/私有派生/完整patch精确绑定",
+    "backend control selfpath/base policy路径SHA正确",
+    "实际topology/card/admission action/target/write scope匹配",
+    "执行前新root及18347/18348复核",
+    "FI02仅真实错口令应用拒绝；其它异常not_ready",
+    "secret值及派生摘要不入输出/错误/trace/HAR"
+  ],
+  "scope_preserved": {
+    "CR": 24,
+    "QAC": 11,
+    "Sessions": 7,
+    "closed_CR": 20,
+    "all56": "mapping preserved",
+    "business_oracles": "gauge1/1;history0;save-failure1/0 unchanged"
+  },
+  "r002_prior_evidence": "PASS_BOUNDED_PRIVATE_ENVIRONMENT_READINESS_JAVA_EXIT_UNKNOWN; only previous backend instance",
+  "new_runtime_or_auth_pass": false,
+  "CR_or_Session_or_Goal_closed": false,
+  "implementation_or_runtime_executed_by_reviewer": false,
+  "author_materials_modified": false,
+  "next_action": "Design作者修订最小加载方案和配置生成约定；另卡delta复核，不自动进入Builder"
+}

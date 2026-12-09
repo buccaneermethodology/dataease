@@ -1,0 +1,25 @@
+--- runtime-state-tools/observe-save-failure-r001.js
++++ runtime-state-tools/observe-save-failure-r002.js
+@@ -1,7 +1,7 @@
+ const root=String(globalThis.lifeArtifact),crypto=await import('node:crypto')
+ const hash=x=>crypto.createHash('sha256').update(x).digest('hex')
+-const driver=root.replace(/evidence\/$/,'runtime-state-tools/')+'observe-save-failure-r001.js'
+-const out=root+'SaveFailure-events-r001.json';if(fs.existsSync(out))throw Error('OUTPUT_EXISTS')
++const driver=root.replace(/evidence\/$/,'runtime-state-tools/')+'observe-save-failure-r002.js'
++const out=root+'SaveFailure-events-r002.json';if(fs.existsSync(out))throw Error('OUTPUT_EXISTS')
+ const ids={resource:'1312476889213964288',source:'7520741153101058048',target:'7520752064427724800'}
+ const r={startedAt:new Date().toISOString(),kind:'U3客户端单次save transport abort；非服务端真实持久化故障',api:[],wire:[],failed:[],saveRoute:[],driverShaStart:hash(fs.readFileSync(driver)),limits:['只一个独立浏览器上下文内受控save网络失败；不修改DB/源码/Store','query是真实未mock；save被浏览器abort未送服务端，不声明后端故障处理或事务回滚','无成功提示只限定800ms采样并结合实际失败/源码分支，不宣称全时间窗DOM监控']}
+ const need=(v,m)=>{if(!v)throw Error(m)}
+@@ -26,9 +26,9 @@
+  await page.getByTestId('chart-filter-paste').click();const d=page.getByRole('dialog');await d.waitFor({state:'visible'});await d.getByRole('button',{name:'确定',exact:true}).click();await d.waitFor({state:'hidden'});await page.waitForFunction(()=>JSON.parse(document.querySelector('[data-testid="chart-filter-copy-diagnostic"] pre').textContent).queryObservation?.outcome==='success',undefined,{timeout:35000});r.afterPaste=await diag();need(r.afterPaste.source.tree.items[0].value==='500','PASTE_NOT_500')
+  r.beforeSave={at:new Date().toISOString(),messages:await page.locator('.ed-message').allTextContents(),buttonDisabled:await page.getByRole('button',{name:'保存',exact:true}).isDisabled()}
+  await page.route(savePattern,saveHandler);routeOn=true;r.explicitSaveAt=new Date().toISOString();await page.getByRole('button',{name:'保存',exact:true}).click();await Promise.race([failedSave,new Promise((_,bad)=>setTimeout(()=>bad(Error('SAVE_FAILURE_NOT_OBSERVED')),15000))]);await page.waitForTimeout(800)
+- r.afterFailedSave={at:new Date().toISOString(),diagnostic:await diag(),messages:await page.locator('.ed-message').allTextContents(),saveButtonDisabled:await page.getByRole('button',{name:'保存',exact:true}).isDisabled(),saveSuccessVisible:await page.getByText('保存成功',{exact:true}).isVisible()}
+- need(r.saveRoute.length===1&&r.saveRoute[0].resourceId===ids.resource&&r.failed.length===1,'NOT_ONE_EXPECTED_ABORT');need(!r.afterFailedSave.saveSuccessVisible,'FALSE_SAVE_SUCCESS');need(r.afterFailedSave.diagnostic.source.tree.items[0].value==='500','EDIT_STATE_LOST')
+- const image=await page.screenshot();fs.writeFileSync(root+'SaveFailure-after-abort-r001.png',image,{flag:'wx'});r.failurePngSha=hash(image)
++ r.afterFailedSave={at:new Date().toISOString(),diagnostic:await diag(),messages:await page.locator('.ed-message').allTextContents(),saveButtonDisabled:await page.getByRole('button',{name:'保存',exact:true}).isDisabled(),saveSuccessVisible:await page.getByText('保存成功',{exact:true}).isVisible(),loadingMaskCount:await page.locator('.dv-common-layout > .ed-loading-mask:visible').count()}
++ need(r.saveRoute.length===1&&r.saveRoute[0].resourceId===ids.resource&&r.failed.length===1,'NOT_ONE_EXPECTED_ABORT');need(!r.afterFailedSave.saveSuccessVisible,'FALSE_SAVE_SUCCESS');need(r.afterFailedSave.loadingMaskCount===0,'SAVE_LOADING_NOT_RELEASED');need(r.afterFailedSave.diagnostic.source.tree.items[0].value==='500','EDIT_STATE_LOST')
++ const image=await page.screenshot();fs.writeFileSync(root+'SaveFailure-after-abort-r002.png',image,{flag:'wx'});r.failurePngSha=hash(image)
+  await page.unroute(savePattern,saveHandler);routeOn=false;r.exitAfterFailure=await leave();r.savedAfter=await openSaved();need(JSON.stringify(r.savedBefore.view.customFilter)===JSON.stringify(r.savedAfter.view.customFilter),'SERVER_SAVED_TREE_CHANGED');need(r.savedAfter.view.type==='bubble-map'&&r.savedAfter.diagnostic.source.tree.items[0].value==='200'&&r.savedAfter.diagnostic.clipboard===null,'RESTORE_NOT_SAVED_BUBBLE200_EMPTY_CLIP');await page.getByTestId('chart-filter-permission').selectOption('unknown');r.finalDiagnostic=await diag();r.status='CONTROLLED_SAVE_TRANSPORT_FAILURE_NOT_REPORTED_AS_SUCCESS'
+ }catch(e){r.status='FAILED_OBSERVATION_PRESERVED';r.failure={name:e.name,message:e.message}}
+ finally{if(routeOn)await page.unroute(savePattern,saveHandler);await Promise.allSettled(pending);page.off('request',onReq);page.off('response',onRes);page.off('requestfailed',onFailed);r.finishedAt=new Date().toISOString();r.driverShaEnd=hash(fs.readFileSync(driver));fs.writeFileSync(out,JSON.stringify(r,null,2)+'\n',{flag:'wx'})}

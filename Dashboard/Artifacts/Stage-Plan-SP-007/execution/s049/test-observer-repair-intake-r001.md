@@ -1,0 +1,26 @@
+# S049 测试观测器集中修正入口
+
+## 原意、复核与本轮交付
+
+用户要求先仔细核查原始指令和历史结论，再执行已启动的DE-QUALITY-001。当前S047/S048累计10/24关闭、QAC02关闭。原24CR、11QAC、七Session及既定顺序保持。本轮消费validation-full-red-r001完整独立结论，处理F01–F04测试实现问题，并集成F05已完成的c1桥候选。root已逐摘要读回四件、真实richtext负控及对应resource/wrapper/check源码，确认固定actual、弱代理、8wrapper入口层级和30条序列漏验有源证据。139为剔除不可信谓词后缺其他失败证据的分区，不能改判生产通过。588只保留producer分类历史。
+
+本轮为已完成partial测试交接后的新集中测试任务，由既有主测试Builder负责本轮完整S049测试目录。上一主/资源/Runner任务均已结束停写，当前没有并发资源Builder。本轮不属于无输出lane替换，不改变原架构设计、原三轮预审历史和冻结r005。设计依据仍是r002/r003，独立报告给出最小修正。
+
+## 必须交付的集中修正
+
+1. F01全部336轨迹/141slot。移除固定完成、策略和新代actual及其假RED。逐谓词记录真实来源、资源身份、实际尝试、call入口和结果。没有真实报告/计划API时记录not_observed及具体结构缺口，保留原expected、原ID和后续验证义务。某行有可信违例仍fail，只有缺证时为not_observed，有任一未验must-have不得整体pass。不能将空集合every、固定null/false或expected赋值作证明。真实重试必须通过生产dispose/unmount/retire路径及既定微任务，两轮实际尝试和是否进入vendor分别观测。未来报告缺席本身不要求生产前调用成功，也不能伪造报告或测试私有替代实现。
+2. F02按family补齐后继代真实liveness、编辑器/DOM及相关资源身份、发布与副作用观测。至少拒绝独立已证richtext真实dispose负控，并以相同正式分派验证真实销毁/替换的负控。picture已补九项及四负控继续有效。all_other_slots_attempted按实际登记项逐身份对账，failed_reference逐目标身份观察。无法可靠观察的嵌套vendor引用如实未知。API边界证据只支持其层级，不能升级为vendor内部完成。
+3. F03八wrapper candidate/old轨迹区分cleanup item入口、delegate入口及dispose body。现有包装体抛错已进入delegate，不能写callEntered=false。原本地item委派前路径尚未实现时记录结构缺席并保留当前真实行为反例，后续生产实现后相同身份接入。renderer320条原表达式外注入的证据仍只支持原API尚未进入，不等于未来item未进入。不要为填满证据新造生产API。
+4. F04的8 lifecycle轨迹在其原事件序列内真实注入清理异常，观察其余项实际继续，补齐原remaining_cleanup_attempted_after_error断言。22timeout按可控时钟执行deadline-1未结算、deadline结算和晚到结果，保留真实登记ms并分清各层timer。S2/SDK等真实异步使用可达正向控制证明时钟不绕过关键路径。另52U01未到达恢复的字段记录逐谓词未知，禁止无补偿记录时以every=true。实际前向残留反例保留。补偿二次故障、主错/补偿错分离及预算待真实恢复存在后接回，不因缺API继续阻断已证缺陷修复。
+5. F05只读集成既有test-runner-bridge-output-r001候选，当前桥c1及其余七Runner路径不得修改。显式绑定其当前源与实测默认16MiB/120秒捕获、AST/同对象等价。两次运行的run_id/temp/source_refs差异按原封闭集合保留，不能说原始JSON完全相同。
+6. N01的actual_fingerprint不能再直接复制expected。若保留字段，用实际观察的违例集合及明示映射产生，并保留不匹配/未知。不能只凭新旧标签相等签认RED。已有输入物化器、cases、fixtures及oracle全只读。
+
+## 验证与冻结
+
+先集中修改和定向控制，修正后一次性冻结精确候选包。沿用2543包清单并明确新增测试helper真实依赖，不包含node_modules、构建输出或其他任务Skill。保留2331生产源与28生产摘要/缺席哨兵、r005全部固定输入逐项不变。逐89case/733trace/147slot/51fixture输出覆盖和仍未验谓词，不能降低分母或改oracle。
+
+本轮先执行受影响轨迹、family负控、harness/版本/类型/Runner维护入口和当前C2。旧52不变入口可引用1ed903源完全相同的exit0证据，source变化者须实际重放。最后从冻结独立树做一次完整默认54，流式捕获原始输出并核退出、源码起止和所有身份，避免在调试过程中反复整套15分钟运行。若完整运行需等root先核定向结果，在稳定源时先交准备状态。生产RED须来自真实入口/可信违例，结构缺席、执行失败、观测器缺口分别列明。当前报告阶段不可签生产准入或关闭CR/QAC/Session/Goal。
+
+## 写域与禁止事项
+
+只改卡片列出的现行S049测试源码与本轮新输出目录，可新增必要的测试观测或可控时钟helper。fixtures-r001.json、registry物化器、cases/source-trace/oracle、历史交接与证据全部只读。生产、保存S048、Runner八路径、其他任务Skill、Dashboard状态只读。不安装升级、启动服务、连业务库、Git暂存/提交/推送/发布。不新增架构轮或隐性范围义务。遇原合同冲突先给root具体来源与影响，不能自行改预期。

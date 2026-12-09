@@ -3026,6 +3026,7 @@ export default {
     variable_name_empty: '参数名不能为空'
   },
   v_query: {
+    configuration_not_applied: '当前配置未应用，请重新打开配置后重试',
     display_sort: '显示字段和排序字段不一致，无法进行自定义排序',
     custom_sort: '自定义排序',
     msg_center: '消息中心',

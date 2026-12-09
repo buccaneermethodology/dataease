@@ -1,3 +1,7 @@
+import {
+  createFilterPasteCleanupScope,
+  filterPasteCleanupCallback
+} from '@/custom-component/filter-copy/mvp-filter-paste-cleanup'
 import { isInstanceDataRefreshEnabled } from './g2-data-refresh'
 import type { Chart as G2Chart } from '@antv/g2'
 import { parseJson } from '../../../util'
@@ -136,9 +140,9 @@ export const installG2AssistLineVisibility = (instance: G2Chart, chart: Chart) =
   instance.on('legend:filter', filter)
   instance.on('legend:focus', focus)
   instance.on('legend:reset', reset)
-  return () => {
-    instance.off('legend:filter', filter)
-    instance.off('legend:focus', focus)
-    instance.off('legend:reset', reset)
-  }
+  const cleanup = createFilterPasteCleanupScope()
+  cleanup.add('assist:filter-off', () => instance.off('legend:filter', filter))
+  cleanup.add('assist:focus-off', () => instance.off('legend:focus', focus))
+  cleanup.add('assist:reset-off', () => instance.off('legend:reset', reset))
+  return filterPasteCleanupCallback(cleanup)
 }

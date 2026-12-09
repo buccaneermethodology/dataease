@@ -1,0 +1,126 @@
+{
+  "schema_version": "s052_java_exit_source_independent_validation_findings_v1",
+  "at_utc": "2026-11-27T02:53:54.068058+00:00",
+  "reviewer": "/root/s052_smoke_independent_validation",
+  "author": "/root/s052_independent_builder",
+  "round": 1,
+  "mode": "full_baseline",
+  "artifact_integrity": "PASS_BOUND_CURRENT_SOURCE_PACKAGE",
+  "source_contract_validation": "FAIL",
+  "runtime_entry_readiness": "FAIL",
+  "Overall_Verdict": "BLOCKED_SOURCE_CANDIDATE",
+  "verdict_zh": "源码包与82合成测试来源一致，但存在实际入口与冻结类型两项缺陷，当前不能进入真实Java运行",
+  "blocking_count": 2,
+  "nonblocking_required_fix_count": 0,
+  "findings": [
+    {
+      "id": "S052-JAVA-SRC-V1-B01",
+      "blocking": true,
+      "severity": "P1",
+      "title": "将宿主五键输入错误地当作Reporter时刻完整运行环境，正常成熟入口必被拒绝",
+      "locations": [
+        {
+          "path": "core/core-frontend/tests/quality/s052-tooling/private-runtime/java-exit-reporter.mjs",
+          "start": 180,
+          "end": 181
+        },
+        {
+          "path": "core/core-frontend/tests/quality/s052-tooling/node_modules/playwright/lib/runner/index.js",
+          "start": 7225,
+          "end": 7230
+        },
+        {
+          "path": "core/core-frontend/tests/quality/s052-tooling/node_modules/playwright-core/lib/coreBundle.js",
+          "start": 9114,
+          "end": 9115
+        }
+      ],
+      "contract_ref": {
+        "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-gap-plan-r001/design/completion-contract.json",
+        "pointer": "/constructor_initialization; /normal_lifecycle"
+      },
+      "cause": "expectedEnv只有宿主精确五键，但当前Playwright在createReporters前必加PLAYWRIGHT_TEST=1；transformHook cache miss条件还加BROWSERSLIST_IGNORE_OLD_DATA=true。宿主非继承输入与框架内运行env不是同一个集合。",
+      "reproduction": "已装源码必加链；实际Reporter constructor的无服务合成控制：去除仅测试进程平台CF键后五键可发布init，再加入PLAYWRIGHT_TEST即拒EXACT_CLI_ENV_REQUIRED。首个有限host-env Node-only probe还观察到平台__CF_USER_TEXT_ENCODING，结果另保留。",
+      "evidence_layer": "static mature source plus isolated synthetic actual-constructor probes, not real Playwright/Java run",
+      "impact": "当前固定正常CLI即使正确传入五键也无法达到webServer启动；82测试通过因onEnd.prototype调用跳过constructor不能发现此入口冲突",
+      "requested_repair": "分别冻结宿主输入与成熟框架/已观察平台派生env边界，按已核来源和值作最小显式兼容；保留凭据/额外reporter/UI/watch/远端等拒绝，不删除检查、不放开任意env或新建manager。增加constructor级纯反控覆盖五键宿主、已知框架marker与非法扩展。",
+      "status": "open",
+      "repair_owner": "original Java source Builder"
+    },
+    {
+      "id": "S052-JAVA-SRC-V1-B02",
+      "blocking": true,
+      "severity": "P2",
+      "title": "事件时钟仅靠强制转换，冻结的字符串/ISO类型错误仍可发布passed",
+      "locations": [
+        {
+          "path": "core/core-frontend/tests/quality/s052-tooling/private-runtime/java-exit-reporter.mjs",
+          "start": 137,
+          "end": 141
+        },
+        {
+          "path": "core/core-frontend/tests/quality/s052-tooling/private-runtime/observe-bound-java.mjs",
+          "start": 15,
+          "end": 15
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-gap-plan-r001/design/completion-contract.json",
+          "start": 129,
+          "end": 129
+        }
+      ],
+      "contract_ref": {
+        "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/java-exit-gap-plan-r001/design/completion-contract.json",
+        "pointer": "/identity_and_event_protocol/ordering"
+      },
+      "cause": "/^\\d+$/.test和BigInt接受数值monotonic_ns，Date.parse接受数值at；没有先核冻结的字符串/ISO时间类型",
+      "reproduction": "独立evaluateRecords逐一把start/TERM/exit/close的monotonic_ns改Number，4/4仍accepted/passed；全部at改为数值1也accepted。另用实际0600记录文件和runGate，numeric_monotonic与numeric_wall两案均写出java-gate.status=passed，正控也通过。",
+      "evidence_layer": "actual pure evaluator and actual runGate over synthetic files only, not actual event timing or Java result",
+      "impact": "无效冻结协议记录不能可靠拒绝；这是原定纳秒字符串精度/ISO时间合同的遗漏，不是要求新时钟平台",
+      "requested_repair": "在全部四事件先核monotonic_ns为十进制字符串、at为满足已冻结ISO时间语义的字符串，再做单调/顺序比较；用同一有效基线独立变异四个事件的数字/非法类型与时间类型，保证文件Gate也拒绝，保留合法143/TERM和原非passed政策。",
+      "status": "open",
+      "repair_owner": "original Java source Builder"
+    }
+  ],
+  "follow_on_observations": [
+    {
+      "id": "H01",
+      "required_by_current_frozen_contract": false,
+      "observation": "array-like非数组term对象可接受；生产writer当前写数组，但冻结合同未另给严格array schema",
+      "disposition": "optional hardening observation; not a third blocker or new obligation"
+    },
+    {
+      "id": "H02",
+      "required_by_current_frozen_contract": false,
+      "observation": "spawn_error=false这类falsy非null值可接受；生产writer当前写null或对象，未另冻结其nullable schema",
+      "disposition": "optional hardening observation; not a fourth blocker or new obligation"
+    }
+  ],
+  "independent_checks": {
+    "author_suite": {
+      "tests": 82,
+      "passed": 82,
+      "exit": 0,
+      "synthetic_only": true
+    },
+    "syntax": {
+      "sources": 5,
+      "passed": 5
+    },
+    "independent_evaluator_probes": 21,
+    "independent_file_gate_probes": 3,
+    "independent_constructor_probes": 3,
+    "complete_diff_rebuilt_equal": true,
+    "README_original_2500_byte_prefix": true,
+    "protected_current_refs": 40,
+    "no_real_Java_or_network_signal": true,
+    "temporary_subtrees_removed": true
+  },
+  "scope_limits": [
+    "当前exact CLI/config/env/spec只支持这套单Java3+1，不兼容frontend-identity独立caller",
+    "未运行真实J-NORMAL/J-EARLY/J-UNEXPECTED-TERM/J-SENSITIVITY、Java raw、实际CLI传播或实时prefix",
+    "未核全组/OS sender/全部IO网络，不从合成记录升级",
+    "原24CR/11QAC/7Sessions、20/24、CR22/S052/S053与延期保持"
+  ],
+  "next_action": "原Builder集中修B01/B02，保留原包和失败/反控，完整delta与对应反控交第2轮；不准备实际root/配置/DB或运行Java；source通过后才另封每case runtime卡/准入"
+}

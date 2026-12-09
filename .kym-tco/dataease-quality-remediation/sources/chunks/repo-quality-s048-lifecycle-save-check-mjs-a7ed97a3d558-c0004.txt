@@ -1,0 +1,531 @@
+    for (const [name, bytes] of pristine) await writeFile(path.join(temp, name), bytes)
+    const red = run('red')
+    assert.notEqual(red.exit, 0)
+    assert.match(red.stderr, /historical RED retains original/)
+    parent.subtraces.push({
+      label: 'dependency-evolution-positive-and-negative',
+      normal: {
+        exit: normal.exit,
+        case_count: green.case_results.length,
+        creation_regression: green.creation_regression
+      },
+      trials,
+      historical_red_mapping_rejected: true
+    })
+  } finally {
+    await rm(temp, { recursive: true, force: true })
+  }
+})
+extend('CONFIRM-MANAGED-REJECT', async parent => {
+  for (const variant of [
+    'removed',
+    'stale-multiple',
+    'removed-date',
+    'duplicate-id',
+    'numeric-display',
+    'string-field-type'
+  ])
+    await fresh(parent, variant, async ctx => {
+      const q = clone(fixtures.query.propValue)
+      if (variant === 'stale-multiple') {
+        q[0].multiple = true
+        q[0].defaultValueCheck = false
+        q[0].defaultMapValue = []
+      }
+      if (variant === 'removed-date') {
+        q[0].displayType = '1'
+        q[0].field.deType = 1
+        q[0].defaultValueCheck = false
+      }
+      if (variant === 'numeric-display') {
+        q[0].displayType = 1
+        q[0].defaultValueCheck = false
+      }
+      if (variant === 'string-field-type') q[0].field.deType = '1'
+      const mounted = ctx.mount(q)
+      if (variant === 'removed' || variant === 'removed-date') ctx.dv.setComponentData([])
+      if (variant === 'stale-multiple') ctx.confirm()
+      if (variant === 'duplicate-id')
+        ctx.dv.setComponentData([ctx.dv.componentData[0], clone(ctx.dv.componentData[0])])
+      const before = clone(ctx.dv.componentData)
+      mounted.click()
+      await drain(ctx.api)
+      mounted.click()
+      await drain(ctx.api)
+      assert.equal(mounted.state.dialogVisible, true)
+      assert.deepEqual(clone(ctx.dv.componentData), before)
+      assert.equal(ctx.port.events.length, 0)
+      assert.ok(ctx.port.messages.length > 0)
+    })
+})
+extend('CONFIRM-MULTI-CONDITION', async parent =>
+  fresh(parent, 'legal-empty-condition-clears-current-config', async ctx => {
+    const mounted = ctx.mount()
+    mounted.state.addOperation('del', mounted.state.conditions[0], 0)
+    assert.equal(mounted.state.conditions.length, 0)
+    assert.equal(mounted.state.curComponent, null)
+    const errors = []
+    const listener = error => errors.push(error.message)
+    process.on('unhandledRejection', listener)
+    try {
+      mounted.click()
+      await drain(ctx.api)
+      await new Promise(resolve => setImmediate(resolve))
+      ctx.subtraces.push({
+        label: 'actual-delete-last-then-confirm',
+        unhandled_errors: errors,
+        events: clone(ctx.port.events)
+      })
+      assert.deepEqual(errors, [], 'EMPTY_CONFIRM_NULL_CLEANUP_FAILURE')
+      assert.equal(mounted.state.dialogVisible, false)
+      assert.equal(ctx.dv.componentData[0].propValue.length, 0)
+      assert.deepEqual(ctx.port.events, ['reRenderAll', 'queryData'])
+    } finally {
+      process.off('unhandledRejection', listener)
+    }
+  })
+)
+// Repair matrices only label business RED after an actual original entry/terminal was observed.
+const repairMatrix = async (parent, finding, variants, scenario, settingsFor = () => ({})) => {
+  const failures = []
+  for (const variant of variants) {
+    let proof
+    try {
+      await fresh(
+        parent,
+        finding + '/' + JSON.stringify(variant),
+        async ctx => {
+          await scenario(ctx, variant, evidence => {
+            ctx.repairEvidence = evidence
+            proof = evidence
+          })
+        },
+        settingsFor(variant)
+      )
+    } catch (error) {
+      if (error.code !== 'ERR_ASSERTION' || !proof) throw error
+      failures.push({ variant, actual: error.message, actual_execution: proof })
+    }
+  }
+  if (failures.length) {
+    try {
+      assert.equal(failures.length, 0, finding + '_BUSINESS_ORACLE_FAILURE')
+    } catch (error) {
+      error.s048BusinessOracle = { finding, failures }
+      throw error
+    }
+  }
+}
+const ordinaryDraft = shape => {
+  const q = clone(fixtures.query.propValue)
+  if (shape === 'date') {
+    q[0].displayType = '1'
+    q[0].field.deType = 1
+    q[0].defaultValueCheck = false
+  }
+  if (shape === 'multiple') {
+    q[0].multiple = true
+    q[0].defaultValueCheck = false
+    q[0].defaultMapValue = []
+  }
+  if (shape === 'multi') q.push({ ...clone(q[0]), id: 'repair-q2' })
+  return q
+}
+extend('CONFIRM-MANAGED-REJECT', async parent => {
+  const variants = []
+  for (const shape of ['date', 'multiple', 'multi', 'cascade'])
+    for (const fault of ['unknown-display', 'numeric-display', 'string-deType', 'unknown-deType'])
+      for (const index of shape === 'multi' ? [0, 1] : [0]) variants.push({ shape, fault, index })
+  await repairMatrix(parent, 'S048-VR-B01', variants, async (ctx, v, mark) => {
+    const q = ordinaryDraft(v.shape)
+    if (v.fault === 'unknown-display') q[v.index].displayType = 'not-known'
+    if (v.fault === 'numeric-display') q[v.index].displayType = 1
+    if (v.fault === 'string-deType') q[v.index].field.deType = '1'
+    if (v.fault === 'unknown-deType') q[v.index].field.deType = 999
+    const m = ctx.mount(q)
+    if (v.shape === 'cascade')
+      m.state.cascadeArr = [[{ datasetId: '201--q1', selectValue: [], currentSelectValue: [] }]]
+    const before = clone(ctx.dv.componentData)
+    m.click()
+    await drain(ctx.api)
+    mark({
+      event: 'original_confirm_button_executed',
+      submitted: q,
+      dialog: m.state.dialogVisible,
+      events: clone(ctx.port.events),
+      messages: clone(ctx.port.messages),
+      actual_root: clone(ctx.dv.componentData)
+    })
+    assert.equal(m.state.dialogVisible, true)
+    assert.deepEqual(clone(ctx.dv.componentData), before)
+    assert.deepEqual(ctx.port.events, [])
+    assert.ok(ctx.port.messages.length > 0)
+  })
+})
+extend('CONFIRM-MULTI-CONDITION', async parent => {
+  for (const shape of ['date', 'multiple', 'multi', 'cascade'])
+    await fresh(parent, 'ordinary-extra-field-compatible/' + shape, async ctx => {
+      const q = ordinaryDraft(shape)
+      q[0].ordinaryExtraField = { retain: true }
+      if (q[1]) q[1].ordinaryExtraField = 'second'
+      const m = ctx.mount(q)
+      if (shape === 'cascade')
+        m.state.cascadeArr = [[{ datasetId: '201--q1', selectValue: [], currentSelectValue: [] }]]
+      m.click()
+      await drain(ctx.api)
+      assert.equal(m.state.dialogVisible, false)
+      assert.deepEqual(ctx.port.events, ['reRenderAll', 'queryData'])
+      assert.deepEqual(ctx.dv.componentData[0].propValue[0].ordinaryExtraField, { retain: true })
+      if (q[1]) assert.equal(ctx.dv.componentData[0].propValue[1].ordinaryExtraField, 'second')
+    })
+})
+extend('LOCAL-THROW', async parent => {
+  const variants = []
+  for (const mode of ['managed', 'legacy'])
+    for (const asynchronous of [false, true])
+      for (const faultKind of ['string', 'response-object', 'timeout-message'])
+        variants.push({ mode, asynchronous, faultKind })
+  await repairMatrix(
+    parent,
+    'S048-VR-B02',
+    variants,
+    async (ctx, v, mark) => {
+      const fault =
+        v.faultKind === 'string'
+          ? 'local failure'
+          : v.faultKind === 'response-object'
+          ? { response: {}, message: 'local failure' }
+          : Error('local timeout of unrelated operation')
+      const logs = []
+      const descriptor = Object.getOwnPropertyDescriptor(console, 'error')
+      console.error = (...args) => logs.push(args)
+      let callbacks = 0
+      try {
+        const e = start(ctx, () => {
+          callbacks++
+          if (v.asynchronous) return Promise.reject(fault)
+          throw fault
+        })
+        const result = await finish(e)
+        mark({
+          event: 'actual_save_and_local_terminal',
+          terminal: result.terminal,
+          messages: clone(ctx.port.messages),
+          console: clone(logs),
+          callbacks,
+          public_rejected: result.error === fault
+        })
+        assert.equal(result.terminal.remote, 'success')
+        assert.equal(result.terminal.local, 'error')
+        assert.equal(callbacks, 1)
+        assert.equal(ctx.port.messages.length, 1)
+        assert.equal(logs.length, 1)
+        assert.deepEqual(state(ctx).pending ?? [], [])
+        assert.deepEqual(state(ctx).outcomeUnknown ?? [], [])
+        assert.equal(result.error === fault, v.mode === 'managed' && !v.asynchronous)
+        assert.equal(
+          ctx.trace.filter(x => x.action === 'settleQuerySingleSelectSave' && x.event === 'end')
+            .length,
+          v.mode === 'managed' ? 1 : 0
+        )
+      } finally {
+        Object.defineProperty(console, 'error', descriptor)
+      }
+    },
+    v => ({ managed: v.mode === 'managed' })
+  )
+})
+extend('SAVE-COMPATIBILITY', async parent => {
+  for (const mode of ['managed', 'legacy'])
+    for (const stage of ['precheck', 'http'])
+      for (const faultKind of ['string', 'response-object', 'timeout-message'])
+        await fresh(
+          parent,
+          'request-already-reported/' + mode + '/' + stage + '/' + faultKind,
+          async ctx => {
+            if (stage === 'precheck')
+              ctx.dv.appData = { datasetFolderPid: 'folder', datasetFolderName: 'datasets' }
+            const fault =
+              faultKind === 'string'
+                ? 'server rejection'
+                : faultKind === 'response-object'
+                ? { response: {}, message: 'server rejection' }
+                : Error('timeout of request')
+            const original = ctx.port.request
+            ctx.port.request = async o => {
+              if (o.url.endsWith(stage === 'precheck' ? '/appCanvasNameCheck' : '/saveCanvas')) {
+                ctx.port.messages.push(['request-layer-reported'])
+                throw fault
+              }
+              return original(o)
+            }
+            const result = await finish(start(ctx))
+            assert.equal(ctx.port.messages.length, 1)
+            assert.equal(result.terminal.remote, stage === 'precheck' ? 'not_sent' : 'unknown')
+            assert.equal(result.terminal.local, 'ok')
+          },
+          { managed: mode === 'managed' }
+        )
+})
+extend('UNKNOWN-SCOPE', async parent => {
+  const variants = []
+  for (const axis of ['uid', 'oid', 'type', 'resource', 'copy'])
+    for (const order of ['B_then_A', 'A_then_B'])
+      for (const outcomeA of ['success', 'unknown']) variants.push({ axis, order, outcomeA })
+  await repairMatrix(parent, 'S048-VR-B03', variants, async (ctx, v, mark) => {
+    const aGate = deferred(),
+      bGate = deferred()
+    let n = 0,
+      callbackA = 0,
+      callbackB = 0
+    ctx.port.request = o => {
+      ctx.port.requests.push(clone(o))
+      if (/\/(saveCanvas|updateCanvas)$/.test(o.url))
+        return ++n === 1 ? aGate.promise : bGate.promise
+      return Promise.resolve({ data: 'success' })
+    }
+    const a = start(ctx, () => callbackA++)
+    await drain(ctx.api)
+    const seqA = state(ctx).pending[0]
+    if (v.axis === 'uid') ctx.user.setUid('user-b')
+    if (v.axis === 'oid') ctx.user.setOid('org-b')
+    if (v.axis === 'type') ctx.dv.dvInfo.type = 'dataV'
+    if (v.axis === 'resource') ctx.dv.dvInfo.id = 'B-resource'
+    if (v.axis === 'copy') {
+      ctx.dv.dvInfo.id = 'copy-source'
+      ctx.dv.dvInfo.optType = 'copy'
+    }
+    const b = start(ctx, () => callbackB++)
+    await drain(ctx.api)
+    assert.equal(n, 2, 'CROSS_SCOPE_FIXTURE_MUST_SEND_BOTH_REQUESTS')
+    const finishA = async () => {
+      if (v.outcomeA === 'success') aGate.resolve({ data: 'A-id' })
+      else aGate.reject(Error('A transport unknown'))
+      return finish(a)
+    }
+    const finishB = async () => {
+      bGate.resolve({ data: v.axis === 'resource' ? { status: 2 } : 'B-id' })
+      return finish(b)
+    }
+    let ar, br, afterFirst
+    if (v.order === 'B_then_A') {
+      br = await finishB()
+      afterFirst = clone(state(ctx))
+      ar = await finishA()
+    } else {
+      ar = await finishA()
+      afterFirst = clone(state(ctx))
+      br = await finishB()
+    }
+    const final = clone(state(ctx))
+    mark({
+      event: 'both_actual_requests_terminated',
+      axis: v.axis,
+      order: v.order,
+      outcomeA: v.outcomeA,
+      callbackA,
+      callbackB,
+      terminalA: ar.terminal,
+      terminalB: br.terminal,
+      afterFirst,
+      final,
+      dvInfo: clone(ctx.dv.dvInfo)
+    })
+    assert.equal(br.terminal.remote, 'success')
+    assert.equal(br.terminal.application, 'clean')
+    assert.equal(callbackB, 1)
+    assert.equal(callbackA, 0)
+    assert.equal(final.dirty, false)
+    assert.equal(final.saveOrderUncertain, false)
+    assert.equal(final.targetId, v.axis === 'resource' ? 'B-resource' : 'B-id')
+    assert.deepEqual(final.pending, [])
+    assert.equal(final.hasUnsettledSaveInScope, false)
+    assert.equal(final.outcomeUnknown.includes(seqA), v.outcomeA === 'unknown')
+    if (v.outcomeA === 'success') assert.ok(final.archivedAckSeqs.includes(seqA))
+  })
+})
+extend('UNKNOWN-SCOPE', async parent => {
+  for (const axis of ['uid', 'oid', 'type', 'resource', 'copy'])
+    await fresh(parent, 'cross-scope-next-independent-save/' + axis, async ctx => {
+      const gate = deferred()
+      let n = 0,
+        callbackA = 0,
+        callbackB = 0
+      ctx.port.request = o => {
+        ctx.port.requests.push(clone(o))
+        if (/\/(saveCanvas|updateCanvas)$/.test(o.url))
+          return ++n === 1
+            ? gate.promise
+            : Promise.resolve({ data: o.url.endsWith('/saveCanvas') ? 'B-id' : { status: 2 } })
+        return Promise.resolve({ data: 'success' })
+      }
+      const a = start(ctx, () => callbackA++)
+      await drain(ctx.api)
+      if (axis === 'uid') ctx.user.setUid('user-b')
+      if (axis === 'oid') ctx.user.setOid('org-b')
+      if (axis === 'type') ctx.dv.dvInfo.type = 'dataV'
+      if (axis === 'resource') ctx.dv.dvInfo.id = 'B-resource'
+      if (axis === 'copy') {
+        ctx.dv.dvInfo.id = 'copy-source'
+        ctx.dv.dvInfo.optType = 'copy'
+      }
+      assert.equal(state(ctx).saveOrderUncertain, false)
+      assert.equal(state(ctx).targetId, axis === 'resource' ? 'B-resource' : null)
+      try {
+        await finish(start(ctx, () => callbackB++))
+        assert.equal(callbackB, 1)
+        assert.equal(state(ctx).dirty, false)
+        assert.equal(state(ctx).pending.length, 1)
+        ctx.dv.markQuerySingleSelectDocumentEdited()
+        await finish(start(ctx, () => callbackB++))
+        assert.equal(callbackB, 2)
+        assert.equal(state(ctx).dirty, false)
+        assert.equal(state(ctx).saveOrderUncertain, false)
+      } finally {
+        gate.resolve({ data: 'A-id' })
+        await finish(a)
+      }
+      assert.equal(callbackA, 0)
+      assert.equal(state(ctx).dirty, false)
+      assert.deepEqual(state(ctx).pending, [])
+    })
+  for (const field of ['name', 'pid'])
+    await fresh(parent, 'same-source-metadata-cannot-create-again/' + field, async ctx => {
+      const gate = deferred()
+      let requests = 0,
+        callbacks = 0
+      ctx.port.request = o => {
+        if (/\/(saveCanvas|updateCanvas)$/.test(o.url)) {
+          requests++
+          return gate.promise
+        }
+        return Promise.resolve({ data: 'success' })
+      }
+      const a = start(ctx, () => callbacks++)
+      await drain(ctx.api)
+      ctx.dv.dvInfo[field] = field === 'name' ? 'Changed name' : 'changed-folder'
+      const b = start(ctx, () => callbacks++)
+      await finish(b)
+      assert.equal(requests, 1)
+      gate.resolve({ data: 'server-id' })
+      await finish(a)
+      assert.equal(callbacks, 0)
+      assert.equal(state(ctx).dirty, true)
+      assert.equal(ctx.dv.dvInfo.id, 'server-id')
+    })
+})
+extend('UPDATE-OVERLAP-ORDERS', async parent => {
+  for (const axis of ['uid', 'oid', 'type', 'resource', 'copy'])
+    for (const order of ['old-first', 'new-first'])
+      await fresh(parent, 'same-scope-ABA-cohort/' + axis + '/' + order, async ctx => {
+        await makeUpdate(ctx)
+        const gates = [deferred(), deferred()]
+        let n = 0,
+          calls = 0
+        ctx.port.request = o =>
+          o.url.endsWith('/updateCanvas')
+            ? n < 2
+              ? gates[n++].promise
+              : Promise.resolve({ data: { status: 2 } })
+            : Promise.resolve({ data: 'success' })
+        const a = start(ctx, () => calls++)
+        await drain(ctx.api)
+        if (axis === 'uid') {
+          ctx.user.setUid('temp-user')
+          ctx.user.setUid('user-a')
+        }
+        if (axis === 'oid') {
+          ctx.user.setOid('temp-org')
+          ctx.user.setOid('org-a')
+        }
+        if (axis === 'type') {
+          ctx.dv.dvInfo.type = 'dataV'
+          ctx.dv.dvInfo.type = 'dashboard'
+        }
+        if (axis === 'resource') {
+          ctx.dv.dvInfo.id = 'temporary'
+          ctx.dv.dvInfo.id = 'server-id'
+        }
+        if (axis === 'copy') {
+          ctx.dv.dvInfo.optType = 'copy'
+          ctx.dv.dvInfo.optType = null
+        }
+        const b = start(ctx, () => calls++)
+        await drain(ctx.api)
+        assert.equal(n, 2)
+        if (order === 'old-first') {
+          gates[0].resolve({ data: { status: 2 } })
+          await finish(a)
+          gates[1].resolve({ data: { status: 2 } })
+          await finish(b)
+        } else {
+          gates[1].resolve({ data: { status: 2 } })
+          await finish(b)
+          gates[0].resolve({ data: { status: 2 } })
+          await finish(a)
+        }
+        assert.equal(calls, 0)
+        assert.equal(state(ctx).dirty, true)
+        assert.equal(state(ctx).saveOrderUncertain, true)
+        assert.deepEqual(state(ctx).pending, [])
+        await finish(start(ctx, () => calls++))
+        assert.equal(calls, 1)
+        assert.equal(state(ctx).dirty, false)
+        assert.equal(state(ctx).saveOrderUncertain, false)
+      })
+})
+extend('UNKNOWN-SCOPE', async parent => {
+  await repairMatrix(
+    parent,
+    'S048-VR-B03-ORIGIN',
+    ['clear', 'invalidate', 'uid-aba', 'other-scope-and-back', 'reenter-begin'],
+    async (ctx, variant, mark) => {
+      const origin = clone(ctx.dv.dvInfo)
+      let requests = 0,
+        callbacks = 0,
+        callbackOther = 0
+      ctx.port.request = async o => {
+        if (/\/(saveCanvas|updateCanvas)$/.test(o.url)) {
+          requests++
+          throw Error('origin unknown')
+        }
+        return { data: 'success' }
+      }
+      await finish(start(ctx))
+      assert.equal(state(ctx).outcomeUnknown.length, 1)
+      ctx.dv.dvInfo.pid = 'edited-folder'
+      ctx.dv.dvInfo.name = 'Edited name'
+      if (variant === 'clear') ctx.user.clear()
+      if (variant === 'invalidate') ctx.dv.invalidateQuerySingleSelectSession()
+      if (variant === 'uid-aba') {
+        ctx.user.setUid('temporary-user')
+        ctx.user.setUid('user-a')
+      }
+      ctx.port.request = async o => {
+        if (/\/(saveCanvas|updateCanvas)$/.test(o.url)) requests++
+        return { data: o.url.endsWith('/updateCanvas') ? { status: 2 } : 'other-id' }
+      }
+      if (variant === 'other-scope-and-back') {
+        ctx.user.setUid('user-b')
+        await finish(start(ctx, () => callbackOther++))
+        assert.equal(callbackOther, 1)
+        ctx.user.setUid('user-a')
+        ctx.dv.updateCurDvInfo({ ...origin, pid: 'edited-folder', name: 'Edited name' })
+      }
+      let beginResult, directCapture
+      if (variant === 'reenter-begin') {
+        ctx.dv.createInit('dashboard', null, 'edited-folder', null, 'Draft')
+        beginResult = ctx.dv.beginQuerySingleSelectSession({
+          resourceId: null,
+          isTemplate: false,
+          createInitCompleted: true,
+          rootEmpty: true
+        })
+      }
+      if (variant === 'clear' || variant === 'uid-aba' || variant === 'other-scope-and-back') {
+        directCapture = captured(ctx)
+        if (directCapture.ok)
+          ctx.dv.settleQuerySingleSelectSave(directCapture.token, {
+            status: 'definitely_not_written'
+          })
+      }

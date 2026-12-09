@@ -1,0 +1,114 @@
+{
+  "schema_version": "s049_renderer_residual_findings_v1",
+  "task_id": "SP007-S049-RENDERER-RESIDUAL-r001",
+  "verdict": "triage_complete_with_findings",
+  "findings": [
+    {
+      "id": "S049-RR-F01",
+      "severity": "blocking",
+      "category": "production_compensation_ownership",
+      "title": "统一文档root门控跳过仍自有的wrapper私有补偿",
+      "support": [
+        "session-ABA两条固定轨迹独立复现execution ok/behavior fail",
+        "coordinator补偿每项统一检查!prepared.isCurrentRoot，wrapper将其绑定isOwnerCurrent和canonical view/element",
+        "owner替换后原root保护成立，同时compensation_attempts为空、activeKey仍candidate、nodes仅old",
+        "design-r002:49要求owner替换后仍补偿归属旧target的私有候选项"
+      ],
+      "counterevidence": [
+        "当前新外部document根保持，并无本轮观察到的覆盖新画布",
+        "retired_candidate_pointer字段含undefined比较误判，不能用于宣称真实指针仍指候选"
+      ],
+      "first_cause": "mvp-filter-paste-coordinator.ts补偿第232行左右对所有entry施加文档root门控，未区分本wrapper/node拥有的局部写项与文档/Store目标",
+      "spread": "同补偿循环覆盖binding、chartExtRequest、drillFilters、activeKey、component、operation、nodes等私有项及全部root-bound项。当前实际事件发生于W16后，已确认W16与binding未恢复；其他项受同结构影响，逐轨迹效果尚待相应运行。",
+      "minimum_direction": "按每项真实owner判定补偿资格，root-bound文档/Store项继续使用原root保护，wrapper/node私有项继续受同对象、外写记录和当前值等于本次next的保护。不能以persistent=false代替owner分类，因为缓存也可非持久化。前向采用root检查保持。"
+    },
+    {
+      "id": "S049-RR-F02",
+      "severity": "blocking",
+      "category": "production_post_compensation_watcher",
+      "title": "W16计划残余经finally同步watcher破坏已恢复W17",
+      "support": [
+        "U01 compensation-fails-W16独立复现，原唯一违例other_owned_slot_values_restored=false",
+        "原compensation记录W17 returned=true，W16 before注入异常",
+        "新增只读sync watcher见证component old→candidate→old→undefined",
+        "finally removePasteCandidate将含候选的补偿前节点集合转为previousNodes，activeKey仍candidate，原renderer watcher以undefined覆写chartComponent"
+      ],
+      "counterevidence": [
+        "W16本身持续补偿故障属于允许的残余，不能要求该故障项本次必须恢复",
+        "补偿循环继续且主错误/补偿错误分列、每项最多一次均有证据"
+      ],
+      "first_cause": "index.vue:562-566 watcher对不存在的active node仍把undefined proxy赋给chartComponent，发生于pasteAdoptionRunning已false的finally退役之后",
+      "spread": "同一watcher亦影响session-ABA与其它形成activeKey悬空而component已恢复的退役路径。当前未证明所有normal/late-ready路径均出现。",
+      "minimum_direction": "区分active node不存在与存在节点的component实际变化。候选移除后不存在匹配node时，保护已成功补偿的W17，保留正常已存在节点的重绑定与真实卸载语义。W16按原故障保留residual与错误，继续核其他补偿。"
+    },
+    {
+      "id": "S049-RR-F03",
+      "severity": "bounded_contract_residual",
+      "category": "picture_owner_handle",
+      "title": "picture终态清除scope回调后局部timer变量仍保留原句柄",
+      "support": [
+        "固定picture轨迹独立复现final_owner_strong_references expected0/actual1",
+        "carousel scope两次尝试后released/terminal且retained=false，直接owner路径仅carouselTimer",
+        "真实disposePicture只捕获carouselTimer/innerRefreshTimer而不清空原变量",
+        "对象/数字句柄两组真实方法控制均保留两变量，scope仍正确两轮完成",
+        "design-r002:63包含本地ref清理，第78行要求有界终结后释放owner强引用"
+      ],
+      "counterevidence": [
+        "Node Timeout已_destroyed=true，未观察到计时仍运行",
+        "浏览器通常返回数字句柄，数字残余不能用于证明浏览器堆内存泄漏",
+        "内存增长、持续SDK泄漏和业务端可见影响均未测量"
+      ],
+      "first_cause": "Component.vue:363-367捕获timer后只给cleanup闭包，carouselTimer与innerRefreshTimer未detach",
+      "spread": "同结构适用于innerRefreshTimer。cancelImageWait在真实finish中已有compare-and-clear，首故障期间仍可能由scope保留，但本轮未确认其终态残余。",
+      "minimum_direction": "捕获原cancel/timer后将同代owner活动变量detach，cleanup callback继续持有捕获值直到有界终结，失败重试不丢句柄，第二轮后释放callback。按对象引用与数字句柄分别声明观察。"
+    },
+    {
+      "id": "S049-RR-F04",
+      "severity": "required_observer_correction",
+      "category": "retired_pointer_identity",
+      "title": "retired_candidate_pointer把undefined等同缺失handle.component",
+      "support": [
+        "诊断两场景最终chartComponent均undefined",
+        "实际handle无component自有属性，child.handle?.component为undefined",
+        "表达式chartComponent===child.handle?.component因两端undefined返回true",
+        "W17真正采用对象来自node.renderer.component，harness中为child.component.component"
+      ],
+      "counterevidence": [
+        "activeKey不在当前nodeKeys中的事实仍成立",
+        "U01 W17前像未恢复及session-ABA私有补偿缺失仍有独立硬证据"
+      ],
+      "first_cause": "wrapper-traces.mjs:2438附近未做非空对象检查，且未预先绑定实际renderer component身份",
+      "minimum_direction": "在退役前捕获真实采用的非空renderer component对象，按该身份比较；未知/undefined分别记录，原expected与历史失败保留。该纠正不能自动将本三轨迹判pass。"
+    },
+    {
+      "id": "S049-RR-F05",
+      "severity": "bounded_static_gap_pending_version_matched_runtime",
+      "category": "shared_retirement_policy",
+      "title": "共享retire入口的有限策略与报告吸收仍缺静态接线",
+      "support": [
+        "冻结r003 retireFilterPasteHandle只try handle.dispose并日志catch，返回void，无报告读取/有限退役队列",
+        "wrapper retirePasteNode与Thin late-ready等使用该helper",
+        "design-r002 F03要求wrapper/late-ready同handle两轮预算与CleanupReport",
+        "补充冻结observer r003、representatives-r002 thin一条execution ok/behavior fail，helper表达式尝试1、表达式body0"
+      ],
+      "counterevidence": [
+        "该thin故障在retireFilterPasteHandle(result.handle)表达式执行前注入，helper及SDK内部均尚未由该表达式进入",
+        "runner随后还有actualHandle.dispose直接清理，表达式body0不能作为所有底层资源最终未释放的证据",
+        "child内部cleanup scope已有有限策略，不能从helper静态缺口推导所有family都失败"
+      ],
+      "first_cause": "共享退役helper未消费CleanupReport/关联原handle预算，现有thin受控表达式前故障缺同入口恢复观察",
+      "minimum_direction": "保留原失败，按同handle身份补核共享退役的报告吸收和明确before-effect失败的有限恢复。任何SDK已进入后的未知结果继续partial_unknown，避免无条件重放。该项待匹配新版本准入与运行，本轮只读静态及固定报告。"
+    }
+  ],
+  "original_scope_unchanged": {
+    "CR": 24,
+    "QAC": 11,
+    "Sessions": 7,
+    "closed_CR": 10,
+    "closed_QAC": [
+      "QAC-02"
+    ]
+  },
+  "production_and_tests_modified": false,
+  "new_architecture_review": false
+}

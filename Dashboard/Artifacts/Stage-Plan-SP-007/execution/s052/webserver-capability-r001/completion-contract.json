@@ -1,0 +1,194 @@
+{
+  "schema": "s052_webserver_api_capability_design.v1",
+  "status": "design_candidate_not_admitted",
+  "parent_goal": "DE-QUALITY-001",
+  "session": "DE-EXEC-S052",
+  "scope_ref": {
+    "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/webserver-capability-r001/scope.md",
+    "sha256": "c9c504d1358ead280b8db99431dd6304f906a495e68a35a69862f92e9e404705"
+  },
+  "parent_safe_slice": {
+    "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/pre-review-output-r002/safe-next-slice-r002.json",
+    "sha256": "2d6a41105379a81fef26971da1bc4a98d065d81af6e79d7f36718a10ac3fe94e"
+  },
+  "exact_dependency_evidence": {
+    "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/dependencies-r001/result.json",
+    "sha256": "470f988a9df3f67a5a111a00d2c23ce225079939ef32993e11d2d00a2679ee3a"
+  },
+  "dependency_independent_review": {
+    "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/image-comparison-r001/pre-review/review.md",
+    "sha256": "442c0c72aaa0ac54926e66480c3e3312f3307d1fa46c4780a64ae5c01ecd0ad3"
+  },
+  "actual_framework_source": {
+    "path": "core/core-frontend/tests/quality/s052-tooling/node_modules/playwright/lib/runner/index.js",
+    "sha256": "fc99c5a834c26d5c358b557ea3f224d2dbff982e07b20280b441538dcd5a0091"
+  },
+  "cases": [
+    {
+      "case_id": "S052-WEBSERVER-SPIKE/ready_and_expected_shutdown",
+      "project": "framework_service_spike",
+      "input": {
+        "server": "bounded Node/Python HTTP200",
+        "shutdown": "framework fixture teardown SIGTERM",
+        "sentinel": "unrelated session"
+      },
+      "required_observation": {
+        "test_exit": 0,
+        "server_stopped": true,
+        "sentinel_alive": true
+      },
+      "status": "not_run_release_not_selected",
+      "purpose": "核成熟框架覆盖/缺口，不提前实现manager或把有待测量的结果写pass"
+    },
+    {
+      "case_id": "S052-WEBSERVER-SPIKE/natural_seven_before_ready",
+      "project": "framework_service_spike",
+      "input": {
+        "server": "exit7 before listening"
+      },
+      "required_observation": {
+        "test_exit": "nonzero",
+        "application_failure_not_success": true
+      },
+      "status": "not_run_release_not_selected",
+      "purpose": "核成熟框架覆盖/缺口，不提前实现manager或把有待测量的结果写pass"
+    },
+    {
+      "case_id": "S052-WEBSERVER-SPIKE/natural_seven_after_ready",
+      "project": "framework_service_spike",
+      "input": {
+        "server": "HTTP200 then exit7 after explicit barrier"
+      },
+      "required_observation": {
+        "application_outcome": "failure",
+        "report_can_attribute_exit7": "must determine",
+        "gate": "if framework cannot expose/detect, record must-have gap; no false pass"
+      },
+      "status": "not_run_release_not_selected",
+      "purpose": "核成熟框架覆盖/缺口，不提前实现manager或把有待测量的结果写pass"
+    },
+    {
+      "case_id": "S052-WEBSERVER-SPIKE/lease_global_timeout",
+      "project": "framework_service_spike",
+      "input": {
+        "server": "ready, blocked test",
+        "global_timeout_ms": 500
+      },
+      "required_observation": {
+        "test_exit": "nonzero",
+        "classification_source": "standard timedOut/interrupted; application vs lease attribution must determine"
+      },
+      "status": "not_run_release_not_selected",
+      "purpose": "核成熟框架覆盖/缺口，不提前实现manager或把有待测量的结果写pass"
+    },
+    {
+      "case_id": "S052-WEBSERVER-SPIKE/TERM_then_KILL",
+      "project": "framework_service_spike",
+      "input": {
+        "server": "ignore TERM, self exit max4s",
+        "grace_ms": 150
+      },
+      "required_observation": {
+        "framework_sends_TERM_then_KILL": "must observe on selected release",
+        "only_own_group": true,
+        "sentinel_alive": true
+      },
+      "status": "not_run_release_not_selected",
+      "purpose": "核成熟框架覆盖/缺口，不提前实现manager或把有待测量的结果写pass"
+    },
+    {
+      "case_id": "S052-WEBSERVER-SPIKE/natural_leader_descendant",
+      "project": "framework_service_spike",
+      "input": {
+        "server": "leader0/7 with same-group bounded descendant4s"
+      },
+      "required_observation": {
+        "group_empty": "must observe, leader_reaped alone insufficient",
+        "gap_policy": "unknown/remains => original cleanup gap; no external scan/kill"
+      },
+      "status": "not_run_release_not_selected",
+      "purpose": "核成熟框架覆盖/缺口，不提前实现manager或把有待测量的结果写pass"
+    },
+    {
+      "case_id": "S052-WEBSERVER-SPIKE/env_inheritance",
+      "project": "framework_service_spike",
+      "input": {
+        "parent_extra_key": "S052_ENV_SENTINEL",
+        "webServer_env_keys": [
+          "PATH",
+          "LANG",
+          "TZ",
+          "TMPDIR"
+        ]
+      },
+      "required_observation": {
+        "child_extra_key_present": "measure; do not assume replacement",
+        "remedy_if_merged": "standard sanitized outer env/fixed preflight, not secret dump"
+      },
+      "status": "not_run_release_not_selected",
+      "purpose": "核成熟框架覆盖/缺口，不提前实现manager或把有待测量的结果写pass"
+    },
+    {
+      "case_id": "S052-WEBSERVER-SPIKE/ready403_wrong_identity",
+      "project": "framework_service_spike",
+      "input": {
+        "server": "HTTP403 wrong fixture nonce/JAR identity"
+      },
+      "required_observation": {
+        "framework_ready_may_be_true": true,
+        "business_preflight_accept": false
+      },
+      "status": "not_run_release_not_selected",
+      "purpose": "核成熟框架覆盖/缺口，不提前实现manager或把有待测量的结果写pass"
+    },
+    {
+      "case_id": "S052-WEBSERVER-SPIKE/existing_port",
+      "project": "framework_service_spike",
+      "input": {
+        "server": "unrelated owned sentinel listening",
+        "reuseExistingServer": false
+      },
+      "required_observation": {
+        "framework_refuses_reuse": true,
+        "unrelated_server_stays_alive": true
+      },
+      "status": "not_run_release_not_selected",
+      "purpose": "核成熟框架覆盖/缺口，不提前实现manager或把有待测量的结果写pass"
+    },
+    {
+      "case_id": "S052-WEBSERVER-SPIKE/parent_error_and_group_unknown",
+      "project": "framework_service_spike",
+      "input": {
+        "server": "bounded subprocess, test error; no trustworthy member observation"
+      },
+      "required_observation": {
+        "cleanup_proof": "unknown until source/spike readback",
+        "cannot_claim_group_empty": true
+      },
+      "status": "not_run_release_not_selected",
+      "purpose": "核成熟框架覆盖/缺口，不提前实现manager或把有待测量的结果写pass"
+    }
+  ],
+  "observation_policy": {
+    "known_assertions": "ready_and_expected_shutdown应标准run0且server停止/sentinel活；before-ready7应标准run非零；403 wrong identity不可被业务preflight接受；reuse=false已有owned sentinel端口应拒绝且不得停止sentinel；env仅给哨兵key，现锁版源码预期合并继承，不能宣称env对象替换。",
+    "capability_unknown": "after-ready7/raw application exit、lease归因、TERM→KILL、自然leader0/7同组子孙、parent-error/group-unknown先收标准run退出/日志和有限PID/PGID事实。可得覆盖或缺口；未知必须Unknown，不能把观察报告=CR22修复。",
+    "unknown_is_not_a_green": "spike测试本身收齐数据可以成功；capability满足与否独立记录。标准run0而应用exit7未被察觉必须明确gap，不能变成业务成功；不生成自研通用classification平台。",
+    "process_safety": "toy server及每个descendant自身最长4s，所有待测流程有标准有限timeout；原声明globalTimeout500ms/grace150ms保留。记录的仅为本次spawn PID/PGID，sentinel在独立session。不可观察/身份漂移不扫描或向外部PID发信号；等待自限进程结束并读回。cleanup失败单列标准失败/附件，不重复造完整回收器。"
+  },
+  "criteria": [
+    "10个原身份/输入/期望保持，各有完整标准命令/报告/应用和清理观察；未知不是通过",
+    "只使用标准Playwright request/webServer/fixture/expect，不需浏览器、不新造平台",
+    "所有toy自限4s/只观察自有PID且不触用户服务；原最小env要求保持",
+    "后续必要补充仅依据实测缺口，当前不关闭原CR/Session/Goal"
+  ],
+  "actual_case_denominator": 10,
+  "browser_requirement_disposition": "本API能力阶段不需要browser；原真实浏览器与完整safe-slice的browser准备仍未完成，不claim已覆盖",
+  "forbidden": [
+    "生产/业务服务/数据库",
+    "认领已有端口或杀不明PID",
+    "下载浏览器/安装依赖",
+    "新的通用runner/manager/任意命令接口",
+    "把标准测试0当应用exit7成功"
+  ],
+  "claim_ceiling": "固定release/当前平台的标准webServer API能力事实及缺口，非产品或完整进程平台验收"
+}

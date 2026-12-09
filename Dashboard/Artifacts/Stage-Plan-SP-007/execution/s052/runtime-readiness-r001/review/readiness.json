@@ -1,0 +1,162 @@
+{
+  "schema_version": "s052_runtime_readiness_design_review_v1",
+  "reviewer": "/root/s052_pre_review_r003",
+  "at": "2026-11-26T04:01:14.957304+00:00",
+  "verdict": "READ_ONLY_ASSESSMENT_COMPLETE_WITH_OUTPUT_HYGIENE_EXCEPTION",
+  "verdict_zh": "只读准备评估已形成，存在一次配置输出脱敏偏差；环境就绪与产品行为未验证",
+  "runtime_ready": false,
+  "criteria": {
+    "E01": "assessed_candidate_not_run",
+    "E02": "assessed_conditional_feasibility_not_run",
+    "E03": "no_launch_install_build_or_user_profile_access; output_redaction_exception_recorded",
+    "E04": "preserved_24CR_11QAC_7Sessions_20_closed"
+  },
+  "facts": {
+    "chrome_version": "158.0.8127.38",
+    "chrome_info_plist_sha256": "a1387518c2af64ea6895aac6e6665e2b6e1c3641e57d7b177db4c34e53f905c6",
+    "playwright_version": "1.65.1",
+    "public_channel_route_available_in_installed_code": true,
+    "launch_generates_task_temp_profile_in_installed_code": true,
+    "browser_compatibility": "not_observed",
+    "alternative_headless_version": "159.0.8154.6",
+    "alternative_revision": "1255",
+    "alternative_ffmpeg_revision": "1013",
+    "downloaded_this_review": false,
+    "jar": {
+      "path": "core/core-backend/target/CoreApplication.jar",
+      "bytes": 228250797,
+      "sha256": "0e9840bea80caefc3d353a7b62d203505c280396923f91001769f62d7c3e66e5",
+      "same_as_SP005_and_S047": true,
+      "baked_profile": "standalone",
+      "desktop_config_equal_current_source": true,
+      "standalone_config_equal_current_source": true,
+      "main_config_equal_after_maven_profile_version_filtering": true,
+      "h2_library": "2.2.220",
+      "static_file_count": 1314,
+      "git_properties_present": false,
+      "build_info_present": false,
+      "current_source_provenance": "not_proven",
+      "runtime_owner": "not_proven",
+      "entries": [
+        {
+          "path": "META-INF/MANIFEST.MF",
+          "sha256": "26d4927dfa89ea4e66a1f9a12bb547800415afe0b5e0949a55406ccfce7be4e6"
+        },
+        {
+          "path": "META-INF/maven/io.dataease/core-backend/pom.properties",
+          "sha256": "b5e8b38aadb66a95e4f3c6541cbb32b0d3481002b61be4f3eee3c6c967f822c6"
+        },
+        {
+          "path": "BOOT-INF/classes/application.yml",
+          "sha256": "e743c8d1f83884740d7116bfab67e485e4b88453301d02930b39f90037e803dd"
+        },
+        {
+          "path": "BOOT-INF/classes/application-desktop.yml",
+          "sha256": "e8cd8f4f284e6e0bf21457169339faa554c82c2bb5edb1b658fa5e10a6c5e2f7"
+        },
+        {
+          "path": "BOOT-INF/classes/application-standalone.yml",
+          "sha256": "43210a592560d324aae73f6e11b9886186d0c7fff15f8d52b3303cbfae518905"
+        },
+        {
+          "path": "BOOT-INF/lib/common-3.2.0.jar",
+          "sha256": "cfec949a06bf5ec259f8172bfbee16474a3c0ce52316853a1c08ac67b9019ce5"
+        },
+        {
+          "path": "BOOT-INF/lib/h2-2.2.220.jar",
+          "sha256": "978ab863018d3f965e38880571c36293ea8b10a8086194159c4d5d20b50f0a57"
+        },
+        {
+          "path": "BOOT-INF/classes/io/dataease/CoreApplication.class",
+          "sha256": "88b17bf0950962708f85596e34f5813b69794000f129676664a8da358cdaeee2"
+        },
+        {
+          "path": "BOOT-INF/classes/io/dataease/listener/EhCacheStartListener.class",
+          "sha256": "64dd1f2b2a7c6a5846751d726a7d09d2bfc93fa201ef77434c621af236a8a942"
+        },
+        {
+          "path": "BOOT-INF/classes/io/dataease/listener/InitSqlListener.class",
+          "sha256": "820616db2cbd0651e23e63e4c176abb302cfb6bb4b503caa044b10b6d77d61fc"
+        },
+        {
+          "path": "BOOT-INF/classes/io/dataease/datasource/manage/EngineManage.class",
+          "sha256": "c6cf1210bf1ad206d5f28a81b797dae592fbed9ba376aade7ee1fcd0dc9868f5"
+        },
+        {
+          "path": "BOOT-INF/classes/io/dataease/visualization/server/DataVisualizationServer.class",
+          "sha256": "2c410de4fc27be262b968193c30f1f9e8a0275410ab0074131ee80b2adebd3a3"
+        }
+      ]
+    },
+    "mysqld_probe": "facts.json recorded exit -6 missing libprotobuf; not_repeated",
+    "docker": "facts.json absent; not_repeated",
+    "redis_probe": "facts.json recorded version 8.10.2; no service started"
+  },
+  "recommendations": [
+    {
+      "id": "R01",
+      "recommendation": "优先公开channel chrome、全新任务profile、标准launch/newContext；不连接现有Chrome/CDP、不读用户profile",
+      "preconditions": [
+        "独立运行计划/准入绑定工具、浏览器元数据、任务资源和销毁边界",
+        "只访问允许的任务HTTP地址，保留原file策略",
+        "首次小烟测核实际browser.version、隔离profile、目标DOM/交互/截图及进程清理"
+      ]
+    },
+    {
+      "id": "R02",
+      "recommendation": "Chrome158实际不兼容或要求锁版重现时，使用本包本地锁定CLI准备chromium --only-shell；159/1255及ffmpeg1013单列",
+      "preconditions": [
+        "新的依赖/下载准入绑定固定锁、平台、来源、目标私有缓存、版本和实际日志",
+        "不运行install chrome或with-deps，不更改系统浏览器/全局环境",
+        "不同浏览器渲染基线不得混算PNG差异"
+      ]
+    },
+    {
+      "id": "R03",
+      "recommendation": "优先任务独有文件H2 metadata + 独立H2 engine + JCache；不用现有数据库/Redis",
+      "preconditions": [
+        "运行产物与当前后端/SDK/前端实际来源绑定，旧Jar仅作历史有界基线",
+        "单一spring.profiles.active=desktop；私有JVM user.home/工作目录/配置/所有数据路径/日志/缓存",
+        "ConfigUtils所需任务home/opt/dataease3.0/config/application.yml与Spring配置都显式生成，不读取或复制用户配置",
+        "禁用H2 console并明确loopback/新端口；AUTO_SERVER网络语义须单独评估，单进程候选优先禁用",
+        "主类硬写java.io.tmpdir为null，私有work/null预建并实测路径；单-D覆盖不足",
+        "新空库允许自动DDL/迁移/默认数据，仅清理任务自己创建资源，初始化/调度不连接既有数据源",
+        "当前前端API代理必须定向任务新后端，不能依赖现有7070/8100/8110或Jar旧static"
+      ]
+    },
+    {
+      "id": "R04",
+      "recommendation": "仅需要Redis分支覆盖时使用独有Redis进程、loopback新端口和私有dir/pid/log；不能仅以namespace复用已有实例",
+      "reason": "启动RedisCacheListener会扫描并删除含de_v3_的key；不同cache实现TTL/引用语义不等价"
+    }
+  ],
+  "unknowns": [
+    "Chrome签名/实际执行版本/企业策略/协议兼容/字体与截图结果",
+    "当前源码到Jar及内嵌SDK/旧前端资源的完整可重现映射",
+    "desktop首次迁移、文件权限、任务配置优先级、H2文件重开和后台外连的实际结果",
+    "原MVP DEV权限桩、真实组件和当前保存HTTP调用在新环境是否可达",
+    "实际数据库/Provider/真实权限/DEV49和S053全量义务"
+  ],
+  "output_hygiene_exception": {
+    "what": "早期源配置摘录遗漏屏蔽aes-key、aes-iv、apisix key等仓库模板常量字段，工具输出含字面量；此报告不复述值",
+    "boundary": "未读取用户外部配置、Chrome profile或业务数据库；不能据此认定模板字面量未被任何环境使用",
+    "correction": "后续读取只输出白名单语义布尔值和摘要",
+    "E03_clean_output_claim": false
+  },
+  "actions_not_performed": [
+    "browser/service/DB/cache启动",
+    "安装/下载/联网/构建",
+    "修理全局Homebrew/MySQL",
+    "认领或关闭现有服务",
+    "读取用户Chrome profile/窗口/历史",
+    "TCO file访问或绕过策略",
+    "修改生产或测试源码"
+  ],
+  "goal_denominator": {
+    "CR": 24,
+    "QAC": 11,
+    "Sessions": 7,
+    "closed_CR": 20
+  },
+  "CR_or_Session_or_Goal_closed": false
+}

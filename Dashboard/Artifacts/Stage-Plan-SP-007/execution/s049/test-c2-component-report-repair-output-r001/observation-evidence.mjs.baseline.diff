@@ -1,0 +1,54 @@
+--- baseline/core/core-frontend/tests/quality/s049-paste-reliability/observation-evidence.mjs
++++ candidate/core/core-frontend/tests/quality/s049-paste-reliability/observation-evidence.mjs
+@@ -858,6 +858,29 @@
+     }
+   const binding = bindings?.[0]
+   const ownershipEdges = binding?.ownership_edges || []
++  const dynamicMapSDK = /^chart:map-refresh:\d+:sdk$/.test(binding?.item_id || '')
++  const componentSources = binding?.component_report_sources || []
++  if (
++    dynamicMapSDK &&
++    (ownershipEdges.length !== 1 ||
++      !Array.isArray(ownershipEdges[0].component_parent_scope_identities) ||
++      ownershipEdges[0].component_parent_scope_identities.length !== 1 ||
++      componentSources.length !== 1 ||
++      binding.owner_reports?.length !== 1 ||
++      componentSources[0].original_reader_absorbed !== true ||
++      componentSources[0].owner_report_index !== 0 ||
++      componentSources[0].component_parent_scope_identity !==
++        ownershipEdges[0].component_parent_scope_identities[0] ||
++      componentSources[0].refresh_parent_scope_identity !==
++        ownershipEdges[0].parent_scope_identity ||
++      componentSources[0].child_scope_identity !== binding.scope_identity)
++  )
++    return {
++      report_present: structured.length > 0,
++      role_ids: roles,
++      unavailable_code: 'MAP_COMPONENT_ANCESTRY_MISSING',
++      unavailable: '动态map SDK缺失唯一组件祖先链或组件原reader吸收来源'
++    }
+   if (
+     ownershipEdges.some(
+       edge =>
+@@ -889,6 +912,13 @@
+       report_present: true,
+       role_ids: roles,
+       unavailable: '当前SDK对应多个实际父scope复合报告，保留歧义'
++    }
++  if (dynamicMapSDK && owners.length !== 1)
++    return {
++      report_present: structured.length > 0,
++      role_ids: roles,
++      unavailable_code: 'MAP_COMPONENT_REPORT_TARGET_MISMATCH',
++      unavailable: '动态map SDK组件汇总报告与当前目标scope/item不一致'
+     }
+   const report =
+     (owners.length === 1 ? owners[0] : null) ||
+@@ -932,6 +962,7 @@
+         }
+       : null,
+     actual_ownership_edges: ownershipEdges,
++    component_report_sources: componentSources,
+     target_scope_current_report: binding?.report ?? null,
+     owner_report_snapshot_history: binding?.owner_report_history || [],
+     terminal: report.terminal,

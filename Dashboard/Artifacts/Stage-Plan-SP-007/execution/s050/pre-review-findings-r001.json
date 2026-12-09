@@ -1,0 +1,363 @@
+{
+  "schema_version": "de_quality_s050_pre_review_v1",
+  "session_id": "DE-EXEC-S050",
+  "reviewer": "/root/s050_pre_review",
+  "role": "semantic",
+  "mode": "full_baseline",
+  "review_round": 1,
+  "max_rounds": 3,
+  "remaining_rounds": 2,
+  "artifact_identity": "DE-EXEC-S050",
+  "reviewed_at_utc": "2026-11-18T01:47:32.878960+00:00",
+  "bound_artifacts": [
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/design-r001.md",
+      "sha256": "336df39ae10b193d45a37c524e5b1fca1ad6bd072964efe3d4c8188adf1edbf7"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/cases-r001.json",
+      "sha256": "6a77ff84c5df593f14e6c5e4c41b60ec52b29c762cbc5e50f4f616d2c514169c"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/source-trace-r001.json",
+      "sha256": "c0255f9ef5a6b1c9e1fe1fc18b5c4c0da77a1834ad0b2fcd30e3519cd1c2ffd3"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/design-output-r001/fixtures-r001.json",
+      "sha256": "ac1bbe5cf6bdb32616b65c68850218248ddfd6a15e47fc02745d12cfb1e42049"
+    },
+    {
+      "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/design-output-r001/delivery-manifest-r001.json",
+      "sha256": "c50c36ac6431613d0976d71f5dd0999949511a81f13ad37df2c50ba3de782221"
+    }
+  ],
+  "card": {
+    "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/pre-review-package-r001/card.json",
+    "canonical_sha256": "c99e38b037aabd23d5ef78a9d07ee1acd4d4c8f3e59ec1d2d8d8ff2011b5eef8",
+    "validation": "pass"
+  },
+  "design_freeze_validity": {
+    "verdict": "FAIL",
+    "reason": "两处异步冻结输入未形成所声明语义，跨数组阶段及整体空转换的兼容保护缺失。"
+  },
+  "implementation_entry_readiness": {
+    "verdict": "FAIL",
+    "scope": "当前完整S050生产/测试实现包",
+    "admission_granted": false,
+    "reason": "修复三个冻结缺口后进行第二轮Delta核查及独立匹配准入。"
+  },
+  "overall_verdict": "BLOCKED",
+  "findings": [
+    {
+      "id": "S050-PR1-F01",
+      "priority": "P1",
+      "blocking": true,
+      "classification": "S4/S5",
+      "surface": [
+        "L2",
+        "L5"
+      ],
+      "title": "无默认值轨迹在真实refresh前没有建立所声明选值",
+      "original_cr_ids": [
+        "CR-16"
+      ],
+      "original_qac_ids": [
+        "QAC-06"
+      ],
+      "sources": [
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/cases-r001.json",
+          "line": 7085,
+          "case_id": "S050-ASYNC-supported-no-default"
+        },
+        {
+          "path": "core/core-frontend/src/custom-component/v-query/Select.vue",
+          "line": 1049
+        },
+        {
+          "path": "core/core-frontend/src/custom-component/v-query/Select.vue",
+          "line": 743
+        },
+        {
+          "path": "core/core-frontend/src/custom-component/v-query/Select.vue",
+          "line": 760
+        }
+      ],
+      "observed": "按given在挂载前关闭default并删除defaultValue后，真实init将选择设为undefined。refresh capture=null，后续pick C和initial缺C只产生2次请求，冻结expected需要verification共3次。",
+      "impact": "该冻结事件未形成late-selection共享子协议，可能诱导Builder修改只读Select以满足无效输入预期。",
+      "minimum_fix": [
+        "bootstrap后、refresh前通过真实pick建立A，再按原事件选择C。",
+        "冻结选值建立和capture时点，default缺键及模型design投影匹配。",
+        "在隔离SFC/模型重放该稳定身份后更新冻结候选。"
+      ],
+      "evidence": [
+        "pre-review-probes-r001/no-default.stdout",
+        "pre-review-probes-r001/no-default.stderr"
+      ],
+      "probe_marker": "FROZEN_NO_DEFAULT_VERIFICATION_COUNT",
+      "probe_execution": "ok",
+      "probe_exit": 1,
+      "same_family_review": "九条intersection及三个configuration_overrides已核，其余两个缺省变体保留default=A。",
+      "admission_effect": "阻断当前完整Design Freeze与完整Builder入口",
+      "human_authority_required": false
+    },
+    {
+      "id": "S050-PR1-F02",
+      "priority": "P1",
+      "blocking": true,
+      "classification": "S5",
+      "surface": [
+        "L2",
+        "L5"
+      ],
+      "title": "过滤条件变化事件未改变真实请求filter",
+      "original_cr_ids": [
+        "CR-16"
+      ],
+      "original_qac_ids": [
+        "QAC-06"
+      ],
+      "sources": [
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/cases-r001.json",
+          "line": 4666,
+          "case_id": "S050-ASYNC-dataset-filter-change-success"
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/cases-r001.json",
+          "line": 5530,
+          "case_id": "S050-ASYNC-dataset-filter-change-failure"
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/cases-r001.json",
+          "line": 9275
+        },
+        {
+          "path": "core/core-frontend/src/custom-component/v-query/Select.vue",
+          "line": 214
+        },
+        {
+          "path": "core/core-frontend/src/custom-component/v-query/Select.vue",
+          "line": 1085
+        }
+      ],
+      "observed": "单节点q1级联fixture更改自身currentSelectValue，再调用真实q1-select回调。旧verification及新requestInput.filter均为[]，只触发isFromRemote屏障。",
+      "impact": "两条已声明filter变化身份没有覆盖其命名的请求输入变化。",
+      "minimum_fix": [
+        "为这两个case配置实际上游节点及q1目标节点。",
+        "事件明确修改上游节点，冻结前后filter字面值并先验证真实请求输入变化。",
+        "再验证晚到核对成功和失败均不应用，保持其它轨迹基线。"
+      ],
+      "evidence": [
+        "pre-review-probes-r001/dataset-filter.stdout",
+        "pre-review-probes-r001/dataset-filter.stderr"
+      ],
+      "probe_marker": "FROZEN_DATASET_FILTER_EVENT_MUST_CHANGE_FILTER",
+      "probe_execution": "ok",
+      "probe_exit": 1,
+      "same_family_review": "37条组件适配事件目标、14模型身份轴及currentObservationInput来源已核。",
+      "admission_effect": "阻断当前完整Design Freeze与完整Builder入口",
+      "human_authority_required": false
+    },
+    {
+      "id": "S050-PR1-F03",
+      "priority": "P1",
+      "blocking": true,
+      "classification": "S2/S5",
+      "surface": [
+        "L2",
+        "L5"
+      ],
+      "title": "共同重构尚缺跨数组阶段和整体空转换的冻结保护",
+      "original_cr_ids": [
+        "CR-08",
+        "CR-12"
+      ],
+      "original_qac_ids": [
+        "QAC-05",
+        "QAC-06"
+      ],
+      "sources": [
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/design-r001.md",
+          "line": 48
+        },
+        {
+          "path": "core/core-frontend/src/custom-component/filter-copy/query-ordinary-select-rebuild.ts",
+          "line": 269
+        },
+        {
+          "path": "core/core-frontend/src/custom-component/filter-copy/query-ordinary-select-rebuild.ts",
+          "line": 310
+        },
+        {
+          "path": "core/core-frontend/src/custom-component/filter-copy/query-ordinary-select-rebuild.ts",
+          "line": 327
+        },
+        {
+          "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/design-output-r001/freeze-cases.py",
+          "line": 44
+        }
+      ],
+      "observed": "逐condition合并field/shape的自有坏变异与原实现对142个模式冻结案的actual完全相等。新增前condition形态错+后condition字段错时，原返回UNSUPPORTED_FIELD，变异返回UNSUPPORTED_SHAPE。三模式整体source/plan/directory空数组均接受并返回空输出，235身份无该输入。",
+      "impact": "共享core可能在现有同身份GREEN下改变有意义的全数组拒绝优先级，或把逐condition非空限制误施于整体空过滤。",
+      "minimum_fix": [
+        "明确全condition/node数组分阶段验证。",
+        "冻结跨condition与condition/node的基础输入、字段、形态多故障顺序。",
+        "冻结三模式整体空source/plan/directory合法空结果，保留原支持行为。",
+        "新增稳定见证或显式case演进，保留原235身份和旧证据。"
+      ],
+      "evidence": [
+        "pre-review-probes-r001/review-array-phases.mjs",
+        "pre-review-probes-r001/array-phases-result.json"
+      ],
+      "probe_execution": "ok",
+      "probe_exit": 0,
+      "same_family_review": "三个模式的完整condition/node数组、plan/directory阶段及原三组fixture/额外测试顺序断言已核。",
+      "admission_effect": "阻断当前完整Design Freeze及共同重构入口",
+      "human_authority_required": false
+    },
+    {
+      "id": "S050-PR1-F04",
+      "priority": "P2",
+      "blocking": false,
+      "classification": "S4",
+      "surface": [
+        "L4",
+        "L5"
+      ],
+      "title": "设计卡raw与canonical摘要语义需明确",
+      "original_cr_ids": [],
+      "original_qac_ids": [],
+      "observed": "两个设计卡JSON对象相等，canonical SHA一致。source-trace/delivery使用package/card.json raw SHA，Design使用canonical SHA。",
+      "minimum_fix": [
+        "身份记录明确摘要序列化，后续准入按实际消费端重算相同表示。"
+      ],
+      "admission_effect": "本项为身份记录整理，内容无漂移，不单独阻断",
+      "human_authority_required": false
+    },
+    {
+      "id": "S050-PR1-F05",
+      "priority": "P2",
+      "blocking": false,
+      "classification": "S4/S5",
+      "surface": [
+        "L5"
+      ],
+      "title": "十二条超域配置的legacy观察说明偏概括",
+      "original_cr_ids": [
+        "CR-16"
+      ],
+      "original_qac_ids": [
+        "QAC-06"
+      ],
+      "observed": "12条unsupported已定义观察支持关闭、旧响应失效和零verification，但legacy_contract统一为概括文字。",
+      "minimum_fix": [
+        "正式harness将需验证的legacy展示/合法副作用转成具体投影或独立关系断言。"
+      ],
+      "admission_effect": "Select默认只读，此文字整理不单独阻断当前入口，完整验收须有实际断言",
+      "human_authority_required": false
+    }
+  ],
+  "blocking_finding_ids": [
+    "S050-PR1-F01",
+    "S050-PR1-F02",
+    "S050-PR1-F03"
+  ],
+  "nonblocking_finding_ids": [
+    "S050-PR1-F04",
+    "S050-PR1-F05"
+  ],
+  "deterministic_precheck": {
+    "source_refs": 68,
+    "source_sha_mismatches": 0,
+    "delivery_refs": 76,
+    "delivery_sha_mismatches": 0,
+    "source_before_snapshots": 49,
+    "snapshot_sha_mismatches": 0,
+    "source_anchors": 29,
+    "anchor_mismatches": 0,
+    "case_counts": {
+      "cases": 159,
+      "integration_cases": 4,
+      "async_traces": 60,
+      "tool_cases": 7,
+      "controls": 5
+    },
+    "case_total": 235,
+    "duplicate_ids": [],
+    "fixture_count": 159,
+    "fixture_sha_mismatches": 0,
+    "original_hash_changes": []
+  },
+  "checked_domains": [
+    {
+      "id": "CR08-original-contract",
+      "result": "原三合同逐condition非空、继承及支持域优先级有效；96组合成立；整体空过滤需F03冻结保护。"
+    },
+    {
+      "id": "CR09-structure-comparison",
+      "result": "对象无序、数组顺序/重复、值/类型/extra键及原JSON边界均核。"
+    },
+    {
+      "id": "CR10-clone-public-chain",
+      "result": "carrier/session合法自有__proto__丢键复现，target公开路径当前通过，null原型和共享引用兼容10案通过。"
+    },
+    {
+      "id": "CR12-shared-flow",
+      "result": "固定三模式和小数据工具有具体维护收益，真实导入者及错误/缺键/值差异已核；F03保护全数组阶段和整体空根。"
+    },
+    {
+      "id": "CR16-independent-oracle",
+      "result": "当前合同允许独立oracle方案，旧phase authority非永久禁止纯函数复用。独立fixture身份、SFC真实生命周期、单侧坏变异及14模型身份边界验证成立，F01/F02仍阻断。"
+    },
+    {
+      "id": "maintenance-types-replay",
+      "result": "三个新入口及57默认计划有界；旧56源清单、s048/49选择集与限额定向复验，未来types正负例及空树replay仍待落地。"
+    },
+    {
+      "id": "authority-state-write-scope",
+      "result": "原24/11/7、14/24及QAC02/04保持，七生产路径/三新tests/有限维护增量合理，旧source/tests/设计/状态本轮只读。"
+    }
+  ],
+  "not_executed": [
+    {
+      "scope": "正式60轨迹完整harness及5种控制全量",
+      "reason": "设计阶段新入口尚未落地，当前只执行小型probe和14模型边界。"
+    },
+    {
+      "scope": "七个新共享工具case",
+      "reason": "helper尚不存在，维持spec-only。"
+    },
+    {
+      "scope": "全54入口、S04989/733/147/51、完整types及新replay",
+      "reason": "阶段安排留待实现后统一回归，本轮定向静态及维护registry检查。"
+    },
+    {
+      "scope": "浏览器、真实网络、保存重开/服务器持久化、真实权限、生产数据库",
+      "reason": "保留完整Goal及S053/S041-S046原责任，本轮源与隔离组件层未执行。"
+    }
+  ],
+  "minimum_safe_slice_after_repair": "先共享JSON工具7案及carrier/session合法特殊键闭环，再三模式core及同身份函数/集成案，继而修复后60轨迹、类型、registry/replay。",
+  "next_review": "同工件第二轮Delta集中核F01/F02/F03修复及共享fixture影响，修订不重置三轮预算。",
+  "scope_delta_candidates": [],
+  "goal_state_preserved": {
+    "closed_CR": 14,
+    "closed_QAC": [
+      "QAC-02",
+      "QAC-04"
+    ],
+    "goal_status": "active",
+    "s050_original_cr_closed": false
+  },
+  "probe_index": {
+    "path": "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/pre-review-probes-r001/index.json",
+    "sha256": "df3031b4eaefd0a3fe3425a83fb4ebe7aeae9a446bac9eda970a3cf71ba7d6b2"
+  },
+  "write_scope_observed": [
+    "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/pre-review-r001.md",
+    "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/pre-review-findings-r001.json",
+    "Dashboard/Artifacts/Stage-Plan-SP-007/execution/s050/pre-review-probes-r001"
+  ],
+  "stop_after_delivery": true
+}

@@ -1,0 +1,657 @@
+        ElMessage.error(t('report.filter.title'))
+        return true
+      }
+    }
+
+    if (ele.displayType === '9') {
+      if (
+        ele.defaultValueCheck &&
+        ((Array.isArray(ele.defaultValue) && !ele.defaultValue.length) || !ele.defaultValue)
+      ) {
+        ElMessage.error(t('report.filter.title'))
+        return true
+      }
+      if (!ele.treeDatasetId) {
+        setTreeDefaultBatch(ele)
+        if (!ele.treeDatasetId) {
+          ElMessage.error(t('data_set.dataset_cannot_be'))
+        }
+        return true
+      }
+
+      if (!ele.treeFieldList?.length) {
+        ElMessage.error(t('common.tree_structure'))
+        return true
+      }
+      if (
+        ele.treeCheckedList
+          ?.slice(0, ele.treeFieldList.length)
+          .some(
+            item =>
+              !item.checkedFields?.length ||
+              item.checkedFields.some(itx => !item.checkedFieldsMap[itx])
+          )
+      ) {
+        ElMessage.error(t('v_query.be_linked_first'))
+        return true
+      }
+    }
+
+    if (ele.displayType === '22' && ele.defaultValueCheck) {
+      ele.numValueEnd = ele.defaultNumValueEnd
+      ele.numValueStart = ele.defaultNumValueStart
+      if (
+        (ele.defaultNumValueEnd !== 0 && !ele.defaultNumValueEnd) ||
+        (ele.defaultNumValueStart !== 0 && !ele.defaultNumValueStart)
+      ) {
+        ElMessage.error(t('v_query.cannot_be_empty_de'))
+        return true
+      }
+      if (
+        !isNaN(ele.defaultNumValueEnd) &&
+        !isNaN(ele.defaultNumValueStart) &&
+        ele.defaultNumValueEnd < ele.defaultNumValueStart
+      ) {
+        ElMessage.error(t('v_query.the_minimum_value'))
+        return true
+      }
+    }
+    let displayTypeField = null
+    let errorTips = t('v_query.cannot_be_performed')
+    let hasParameterNumArrType = 0
+    if (
+      ele.checkedFields.some(id => {
+        if (ele.checkedFieldsMapArrNum?.[id]?.length) {
+          if (hasParameterNumArrType === 0) {
+            hasParameterNumArrType = 1
+          }
+
+          if (hasParameterNumArrType === 2) {
+            return true
+          }
+        }
+
+        if (
+          !ele.checkedFieldsMapArrNum?.[id]?.length &&
+          ['22'].includes(ele.displayType) &&
+          !!ele.parameters.length
+        ) {
+          if (hasParameterNumArrType === 0) {
+            hasParameterNumArrType = 2
+          }
+
+          if (hasParameterNumArrType === 1) {
+            return true
+          }
+        }
+
+        if (ele.checkedFieldsMapArrNum?.[id]?.length === 1 && ele.displayType === '22') {
+          errorTips = t('v_query.numerical_parameter_configuration')
+          return true
+        }
+
+        if (ele.checkedFieldsMapArr?.[id]?.length === 1 && ele.displayType === '7') {
+          errorTips = t('v_query.and_end_time')
+          return true
+        }
+
+        const arr = fields.value.find(itx => itx.componentId === id)
+        const checkId = ele.checkedFieldsMap?.[id]
+        const field = duplicateRemoval(Object.values(arr?.fields || {}).flat()).find(
+          itx => checkId === itx.id
+        )
+        if (!field) return false
+        if (displayTypeField === null) {
+          displayTypeField = field
+          return false
+        }
+        if (displayTypeField?.deType === field?.deType && displayTypeField?.deType === 1) {
+          if (!Array.isArray(field.type) || !Array.isArray(displayTypeField.type)) {
+            return false
+          }
+          if (!displayTypeField.type?.length && !field.type?.length) {
+            return false
+          }
+          if (displayTypeField.type?.length !== field.type?.length) {
+            errorTips = t('v_query.format_is_inconsistent')
+            return true
+          }
+          for (let index = 0; index < displayTypeField.type.length; index++) {
+            if (displayTypeField.type[index] !== field.type[index]) {
+              errorTips = t('v_query.format_is_inconsistent')
+              return true
+            }
+          }
+        }
+        return displayTypeField.deType !== field?.deType
+      })
+    ) {
+      ElMessage.error(errorTips)
+      return true
+    }
+
+    if (ele.required) {
+      if (ele.displayType === '8') {
+        setParams(ele)
+        const result = validateConditionType(ele)
+        if (result) {
+          ElMessage.error(t('v_query.cannot_be_empty_de'))
+        }
+        return result
+      }
+
+      if (!ele.defaultValueCheck) {
+        ElMessage.error(t('v_query.cannot_be_empty_de'))
+        return true
+      }
+
+      if (ele.displayType === '22') {
+        if (
+          (ele.defaultNumValueEnd !== 0 && !ele.defaultNumValueEnd) ||
+          (ele.defaultNumValueStart !== 0 && !ele.defaultNumValueStart)
+        ) {
+          ElMessage.error(t('v_query.cannot_be_empty_de'))
+          return true
+        }
+        return false
+      }
+
+      if (
+        (Array.isArray(ele.defaultValue) && !ele.defaultValue.length) ||
+        (ele.defaultValue !== 0 && !ele.defaultValue)
+      ) {
+        ElMessage.error(t('v_query.cannot_be_empty_de'))
+        return true
+      }
+    }
+
+    if (ele.displayType === '8') {
+      setParams(ele)
+      return false
+    }
+
+    if (!ele.defaultValueCheck) {
+      const isMultiple = +ele.displayType === 7 || ele.multiple
+      ele.selectValue = isMultiple ? [] : undefined
+      ele.defaultValue = isMultiple ? [] : undefined
+    }
+
+    if (ele.displayType === '1') {
+      if (!ele.defaultValueCheck) return false
+      if (ele.timeType === 'fixed') {
+        if (!ele.defaultValue) {
+          ElMessage.error(t('v_query.cannot_be_empty_time'))
+          return true
+        }
+      }
+    }
+
+    if (ele.displayType === '2') {
+      if (ele.optionValueSource === 1 && !ele.field.id) {
+        ElMessage.error(
+          !ele.dataset?.id ? t('v_query.option_value_field') : t('v_query.the_data_set')
+        )
+        return true
+      }
+      if (!ele.defaultValueCheck) return false
+      if (
+        (Array.isArray(ele.defaultValue) && !ele.defaultValue.length) ||
+        (!Array.isArray(ele.defaultValue) && ['', undefined, null].includes(ele.defaultValue))
+      ) {
+        ElMessage.error(t('report.filter.title'))
+        return true
+      }
+    }
+
+    if (+ele.displayType === 7) {
+      if (!ele.defaultValueCheck) return false
+      if (ele.timeType === 'fixed') {
+        const [s, e] = ele.defaultValue || []
+        if (!s || !e) {
+          ElMessage.error(t('v_query.cannot_be_empty_time'))
+          return true
+        }
+      }
+      const {
+        timeNum,
+        relativeToCurrentType,
+        around,
+        relativeToCurrentRange,
+        timeGranularityMultiple,
+        arbitraryTime,
+        timeGranularity,
+        timeNumRange,
+        relativeToCurrentTypeRange,
+        aroundRange,
+        arbitraryTimeRange,
+        timeType
+      } = ele
+
+      let startTime =
+        timeType === 'dynamic'
+          ? getCustomTime(
+              timeNum,
+              relativeToCurrentType,
+              timeGranularity,
+              around,
+              arbitraryTime,
+              timeGranularityMultiple,
+              'start-config'
+            )
+          : new Date(ele.defaultValue[0])
+      let endTime =
+        timeType === 'dynamic'
+          ? getCustomTime(
+              timeNumRange,
+              relativeToCurrentTypeRange,
+              timeGranularity,
+              aroundRange,
+              arbitraryTimeRange,
+              timeGranularityMultiple,
+              'end-config'
+            )
+          : new Date(ele.defaultValue[1])
+      if (!!relativeToCurrentRange && relativeToCurrentRange !== 'custom') {
+        ;[startTime, endTime] = getCustomRange(relativeToCurrentRange)
+      }
+      if (+startTime > +endTime) {
+        ElMessage.error(t('v_query.the_start_time'))
+        return true
+      }
+      if (!ele.setTimeRange) return false
+
+      if (
+        isInRange(
+          ele,
+          timeGranularityMultiple.includes('time')
+            ? dayjs(+startTime).startOf('day').valueOf()
+            : +startTime,
+          timeGranularityMultiple.includes('time')
+            ? dayjs(+endTime).startOf('day').valueOf()
+            : +endTime
+        )
+      ) {
+        ElMessage.error(t('v_query.range_please_reset'))
+        return true
+      }
+      return false
+    }
+
+    if (
+      ele.displayType !== '9' &&
+      ele.optionValueSource === 2 &&
+      !ele.valueSource?.filter(ele => !!ele).length
+    ) {
+      ElMessage.error(t('v_query.cannot_be_empty_input'))
+      return true
+    }
+
+    if (
+      !['9', '22', '1', '7'].includes(ele.displayType) &&
+      ele.optionValueSource === 1 &&
+      !ele.field.id
+    ) {
+      ElMessage.error(
+        !ele.dataset?.id ? t('v_query.option_value_field') : t('v_query.the_data_set')
+      )
+      return true
+    }
+  })
+}
+
+const handleBeforeClose = () => {
+  defaultConfigurationRef.value?.mult()
+  defaultConfigurationRef.value?.single()
+  handleDialogClick()
+  if (curComponent.value) {
+    curComponent.value.id = ''
+  }
+  relationshipChartIndex.value = 0
+  dialogVisible.value = false
+}
+const managedConfirmationFailure = ref(false)
+const emits = defineEmits(['queryData', 'reRenderAll'])
+const confirmClick = () => {
+  if (managedConfirmationFailure.value) {
+    ElMessage.error(t('v_query.configuration_not_applied'))
+    return
+  }
+  if (validate()) return
+  defaultConfigurationRef.value?.mult()
+  defaultConfigurationRef.value?.single()
+  handleDialogClick()
+  conditions.value.forEach(ele => {
+    curComponent.value = ele
+    multipleChange(
+      ['1', '7'].includes(curComponent.value.displayType)
+        ? curComponent.value.displayType === '7'
+        : curComponent.value.multiple
+    )
+  })
+  const oldArr = cloneDeep(unref(queryElement.value.propValue))
+  const lifecycle = dvMainStore.querySingleSelectLifecycleState()
+  if (lifecycle.phase === 'open') {
+    const targets = componentData.value.filter(item => item.id === queryElement.value.id)
+    if (
+      targets.length !== 1 ||
+      toRaw(targets[0]) !== toRaw(queryElement.value) ||
+      queryElement.value.component !== 'VQuery' ||
+      queryElement.value.innerType !== 'VQuery' ||
+      !dvMainStore.querySingleSelectAllows(queryElement.value)
+    ) {
+      managedConfirmationFailure.value = true
+      ElMessage.error(t('v_query.configuration_not_applied'))
+      return
+    }
+  }
+  const shape = classifyQuerySingleSelectConfirmationShape(
+    { propValue: conditions.value, cascade: cascadeArr },
+    componentData.value.filter(item => item?.component === 'VQuery' && item?.innerType === 'VQuery')
+      .length
+  )
+  if (lifecycle.phase === 'open' && shape === 'legacy_shape') {
+    dvMainStore.exitQuerySingleSelectCapability()
+    dvMainStore.markQuerySingleSelectDocumentEdited()
+  }
+  if (lifecycle.phase === 'open' && shape === 'managed_candidate') {
+    const nextCascade = cloneDeep(cascadeArr)
+    conditions.value.forEach(condition => {
+      nextCascade.forEach(level => {
+        level.forEach(item => {
+          if (item.datasetId.split('--')[1] === condition.id && condition.defaultValueCheck) {
+            const value = condition.mapValue
+            item.selectValue = Array.isArray(value) ? [...value] : value
+            item.currentSelectValue = Array.isArray(value) ? [...value] : value
+          }
+        })
+      })
+    })
+    const prepared = dvMainStore.prepareQuerySingleSelectConfirmation({
+      component: toRaw(queryElement.value),
+      queryRoot: {
+        propValue: JSON.parse(JSON.stringify(conditions.value)),
+        cascade: JSON.parse(JSON.stringify(nextCascade))
+      },
+      outerRoot: JSON.parse(JSON.stringify(componentData.value)),
+      componentId: queryElement.value.id,
+      expectedRevision: lifecycle.revision
+    })
+    if (prepared.ok) {
+      let committedResult: { ok: boolean; revision?: number } | null = null
+      let committedComponent: Record<string, unknown> | null = null
+      const committed = dvMainStore.commitQuerySingleSelectConfirmation(
+        prepared,
+        lifecycle.revision,
+        {
+          replaceRoot(root) {
+            dvMainStore.setComponentData(root)
+          },
+          select(component) {
+            committedComponent = component
+            dvMainStore.setCurComponent({
+              component,
+              index: componentData.value.findIndex(item => item.id === component.id)
+            })
+          },
+          publishEvents() {
+            cascadeArr = []
+            snapshotStore.recordSnapshotCache('confirmClick')
+            if (curComponent.value) curComponent.value.id = ''
+            relationshipChartIndex.value = 0
+            nextTick(() => {
+              const current = dvMainStore.querySingleSelectLifecycleState()
+              if (
+                !committedResult?.ok ||
+                current.phase !== 'open' ||
+                current.epoch !== lifecycle.epoch ||
+                current.revision !== committedResult.revision ||
+                !dvMainStore.querySingleSelectAllows(committedComponent)
+              )
+                return
+              emits('reRenderAll', oldArr, cloneDeep(conditions.value))
+              emits('queryData')
+            })
+          }
+        }
+      )
+      committedResult = committed
+      if (committed.ok) {
+        dialogVisible.value = false
+        return
+      }
+    }
+    managedConfirmationFailure.value = true
+    ElMessage.error(t('v_query.configuration_not_applied'))
+    return
+  }
+  dialogVisible.value = false
+  queryElement.value.propValue = []
+  nextTick(() => {
+    conditions.value.forEach(itx => {
+      cascadeArr.forEach(ele => {
+        ele.forEach(item => {
+          if (item.datasetId.split('--')[1] === itx.id && itx.defaultValueCheck) {
+            const val = itx.mapValue
+            item.selectValue = Array.isArray(val) ? [...val] : val
+            item.currentSelectValue = Array.isArray(val) ? [...val] : val
+          }
+        })
+      })
+    })
+    queryElement.value.cascade = cloneDeep(cascadeArr)
+    cascadeArr = []
+    queryElement.value.propValue = cloneDeep(conditions.value)
+    snapshotStore.recordSnapshotCache('confirmClick')
+    if (curComponent.value) curComponent.value.id = ''
+    relationshipChartIndex.value = 0
+    nextTick(() => {
+      emits('reRenderAll', oldArr, cloneDeep(unref(conditions)))
+      emits('queryData')
+    })
+  })
+}
+
+const fieldsComputed = computed(() => {
+  return curComponent.value.dataset.fields.filter(ele => {
+    return (
+      ele.deType === +curComponent.value.displayType ||
+      ([0, 2, 3, 4].includes(ele.deType) && [0, 2].includes(+curComponent.value.displayType)) ||
+      (ele.deType === 7 && +curComponent.value.displayType === 0)
+    )
+  })
+})
+
+const cancelValueSource = () => {
+  valueSource.value = cloneDeep(curComponent.value.valueSource)
+  if (!valueSource.value.length) {
+    valueSource.value.push('')
+  }
+  manual.value.hide()
+}
+
+const confirmValueSource = () => {
+  if (
+    valueSource.value.some(ele => {
+      if (typeof ele === 'string') {
+        return !ele.trim()
+      }
+      return false
+    })
+  ) {
+    ElMessage.error(t('v_query.cannot_be_empty_input'))
+    return
+  }
+
+  curComponent.value.valueSource = cloneDeep(
+    valueSource.value.filter(ele => {
+      if (typeof ele === 'string') {
+        return ele.trim()
+      }
+      return true
+    })
+  )
+  handleValueSourceChange()
+  cancelValueSource()
+}
+
+const setCondition = (queryId: string) => {
+  conditions.value = (cloneDeep(props.queryElement.propValue) || []).map(ele =>
+    parameterCompletion(ele)
+  )
+  init(queryId)
+}
+
+const setConditionOut = () => {
+  conditions.value = (cloneDeep(props.queryElement.propValue) || []).map(ele =>
+    parameterCompletion(ele)
+  )
+  addQueryCriteria()
+  init(conditions.value[conditions.value.length - 1].id)
+}
+
+const setActiveSelectTab = (arr, id) => {
+  let activelist = 'dimensionList'
+  arr.some((ele, index) => {
+    if ((ele || []).some(itx => itx.id === id)) {
+      activelist = ['dimensionList', 'quotaList', 'parameterList'][index]
+      return true
+    }
+    return false
+  })
+
+  return activelist
+}
+
+const init = (queryId: string) => {
+  managedConfirmationFailure.value = false
+  initDataset()
+  relationshipChartIndex.value = 0
+  renameInput.value = []
+  handleCondition({ id: queryId })
+  cascadeArr = cloneDeep(queryElement.value.cascade || [])
+  dialogVisible.value = true
+  const datasetFieldIdList = datasetFieldList.value.map(ele => ele.tableId)
+  for (const i in datasetMap) {
+    if (!datasetFieldIdList.includes(i)) {
+      delete datasetMap[i]
+    }
+  }
+
+  const datasetMapKeyList = Object.keys(datasetMap)
+
+  if (datasetFieldIdList.every(ele => datasetMapKeyList.includes(ele))) {
+    fields.value = datasetFieldList.value
+      .map(ele => {
+        if (!datasetMap[ele.tableId]) return null
+        return { ...datasetMap[ele.tableId], componentId: ele.id }
+      })
+      .filter(ele => !!ele)
+  }
+  const params = [...new Set(datasetFieldList.value.map(ele => ele.tableId).filter(ele => !!ele))]
+  if (!params.length) return
+  Promise.all([getDsDetailsWithPerm(params), getSqlParams(params)])
+    .then(([dq, p]) => {
+      dq.filter(ele => !!ele).forEach(ele => {
+        ele.activelist = 'dimensionList'
+        ele.fields.parameterList = p.filter(
+          itx => itx.datasetGroupId === ele.id && !itx.params?.length
+        )
+        ele.hasParameter = !!ele.fields.parameterList.length
+        ele.fields.dimensionList = (ele.fields.dimensionList || []).filter(
+          itx => !itx.params?.length
+        )
+        ele.fields.quotaList = (ele.fields.quotaList || []).filter(itx => !itx.params?.length)
+        datasetMap[ele.id] = ele
+      })
+      fields.value = datasetFieldList.value
+        .map(ele => {
+          if (!datasetMap[ele.tableId]) return null
+          const activeCom = datasetMap[ele.tableId].fields || {}
+          const activelist = setActiveSelectTab(
+            [activeCom.dimensionList, activeCom.quotaList, activeCom.parameterList],
+            curComponent.value.checkedFieldsMap[ele.id]
+          )
+          return { ...datasetMap[ele.tableId], componentId: ele.id, activelist }
+        })
+        .filter(ele => !!ele)
+    })
+    .finally(() => {
+      if (!curComponent.value.treeDatasetId) {
+        nextTick(() => {
+          setTreeDefault()
+        })
+      }
+      handleCheckedFieldsChange(curComponent.value.checkedFields)
+    })
+}
+
+const weightlessness = () => {
+  valueSource.value = Array.from(new Set(valueSource.value))
+}
+
+const parameterCompletion = ele => {
+  Object.entries(attributes).forEach(([key, val]) => {
+    ele[key] ?? (ele[key] = val)
+  })
+
+  if (!ele.treeDatasetId) {
+    ele.treeDatasetId = ele.dataset.id
+  }
+
+  if (!ele.timeRange.relativeToCurrentRange) {
+    ele.timeRange.relativeToCurrentRange = 'custom'
+  }
+
+  return ele
+}
+
+const setToDefault = ele => {
+  Object.entries(attributes).forEach(([key, val]) => {
+    ele[key] = val
+  })
+
+  if (!ele.treeDatasetId) {
+    ele.treeDatasetId = ele.dataset.id
+  }
+
+  if (!ele.timeRange.relativeToCurrentRange) {
+    ele.timeRange.relativeToCurrentRange = 'custom'
+  }
+}
+let fastClickId
+let fastDbClickId
+let fastDbDelayClickId
+const fastClickLoading = ref(false)
+const fastDbClickLoading = ref(false)
+const handleFastClick = (item, idx = 0) => {
+  clearTimeout(fastDbDelayClickId)
+  fastDbDelayClickId = setTimeout(() => {
+    if (fastDbClickLoading.value) {
+      return
+    }
+    clearTimeout(fastClickId)
+    fastClickLoading.value = true
+    cancelAllRequest()
+    handleCondition(item, idx)
+    fastClickId = setTimeout(() => {
+      fastClickLoading.value = false
+    }, 800)
+  }, 200)
+}
+const handleFastDbClick = (cmd, condition, index) => {
+  clearTimeout(fastDbClickId)
+  fastDbClickLoading.value = true
+  addOperation(cmd, condition, index)
+  fastDbClickId = setTimeout(() => {
+    fastDbClickLoading.value = false
+  }, 800)
+}
+onUnmounted(() => {
+  clearTimeout(fastClickId)
+  clearTimeout(fastDbClickId)
+  clearTimeout(fastDbDelayClickId)
+})
+
+const handleCondition = (item, idx = 0) => {
+  handleDialogClick()
+  oldDisplayType = null
