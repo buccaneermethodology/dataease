@@ -4,10 +4,10 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../../..')
-const plan = join(repo, 'Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-frontend-diagnostics-plan-r003')
+const plan = join(repo, 'Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-frontend-locale-plan-r004')
 const designPath = join(plan, 'design/completion-contract.json')
-const designSha = 'a432c4d0f2f6bee3da4bb549b25779cc5e261fb8cb19375aca8c514fecc165cc'
-const manifestSha = '066feb9b344a0dc3e55d69517e50e0b3e115fdf955a2c4b6b3e5035346d224b3'
+const designSha = 'b497c6561146a09968da14f9a48d8c677574c561d73ba729ae660c352a95538e'
+const manifestSha = '5c018ae8aabfbec8103b0d2e70dfe48d84b7aa8014365811fdcdf1f4f573d4ce'
 const recoveryPath = join(repo, 'Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-private-recovery-r002/completion-contract.json')
 const recoverySha = '2f1ab2f23a528ce2e9867d4ec8693f8ad8524cb44955f7f51e45af1ae202f924'
 const sha = bytes => createHash('sha256').update(bytes).digest('hex')

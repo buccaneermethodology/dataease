@@ -1,0 +1,13 @@
+# R4：明确浏览器测试语言，保留原零失败标准
+
+第三轮真实登录和新页面恢复已走通，但首页面8次请求取消使FI01失败、FI02未跑。历史失败保留。源码中用户语言默认zh-CN，页面初始语言可来自浏览器，二者不同会reload；尚无R3实际语言和取消时序，不能认定因果。
+
+只复用Playwright公开browser.newContext的locale选项，显式zh-CN，供空context、错口令context和state恢复context共同使用。锁版Playwright Test也会通过before-create hook传播config.use.locale，因此“不继承config”不是选型依据；选择显式选项只是为了使本fixture环境在调用点直接可见。配置文件原字节保持，不重复指定。
+
+原bootstrap完成后，用浏览器原生navigator.language作一次只返回布尔的只读检查；不再读取Store/cache/真实用户信息、不注入语言、不改变16键ready诊断或短路读取。将空context与恢复context观察分别写成可选布尔，false按原外层失败路径结算。标准storageState和新context仍保持原操作。
+
+8取消不豁免，HTTP/pageerror/网络原断言不改，产品语言切换代码不改。R4即使通过也只证明明确语言环境下这两条技术身份链；不能倒推R3根因或称真实权限通过。无新增FI、业务case、依赖、PNG解析器、网络/等待/进程平台。
+
+沿原30个active pointer和manifest两个active pointer换新run-r004，source输出域为builder-output-r004；所有旧Jar/source/metadata/R1-R3历史refs保持。旧diagnostic_recovery_r003路径迁移说明冻结为历史，当前执行迁移以locale_fixture_r004.migration为准。输入清单直接复用，无全盘新扫描。
+
+独立预审通过后才给源码卡：helper只换Design/manifest路径摘要，spec仅上述locale和布尔检查，config不动，README如实说明。先核修前快照、三语法、无动作loadDesign、少量真实函数片段选项传递和原资格不变；不重跑旧大矩阵或import整spec。随后独立源码核，再分别准备前后端、统一准备核、准确双摘要一次冷运行。当前没有prepare/runtime准入，不创建run-r004。

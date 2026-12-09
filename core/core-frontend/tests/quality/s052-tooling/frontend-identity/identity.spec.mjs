@@ -216,7 +216,7 @@ function mutationPath(path) {
 }
 
 async function guardedContext(browser, contract, aggregate, sampling, statePath) {
-  const context = await browser.newContext({ ...(statePath ? { storageState: statePath } : {}), serviceWorkers: 'block' })
+  const context = await browser.newContext({ ...(statePath ? { storageState: statePath } : {}), serviceWorkers: 'block', locale: contract.locale_fixture_r004.fixture_locale })
   const allowed = new Set(contract.network_and_secret_evidence.page_origins_allow)
   const paths = new Map()
   const observation = { requestCount: 0, loginPostCount: 0, loginResponseCount: 0, loginResponseHttpOkCount: 0, dekeyResponseHttpOkCount: 0, deniedBusinessMutationCount: 0, deniedExternalCount: 0, requestFailureCount: 0, teardownRequestFailureCount: 0, moduleHttpFailureCount: 0, pageErrorCount: 0, websocketCount: 0 }
@@ -436,6 +436,8 @@ async function runIdentityCase(caseId, browser, contract) {
     sampling.phase = stage
     await bootstrap(page, contract, false, diagnostics.empty_real_bootstrap, sampling)
     result.emptyTokenBootstrapObserved = true
+    result.emptyContextLocaleMatchesFixture = await page.evaluate(expectedLocale => navigator.language === expectedLocale, contract.locale_fixture_r004.fixture_locale)
+    requireTrue(result.emptyContextLocaleMatchesFixture, 'EMPTY_CONTEXT_LOCALE_MISMATCH')
     let password = ownPassword(contract)
     if (caseId === 'FI02') {
       let wrong = `S052-wrong-${randomBytes(32).toString('hex')}`
@@ -466,6 +468,8 @@ async function runIdentityCase(caseId, browser, contract) {
       const restored = await second.context.newPage()
       await bootstrap(restored, contract, true, diagnostics.new_context_real_bootstrap, sampling)
       result.freshContextRealUidOidAndCacheStoreConsistent = true
+      result.restoredContextLocaleMatchesFixture = await restored.evaluate(expectedLocale => navigator.language === expectedLocale, contract.locale_fixture_r004.fixture_locale)
+      requireTrue(result.restoredContextLocaleMatchesFixture, 'RESTORED_CONTEXT_LOCALE_MISMATCH')
       result.expZeroAllowed = true
     } else {
       requireTrue(result.login.applicationRejected && result.login.wrongPasswordMessageMatched && !result.login.tokenReturned && result.login.cacheTokenAbsent, 'WRONG_PASSWORD_NOT_APPLICATION_REJECTION')

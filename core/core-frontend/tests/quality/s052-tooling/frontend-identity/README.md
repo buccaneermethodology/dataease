@@ -1,8 +1,12 @@
 # 当前源码私有前端与真实身份 setup
 
-本目录是 S052 当前 R3 的四源码候选。本轮只增加有界安全诊断和已审输入指向；新 run-r003 的准备、Java/Vite/Chrome、FI01/FI02、storageState 消费与实际清理均 **not_run**。原 24CR/11QAC/7Sessions、20/24、三个业务 oracle 和所有延期保持；本片不创建 CSV、数据集、图表或画布，不关闭 CR22/S052/Goal。
+本目录是 S052 当前 R4 的四源码候选，只明确成熟 Playwright 的浏览器语言和只读布尔观察，并切换已审新冷输入。当前 run-r004 尚未准备或运行；本源码候选不证明身份通过、R3根因、真实权限或产品完成。原 24CR/11QAC/7Sessions、20/24、三个业务 oracle 和所有延期保持；不创建 CSV、数据集、图表或画布，不关闭 CR21–24/S052/Goal。
 
-固定输入是 `runtime-frontend-diagnostics-plan-r003/design` 的已审 contract/manifest（SHA 分别以 a432c4、066feb 开头）及独立预审 a4e89d。所有活动 dependency/cache/envDir 路径指新 R3；旧 R1 metadata、R1/R2 失败和快照保持历史引用。路径/SHA 是已审输入绑定。实际准备和运行前由 root 另行冻结准确输入/输出、端口及 execution request/admission；本 source-only 准入不允许准备或运行。
+固定输入是 `runtime-frontend-locale-plan-r004/design` 的已审 contract/manifest（SHA 分别以 b497c6、5c018a 开头）及独立预审 fe674e。活动路径只指向新 run-r004；旧 Jar/source/metadata 与 R1–R3 历史引用、原139/common8/147/140和两案保持。
+
+R3 唯一真实运行已由[独立实际报告](../../../../../../Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-frontend-identity-r001/runtime-validation-r003/review.md)核实：空身份bootstrap、真实登录和新context恢复中间链成功，但首context8次活动requestfailed均为net::ERR_ABORTED，FI01在network_boundary失败、FI02未跑，标准0通过/1失败/1跳过。pageerror、模块HTTP与守卫拒绝均0，Java raw仍Unknown。语言切换可能触发reload有源码依据，但R3实际navigator/user语言和取消时序未观察，不能认定因果。
+
+R4 复用 `browser.newContext({ locale: 'zh-CN' })`，在唯一guardedContext中显式传合同语言，空context、错口令context及state恢复context共同使用；原storageState/serviceWorkers保持。锁版Playwright Test的config.use.locale也能传播到手动context，显式选项只为让fixture条件在调用点可见，config不重复指定。原bootstrap成功后，只用原生navigator.language比较并返回布尔，分别记录emptyContextLocaleMatchesFixture/restoredContextLocaleMatchesFixture，false或异常仍失败；不读取Store/cache/身份或注入语言。原ready/16键/B01、auth/HTTP和零网络失败不变，不豁免ERR_ABORTED。即使R4以后通过，也不能倒推R3根因。
 
 R2 已获独立有界失败证据验收：[独立实际报告](../../../../../../Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-frontend-identity-r001/runtime-validation-r002/review.md)记录 FI01 在 empty_real_bootstrap 失败、FI02 not_run；pageError1、聚合 requestFailure8、登录 POST0。实际 noDiscovery=true/147项/140唯一项、后端三API及Vite公开close前置成立。11处ECONNREFUSED全是ready前探测，不能对应browser8或推断proxy/bootstrap/cleanup原因。原pageerror正文已丢失，不可恢复。
 
@@ -27,7 +31,7 @@ R1 已真实执行并获独立 partial 证据验收：后端三 API 与 Vite 公
 
 ## 实际观察与秘密边界
 
-fixture 先重新观察新后端 model/userinfo/engine，并扫描当前完整启动日志窗口，再起 Vite。listen 只是TCP就绪，还需真实模块/bootstrap/auth断言。resolved config 仅记录必要root/cache/envDir/fs/ports布尔及 noDiscovery/include 数量与一致性，不转储环境、完整配置或请求。139只是失败 R1 观察到的候选，不能证明覆盖两条身份路径全部 CJS/懒加载闭包；R3 仍可能 not_ready。
+fixture 先重新观察新后端 model/userinfo/engine，并扫描当前完整启动日志窗口，再起 Vite。listen 只是TCP就绪，还需真实模块/bootstrap/auth断言。resolved config 仅记录必要root/cache/envDir/fs/ports布尔及 noDiscovery/include 数量与一致性，不转储环境、完整配置或请求。139只是失败 R1 观察到的候选，不能证明覆盖两条身份路径全部 CJS/懒加载闭包；R4 仍可能 not_ready。
 
 FI01 在正常 `/#/401` 技术页面执行真实bootstrap；通过实际 encryption/login/useCache 模块做 API setup，使用新任务凭据在浏览器内存中加密/登录，仅写正常 token/exp/time cache。标准 storageState 存任务0600私有文件，关闭首context；新context正常bootstrap后只读核真实uid/oid和cache/Store token/time/exp一致，exp=0合法。不写Pinia伪身份、不手造JWT/AES/RSA/cache格式。
 
@@ -49,7 +53,7 @@ Vite.close内部allSettled可能吸收子关闭错误；close返回和公开自�
 
 两个原bootstrap阶段各保留固定holder。snapshot只有16个布尔/null键和固定importFailureKind；未到达项为null，import类别仅由import自身catch设置。原ready比较外仅包纯记录赋值，剥离后AST相同，&&/条件分支短路、getter/cache读取顺序和原重复次数保持；无第二遍读值、Proxy或提前计算。原goto、两imports、30秒poll和调度不变。Node严格投影shape，坏诊断只incomplete，不改原ready；evaluate拒绝标evaluationRejected并重抛，不变成false重试。lastCompletedSnapshot仅是最后有效完成样本，拒绝或后续坏投影后可能陈旧，不能证明当前realm状态。eventOrdinal连结完成样本/拒绝与首pageerror的相对观察顺序，不增加墙钟或raw事件输出。
 
-新增诊断不输出原name/message/stack/cause、捕获子串、错误URL/path/query/export、body/header、Axios或秘密/派生摘要；不扩展原methodPaths通道。R3源码与少量纯控制不等于真实R3身份、实际故障定位或独立验证。后续仍需独立源码核、分别准确前端/backend准备、统一准备/请求/collector核及root外部双摘要一次冷运行；失败证据保留，不自动重跑。
+新增诊断不输出原name/message/stack/cause、捕获子串、错误URL/path/query/export、body/header、Axios或秘密/派生摘要；不扩展原methodPaths通道。这些诊断的源码与少量纯控制不等于实际身份、故障定位或独立验证；R3已观察的失败与当前R4候选分别保留。后续仍需独立源码核、分别准确前端/backend准备、统一准备/请求/collector核及root外部双摘要一次冷运行；失败证据保留，不自动重跑。
 
 ## Java 薄见证的最小接线点
 

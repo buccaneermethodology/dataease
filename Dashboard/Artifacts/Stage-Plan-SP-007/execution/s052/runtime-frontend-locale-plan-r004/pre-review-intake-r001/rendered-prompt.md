@@ -1,0 +1,7 @@
+Lane Task Card: /Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-frontend-locale-plan-r004/pre-review-intake-r001/validator-card.json
+Card SHA-256: 8cfd5d8f28b0082473c4f68d2651f8b19dff5f201655f54d21f307bffabd59af
+Verify: python3 /Users/xiaomei/.codex/skills/sge-governed-checkpoints/scripts/lane_task_card.py validate /Users/xiaomei/Documents/projects/dataease/Dashboard/Artifacts/Stage-Plan-SP-007/execution/s052/runtime-frontend-locale-plan-r004/pre-review-intake-r001/validator-card.json --repo /Users/xiaomei/Documents/projects/dataease --expected-card-sha256 8cfd5d8f28b0082473c4f68d2651f8b19dff5f201655f54d21f307bffabd59af
+Lane: validation | Session: DE-EXEC-S052 | Role: validation
+Mode: delta
+Working directory: /Users/xiaomei/Documents/projects/dataease
+Execute: 独立评估R4 Design四件及R3失败和有效源码；原30active合同leaf/manifest2leaf精确reroot到run-r004，builder输出域准确，旧history及inventory139/2411/137/1127/46/frozen_cases逐对象保持；old diagnostic_recovery_r003路径说明为历史，locale_fixture_r004.migration为当前。核成熟Playwright显式newContext.locale zh-CN传所有contexts，保留storageState/serviceWorkers；锁版Test beforeCreate hook也可传播config.use.locale，不能说其不继承。只增加原bootstrap完成后navigator.language只读布尔，无Store/cache/真实用户额外读写，16键ready AST及B01保持，config字节保持，不豁免ERR_ABORTED/不改原零网络fail；不将R4成功推R3因果。核少量真实片段options传递/布尔正反控制是否充分、原网络资格函数保持；不重矩阵、不import整spec。核Design和源码入口分开、不预签来源/准备/runtime、R1-R3冻结与秘密边界/原分母均保持。首finding后完成全部面，列全部阻断/非阻断/未核/同类残余/修复后入口；只写三件短报告，不修源/不prepare/不运行/不读或hashsecret/DB/state/raw。可只读扩读已装公开Playwright和product语言源码。

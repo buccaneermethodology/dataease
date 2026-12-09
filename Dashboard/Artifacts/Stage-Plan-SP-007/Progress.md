@@ -1,14 +1,14 @@
 # DE-QUALITY-001 行为与任务进展
 
 <!-- current-projection:start -->
-当前一眼看懂（2026-11-28T01:26:59.176766+00:00）：
+当前一眼看懂（2026-12-09T08:33:23.869534+00:00）：
 
-- **正式进度：20/24 项已独立有界处置。** S047–S051已完成；S052进行中，S053尚未开始；原24CR/11QAC/7Sessions保持。
-- **已有证据：**固定单Java caller的3+1真实轨迹独立有界通过；R2四源码、前后端准备和实际optimizer noDiscovery/147/140成立。它们不证明FI caller的Java raw或身份成功。
-- **当前卡点：**R2实际FI01在空会话bootstrap失败（pageError1、8聚合requestFailure、loginPOST0），FI02 skipped；失败证据已[独立核实](execution/s052/runtime-frontend-identity-r001/runtime-validation-r002/review.md)。原pageerror正文未捕获，具体原因Unknown；11次连接拒绝只是启动就绪探测。
-- **正在做：**R3两准备/固定请求[已独立通过](execution/s052/runtime-frontend-identity-r001/preparation-validation-r003/review.md)，root已生成并验证[准确一次runtime卡](execution/s052/runtime-frontend-identity-r001/runtime-entry-r003/operator-card.json)。下一步仅固定命令的一次冷FI，实际结果尚未观察，不能算身份通过。
-- **随后还要做：**源码独立核后新冷R3按精确准入运行原FI；身份通过后原CSV和3条小业务链、S052原4项完整对账，再进入S053完整diff/DEV49影响与历史复用/已有SymbolicMap回归的生产库和真实权限缺口/独立最终绑定。CSV前置Design已独立预审，尚未实施。
-- **保留边界：**R1/R2失败、DB/cache/raw均冻结；原stylelintcache漂移因果Unknown；H2/社区身份不证明生产数据库或真实权限；原延期保持。以下为各历史时点，不能覆盖本段现态。
+- **执行已按用户要求停止；Goal尚未完成，正式进度20/24。** 当前独立检查已结束，之后不再启动修改、准备、运行、审查或S053。原24CR/11QAC/7Sessions保留；S047–S051已完成，S052未完成，S053未启动。
+- **本轮结果：**[R4隔离上下文独立审查](execution/s052/runtime-frontend-identity-r001/source-validation-r004-clean-context-r002/review.md)接受当前Design/源码，3语法和13有限源码控制通过；不是实际浏览器FI通过。R4新根仍不存在，未准备/运行。
+- **最后真实结果：**[R3实际独立核](execution/s052/runtime-frontend-identity-r001/runtime-validation-r003/review.md)确认登录/新context恢复成功，但8次活动请求取消使FI01失败，FI02未跑。语言reload因果、FI Java raw/全组仍Unknown。
+- **剩余缺口：**CR21–24完整处置及S052对账；原CSV/3业务链；S053完整diff、DEV49、QAC08及已有SymbolicMap回归生产库/Provider/真实权限缺口和全范围最终绑定。局部代码/测试通过不关闭这些要求。
+- **停止记录：**[实际收尾与缺口](execution/user-stop-closeout-r001/closeout.md)、[用户停止指令](execution/s052/resume-20261126-r001/user-stop-after-current-check-r001.json)。当前无自动后续；只有用户另行要求继续才恢复。
+- **历史与边界：**R1–R3失败、源码旧FAIL和G01上下文偏差均保留；当前源码已独立接受不追认旧合规。未提交/推送/发布，原延期不变。以下均为历史时点。
 <!-- current-projection:end -->
 
 本页记录真实推进时点，复用原[Goal 与 QAC](goal.md)、[发现台账](findings-ledger.json)和各 Session 证据。原分母为 24 项发现、11 项 QAC、七个 Session。任务交付、系统行为、用户场景和原始验收条件分别判定。
@@ -413,3 +413,33 @@ JsonPath范围本次实际触达并嵌入3.0.0；DmDialect6 POM缺失仅标准wa
 ## R3实际准备独立通过，双摘要一次运行入口就绪
 
 实际记录时间为2026-11-28T01:26:59.176766+00:00。[统一独立报告](execution/s052/runtime-frontend-identity-r001/preparation-validation-r003/review.md)0新增发现，5994当前refs/copy/links/metadata/28policy/私有mode/12env/13输出缺席与五项collector派生均核合，四敏感项只stat、内容仍作者reported；真实R3尚未运行。已验证[外部双摘要runtime卡](execution/s052/runtime-frontend-identity-r001/runtime-entry-r003/operator-card.json)，绑定request df4af594…/collector176356fd…和修后spec4a7e，root只运行固定命令一次，不改实现/重prepare/重试。正式20/24及24/11/7不变，运行前仍须有限端口/初始树与输入检查。
+
+## R3实际失败已绑定，独立实际核已下发
+
+记录时间2026-12-09T07:53:27.557991+00:00。唯一宿主38586已经结束，实际CLI窗口2026-11-28T01:27:55.553976Z–01:28:15.260960Z，CLI1/collector1。空会话bootstrap、真实login与新context身份恢复成立，但首context活动请求失败8次（全部net_aborted）；FI01在网络边界失败、FI02跳过。root仅记录实际证据，独立报告尚待返回，不关闭原CR/Session/Goal。
+
+上一轮属于取得新实际证据的进展；本轮继续同一Goal，保留R2与R3共有网络失败现象，不因新增诊断枚举清零恢复计数。语言reload仅源码支持的待证假设。全局卡renderer有仓外路径显示错误，已保留原错误并只调整官方输出的验证/cwd显示路径；实际card仍在真实repo按原摘要独立校验通过，技能/源码/合同未改。
+
+## R3实际独立核完成，R4薄设计正在预审
+
+记录时间2026-12-09T08:02:30.498815+00:00。[独立报告](execution/s052/runtime-frontend-identity-r001/runtime-validation-r003/review.md)逐层确认R3登录/恢复中间链、首context8活动取消和原零失败拒绝，证据质量新增问题0；原FI01未通过、FI02未跑。实际Reviewer为新独立lane，与原计划名称区别已明确，不冒充原Agent。
+
+R4只选Playwright显式context locale=zh-CN，保留原判据；原bootstrap后仅原生navigator语言布尔，不增加Store/cache读取。源码/依赖/旧证据均未改，run-r004不存在。锁版Test config.use.locale可传播的选型更正已独立确认，R3因果仍Unknown。源实施和新运行仍各需准确准入。
+
+## R4最薄源码已准确准入
+
+记录时间2026-12-09T08:07:17.285763+00:00。R4独立预审0发现；[source-only卡](execution/s052/runtime-frontend-locale-plan-r004/source-entry-r001/builder-card.json)已按准确canonical摘要validate/render，context与精确source目录builder-admission通过，独立Builder接收。范围限helper绑定、context locale、原bootstrap后两原生语言布尔及README，config保持；原ready/16键/B01、auth/network/HTTP/清理不改。不prepare/runtime，源码与实际结果仍待独立核。原20/24和R3失败保持。
+
+## R4源码候选已交独立核
+
+记录时间2026-12-09T08:18:42.897509+00:00。[候选完整delta](execution/s052/runtime-frontend-identity-r001/builder-output-r004/complete-diff.patch)仅helper三绑定行、显式locale和4行原生语言bool观察/断言、README，config原字节；作者13纯控制和三语法自验通过。全部spec剥新增后字节回到R3/B01基线，但作者结果仍待独立核。[当前源码核卡](execution/s052/runtime-frontend-identity-r001/source-validation-intake-r004/validator-card.json)已验证/渲染并交另一Reviewer；run-r004仍不存在，不以源码自验提升FI或CR状态。
+
+## R4源码事实通过，实际分派偏差已显式保留并修复当前审查入口
+
+记录时间2026-12-09T08:24:33.559877+00:00。[源码审查](execution/s052/runtime-frontend-identity-r001/source-validation-r004/review.md)有限源码维度通过，但root实际spawn三类lane用了fork_turns=all，与卡fork_context=false不符，唯一G01阻断准备入口。[实际偏差](execution/s052/resume-20261126-r001/r4-context-delegation-deviation-r001.json)冻结保留，不冒充历史合规；未改源码/合同来绕过。
+
+root已按[新完整核卡](execution/s052/runtime-frontend-identity-r001/source-validation-intake-r004-clean-context-r002/validator-card.json)准确validate/render/context，真实spawn独立Reviewer fork_turns=none；新Reviewer将直接核原Goal、当前Design/冻结源码/差异/有限控制、旧G01，判定当前是否可另准入准备，不追认先前Builder写前合规。原R3失败、20/24及全部责任保持。
+
+## 用户要求本轮检查后停止，按未完成实际收尾
+
+记录时间2026-12-09T08:33:23.869534+00:00。当前独立隔离上下文审查已冻结，当前源码有界接受/0新增源码阻断；root读回三件摘要一致。不再发出新的prepare、runtime、源码/审查轮次或S053。详见[停止收尾](execution/user-stop-closeout-r001/closeout.md)。Goal执行暂停，原24/11/7、20/24及CR21–24未关闭保持。当前不是GOAL_COMPLETE。
